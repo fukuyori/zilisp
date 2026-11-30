@@ -1,18 +1,31 @@
-# Zig 0.17.0 standard library and language features: verification results
+# Zig 0.17.1 standard library and language features: verification results
 
 [日本語](zig-std-usage.ja.md)
 
 Results of checking, against the real toolchain, the Zig standard library APIs and language features that the detailed design §1.3 marked "to be verified".
+The checks were done with 0.17.0 and redone with 0.17.1 (see "Rechecking with 0.17.1" below). "0.17.0" in the text below is the version in which the item was first checked.
 
 | Item | Value |
 |---|---|
-| Date checked | 2026-11-01 |
-| Zig | 0.17.0 (installed with winget; checked with `zig version`) |
-| Location of std | `C:\Users\n_fuk\AppData\Local\Microsoft\WinGet\Packages\zig.zig_Microsoft.Winget.Source_8wekyb3d8bbwe\zig-x86_64-windows-0.17.0\lib\std` |
+| Date checked | 2026-11-01 (0.17.0), 2026-12-01 (rechecked with 0.17.1) |
+| Zig | 0.17.1 (installed with winget; checked with `zig version`) |
+| Location of std | `C:\Users\n_fuk\AppData\Local\Microsoft\WinGet\Packages\zig.zig_Microsoft.Winget.Source_8wekyb3d8bbwe\zig-x86_64-windows-0.17.1\lib\std` |
 | Probe tests | `tests/zig-probe/probe.zig` (`zig test tests/zig-probe/probe.zig`), `tests/zig-probe/abi.zig` (checked by emitting assembly) |
 | Environments | Run: x86_64-windows (Debug, ReleaseFast). Compile only: x86_64-linux-musl, aarch64-macos, x86_64-macos, aarch64-linux-musl, aarch64-windows |
 
 When Zig is updated, redo these checks (`docs/version-update-checklist.md` §3).
+
+### Rechecking with 0.17.1 (2026-12-01)
+
+The following were redone, and every result was the same as with 0.17.0. The text below is unchanged.
+
+| Check | Result |
+|---|---|
+| `zig test tests/zig-probe/probe.zig` (x86_64-windows, Debug and ReleaseFast) | All 13 tests pass |
+| Compiling `probe.zig` only (x86_64-linux-musl, aarch64-macos, x86_64-macos, aarch64-linux-musl, aarch64-windows) | ReleaseFast succeeds on all. In Debug, only x86_64-linux-musl fails to compile at `@call(.always_tail, ...)` (as recorded in §2) |
+| Assembly of `tests/zig-probe/abi.zig` (x86_64-windows, x86_64-linux, aarch64-macos; ReleaseFast) | Same as the table in §3 |
+| Bignum `toStringAlloc` (§1) | The bug is still there (`2^70` comes out with the digits of 2^72 in base 8 and of 2^71 in base 32). The workaround is still needed |
+| `zig build test`, `lang-test`, `native-test` | All pass |
 
 ## 1. Standard library APIs
 

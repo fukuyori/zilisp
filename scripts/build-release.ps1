@@ -37,8 +37,8 @@ try {
     $zig = Get-Command zig -ErrorAction Stop
     $zigVersion = (& $zig.Source version).Trim()
     Write-Host "zig: $($zig.Source) ($zigVersion)"
-    if ($zigVersion -ne '0.17.0') {
-        throw "Zig 0.17.0 が必要です（検出: $zigVersion）。docs/version-update-checklist.md を参照してください。"
+    if ($zigVersion -ne '0.17.1') {
+        throw "Zig 0.17.1 が必要です（検出: $zigVersion）。docs/version-update-checklist.md を参照してください。"
     }
 
     Write-Host '== zig build test'

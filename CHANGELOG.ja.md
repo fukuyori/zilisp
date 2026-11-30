@@ -144,6 +144,8 @@
   した。`:initial-value` なしで要素のない列に `reduce` を使うと、関数の主値だけを返すようにした
 
 ### Changed
+- ビルドに使う Zig を 0.17.0 から 0.17.1 にした（`build.zig.zon` の `minimum_zig_version`、`scripts/build-release.ps1` の検査、
+  CI）。`docs/zig-std-usage` の照合をやり直し、結果は 0.17.0 と同じだった
 - リリースに `SHA256SUMS.txt` を付けず、リリースノートに配布物の署名の有無を書かないようにした
 - `do`・`do*`・`psetq` の形の誤りを、SBCL 2.6.7 と同じく simple-error にした（今までは program-error）
 - 未実装の機能（`zilisp:unimplemented`）は `error` の下位でない（`serious-condition` の下位）。`ignore-errors` や

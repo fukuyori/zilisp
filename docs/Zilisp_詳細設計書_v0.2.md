@@ -89,8 +89,9 @@
 
 ### 1.1 Zig のバージョン（確定）
 
-- **Zig 0.17.0** に固定する（2026-11-01 時点で開発環境の `zig version` が 0.17.0 であることを確認した）。
-- `build.zig.zon` の `minimum_zig_version` に `0.17.0` を記載する。
+- **Zig 0.17.1** に固定する（2026-11-01 に 0.17.0 に固定した。2026-12-01 に開発環境の Zig が 0.17.1 に更新されたため、
+  `docs/zig-std-usage.ja.md` の照合をやり直して 0.17.1 に移った）。
+- `build.zig.zon` の `minimum_zig_version` に `0.17.1` を記載する。
 - Zig の更新は、更新専用の作業単位で実施する。手順は `docs/version-update-checklist.md` に記す（§18.3）。
 
 ### 1.2 対象ターゲット
@@ -1748,7 +1749,7 @@ GUI（Tk）や TLS などの外部ネイティブライブラリを使うアプ�
 | `.github/workflows/test.yml` | `main` への push、pull request、`release.yml` からの呼び出し | Linux・macOS（arm64）・Windows で `zig fmt --check`、`zig build test`、`lang-test`、`native-test` |
 | `.github/workflows/release.yml` | タグ `v*` の push | ①タグと `build.zig.zon`・`src/version.zig` のバージョン、`CHANGELOG.md`・`CHANGELOG.ja.md` の見出しの一致を確かめる ②試験（`test.yml`） ③ビルド：x86_64・aarch64 の Linux（musl）と macOS は ReleaseFast で `.tar.gz`（`bin/zilisp`・`LICENSE`・README と CHANGELOG の英語版・日本語版）、x86_64 の Windows は `scripts/build-installer.ps1`（署名なし）でインストーラーと ZIP。実行できるもの（x86_64 Linux、aarch64 macOS、Windows）は `--version` と言語試験の1つで確かめる ④`CHANGELOG.md`（英語）と `CHANGELOG.ja.md`（日本語）の該当バージョンの節をリリースノートにして、GitHub のリリースを登録する |
 
-- Zig は `mlugg/setup-zig@v2` で 0.17.0 を入れる。
+- Zig は `mlugg/setup-zig@v2` で 0.17.1 を入れる。
 - **CI の配布物には署名を付けない**（2026-11-02 決定：証明書は開発機の証明書ストアにあり、CI では使わない）。リリースノートに、署名がないこと（SmartScreen・Gatekeeper の警告）を書く。署名付きの Windows の配布物は、利用者が `-Sign` で作り、リリースのファイルを差し替える（`docs/version-update-checklist.md`）。§18.2 の「配布物は利用者が `-Sign` を付けて作る」は、署名付きの配布物についての規則とする。
 - 未確認：ワークフローの動作は、最初のタグの push（または `main` への push）で確かめる。
 

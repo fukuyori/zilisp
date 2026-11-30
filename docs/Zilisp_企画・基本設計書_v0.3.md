@@ -471,12 +471,12 @@ zilisp/
 ├── LICENSE                         # MIT（著作権表示 fukuyori）
 ├── CHANGELOG.md
 ├── build.zig                       # 2段階ビルド（stage1で標準ライブラリをZigソースに変換）
-├── build.zig.zon                   # minimum_zig_version = 0.17.0
+├── build.zig.zon                   # minimum_zig_version = 0.17.1
 ├── docs/
 │   ├── Zilisp_企画・基本設計書_v0.3.md  # 本書
 │   ├── Zilisp_詳細設計書_v0.2.md        # 詳細設計（Value、GC、IR、VM、ネイティブバックエンド、CLOS、ビルド等を1冊に集約）
 │   ├── version-update-checklist.md     # バージョン変更時に更新するファイルの一覧（Phase 01）
-│   ├── zig-std-usage.ja.md                # Zig 0.17.0 のstd・言語機能の照合結果（Phase 01）
+│   ├── zig-std-usage.ja.md                # Zig 0.17.1 のstd・言語機能の照合結果（Phase 01。0.17.0 で照合し、0.17.1 で再照合）
 │   └── ffi.md                          # FFIの詳細設計（Phase 31）
 ├── src/
 │   ├── main.zig

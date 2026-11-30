@@ -39,8 +39,11 @@ Zilisp のバージョン、または使用する Zig のバージョンを変�
 |---|---|
 | `build.zig.zon` | `.minimum_zig_version` |
 | `scripts/build-release.ps1` | 要求する Zig のバージョンの検査 |
-| `docs/zig-std-usage.ja.md` | 照合をやり直し、結果と日付を更新する |
-| `docs/Zilisp_詳細設計書_v*.md` | §1.1 の Zig のバージョン |
+| `.github/workflows/test.yml`・`.github/workflows/release.yml` | `mlugg/setup-zig` の `version`（すべての箇所） |
+| `README.md`・`README.ja.md` | 「ソースからのビルド」の Zig のバージョンと、`zig-std-usage` の説明 |
+| `docs/zig-std-usage.ja.md`・`docs/zig-std-usage.md` | 照合をやり直し、結果と日付を更新する |
+| `docs/Zilisp_詳細設計書_v*.md`・`docs/Zilisp_Detailed_Design_v*.md` | §1.1 の Zig のバージョンと、CI の節の Zig のバージョン |
+| `CHANGELOG.md`・`CHANGELOG.ja.md` | Unreleased の Changed に、Zig のバージョンの変更を書く |
 | `docs/Zilisp_企画・基本設計書_v*.md` | Zig のバージョンに触れている箇所 |
 
 確認：`zig build test`、`zig build bench`、`scripts/build-release.ps1` がすべて成功すること。

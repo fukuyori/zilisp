@@ -1,18 +1,31 @@
-# Zig 0.17.0 の std・言語機能の照合結果
+# Zig 0.17.1 の std・言語機能の照合結果
 
 [English](zig-std-usage.md)
 
 詳細設計書 §1.3 で「要検証」とした Zig の標準ライブラリと言語機能を、実物で照合した結果です。
+照合は 0.17.0 で行い、0.17.1 でやり直しました（下の「0.17.1 での再照合」）。本文の「0.17.0」は、その事項を最初に確かめた版を表します。
 
 | 項目 | 内容 |
 |---|---|
-| 照合日 | 2026-11-01 |
-| Zig | 0.17.0（winget でインストール。`zig version` で確認） |
-| std の場所 | `C:\Users\n_fuk\AppData\Local\Microsoft\WinGet\Packages\zig.zig_Microsoft.Winget.Source_8wekyb3d8bbwe\zig-x86_64-windows-0.17.0\lib\std` |
+| 照合日 | 2026-11-01（0.17.0）、2026-12-01（0.17.1 で再照合） |
+| Zig | 0.17.1（winget でインストール。`zig version` で確認） |
+| std の場所 | `C:\Users\n_fuk\AppData\Local\Microsoft\WinGet\Packages\zig.zig_Microsoft.Winget.Source_8wekyb3d8bbwe\zig-x86_64-windows-0.17.1\lib\std` |
 | 照合用の試験 | `tests/zig-probe/probe.zig`（`zig test tests/zig-probe/probe.zig`）、`tests/zig-probe/abi.zig`（アセンブリを出力して確認） |
 | 照合した環境 | 実行：x86_64-windows（Debug・ReleaseFast）。コンパイルのみ：x86_64-linux-musl、aarch64-macos、x86_64-macos、aarch64-linux-musl、aarch64-windows |
 
 Zig を更新したときは、この照合をやり直す（`docs/version-update-checklist.md` §3）。
+
+### 0.17.1 での再照合（2026-12-01）
+
+次をやり直し、結果はすべて 0.17.0 と同じだった。本文の記述は変えていない。
+
+| 照合 | 結果 |
+|---|---|
+| `zig test tests/zig-probe/probe.zig`（x86_64-windows の Debug・ReleaseFast） | 13 件すべて成功 |
+| `probe.zig` のコンパイルのみ（x86_64-linux-musl、aarch64-macos、x86_64-macos、aarch64-linux-musl、aarch64-windows） | ReleaseFast はすべて成功。Debug は x86_64-linux-musl だけが `@call(.always_tail, …)` でコンパイルエラー（§2 の記録のとおり） |
+| `tests/zig-probe/abi.zig` のアセンブリ（x86_64-windows、x86_64-linux、aarch64-macos。ReleaseFast） | §3 の表と同じ |
+| 多倍長整数の `toStringAlloc`（§1） | 誤りは残っている（`2^70` が、基数 8 では 2^72、基数 32 では 2^71 の桁になる）。回避策はそのまま必要 |
+| `zig build test`・`lang-test`・`native-test` | すべて成功 |
 
 ## 1. std の API
 

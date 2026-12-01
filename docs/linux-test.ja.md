@@ -10,10 +10,9 @@ GitHub の標準の実行環境は、ネイティブ試験（`zig build native-t
 |---|---|---|
 | Windows と Linux（標準：`scripts/test-prepush.ps1`） | push の前 | fmt、`zig build test`、`lang-test`、`native-test` |
 | Linux マシン（`scripts/test-linux.ps1`） | Linux だけを試験したいとき | fmt、`zig build test`、`lang-test`、`native-test` |
-| CI（`test.yml`）、push・pull request | 自動 | 3 つの OS で fmt・`test`・`lang-test`。`native-test` は実行しない |
-| CI（`test.yml`）、タグ・手動の実行 | `release.yml` からの呼び出し、`workflow_dispatch` | 3 つの OS で、`native-test` を含む全部の試験 |
+| CI（`test.yml`） | `v*` タグの push 時に `release.yml` から呼び出す | 3 つの OS で fmt・`test`・`lang-test`・`native-test` |
 
-CI は、文書だけの変更（`docs/` と `*.md`）では動かない。同じブランチに新しい push が来ると、古い実行は取り消される（実行中のタグの実行は取り消さない。同じグループで待っている実行は、さらに新しい実行に置き換わることがある）。3 つの OS でネイティブ試験をしたいときは、GitHub の Actions の画面から `test` を手動で実行する（`gh workflow run test.yml`）。
+CI は `v*` タグの push のとき（`release.yml` からの呼び出し）だけ実行する。`main` への push、pull request では動かない。
 
 ## Linux マシンの準備
 

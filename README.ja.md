@@ -1,7 +1,5 @@
 # Zilisp
 
-[![test](https://github.com/fukuyori/zilisp/actions/workflows/test.yml/badge.svg)](https://github.com/fukuyori/zilisp/actions/workflows/test.yml)
-
 [English](README.md)
 
 Zilisp は、[Zig](https://ziglang.org/) で書いた、実用的な Common Lisp 互換の処理系です。

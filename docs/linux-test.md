@@ -10,10 +10,9 @@ GitHub's standard runners are slow for the native tests (`zig build native-test`
 |---|---|---|
 | Windows and Linux (standard: `scripts/test-prepush.ps1`) | Before pushing | fmt, `zig build test`, `lang-test`, `native-test` |
 | Linux machine (`scripts/test-linux.ps1`) | When testing Linux alone | fmt, `zig build test`, `lang-test`, `native-test` |
-| CI (`test.yml`), push and pull request | Automatic | fmt, `test` and `lang-test` on the three OSes; no `native-test` |
-| CI (`test.yml`), tags and manual runs | Called from `release.yml`, `workflow_dispatch` | All tests, including `native-test`, on the three OSes |
+| CI (`test.yml`) | Called from `release.yml` on a `v*` tag push | fmt, `test`, `lang-test` and `native-test` on the three OSes |
 
-CI does not run for changes to documentation only (`docs/` and `*.md`). When a new push arrives on the same branch, the older run is cancelled (running tag runs are not cancelled; pending runs in the same group may be replaced by newer runs). To run the native tests on all three OSes, start `test` by hand from the Actions page on GitHub (`gh workflow run test.yml`).
+CI runs only on a `v*` tag push (called from `release.yml`). It does not run on pushes to `main` or pull requests.
 
 ## Setting up the Linux machine
 

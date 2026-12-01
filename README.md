@@ -1,7 +1,5 @@
 # Zilisp
 
-[![test](https://github.com/fukuyori/zilisp/actions/workflows/test.yml/badge.svg)](https://github.com/fukuyori/zilisp/actions/workflows/test.yml)
-
 [日本語](README.ja.md)
 
 Zilisp is a practical Common Lisp–compatible implementation written in [Zig](https://ziglang.org/).

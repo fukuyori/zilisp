@@ -1,26 +1,13 @@
-# 試験（Linux・macOS・Windows）。main への push・pull request のたびに実行し、release.yml からも呼ぶ。
-# 時間を短くするため（docs/linux-test.ja.md）：
-# - 文書だけの変更（docs/ と *.md）では動かさない
-# - 同じブランチに新しい push が来たら、古い実行を取り消す（実行中のタグの実行は取り消さない。同じグループの待機中の実行は新しい実行に置き換わることがある）
-# - ネイティブ試験（native-test）は、push・pull request では実行しない。3つの OS で行うのは、
-#   タグ（release.yml からの呼び出し）と手動の実行（workflow_dispatch）のとき
+# 試験（Linux・macOS・Windows）。v* タグの push 時に release.yml から呼び出す。
+# push の前には scripts/test-prepush.ps1 で Windows と Linux の試験を行う。
+# 分担と手順は docs/linux-test.ja.md を参照。
 name: test
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
   workflow_call:
-  workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: test-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   test:
@@ -42,5 +29,4 @@ jobs:
       - name: language tests (VM)
         run: zig build lang-test
       - name: native backend tests
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: zig build native-test

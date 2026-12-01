@@ -149,9 +149,10 @@
 ### Changed
 - ビルドに使う Zig を 0.17.0 から 0.17.1 にした（`build.zig.zon` の `minimum_zig_version`、`scripts/build-release.ps1` の検査、
   CI）。`docs/zig-std-usage` の照合をやり直し、結果は 0.17.0 と同じだった
-- CI（`test.yml`）の時間を短くした。文書だけの変更では動かさず、同じブランチの古い実行は取り消す。push・pull request の
-  `native-test` は実行せず、3 つの OS で行うのはタグと手動の実行のときだけにした。push の前に Linux マシンで試験する
-  `scripts/test-linux.ps1`、Windows と Linux を並行実行する `scripts/test-prepush.ps1` と、手順の文書 `docs/linux-test.ja.md`（英語版 `docs/linux-test.md`）を加えた
+- CI（`test.yml`）は `v*` タグの push のときだけ（`release.yml` からの呼び出し）実行し、3 つの OS で `native-test` を含む全部の
+  試験を行う。`main` への push、pull request では動かさない。README の `test` のバッジを削除した
+- 手元で試験するスクリプトを加えた：Windows と Linux マシンを並行して試験する `scripts/test-prepush.ps1`、Linux マシンだけを
+  試験する `scripts/test-linux.ps1`。手順は `docs/linux-test.ja.md`（英語版 `docs/linux-test.md`）
 - リリースに `SHA256SUMS.txt` を付けず、リリースノートに配布物の署名の有無を書かないようにした
 - `do`・`do*`・`psetq` の形の誤りを、SBCL 2.6.7 と同じく simple-error にした（今までは program-error）
 - 未実装の機能（`zilisp:unimplemented`）は `error` の下位でない（`serious-condition` の下位）。`ignore-errors` や

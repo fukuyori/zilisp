@@ -73,7 +73,7 @@
 - その土地の時刻の求め方（Windows 以外は `/etc/localtime`。環境変数 `TZ` は見ない）。
 - 入れ子のラベルで互いを指す型のある `#S` は、解決した後の値が型に合えば読める。reader macro が別の場所に保存した構造体の中の `#n#` も置き換えて型を確かめる。reader macro が複製して元だけを書き換えた構造体の型は確かめない（`sharp-s-copied-by-reader-macro`）。
 - 未解決のラベルの中の別名は解決した値になる（`sharp-equal-alias-of-pending-label`）。大きな `#S` の型のエラーの通知の遅れ（`sharp-s-large-in-pending-label`）。コンマの表し方（`comma-as-list`）。
-- エラーの handler の中の recursive な `read` が外側のラベルを参照できない（`recursive-read-in-handler`。Phase 25 からの制限で、`#.` の中のエラーでも同じ。handler には読み取りの途中の状態を引き継がない：`thread.zig` の `callSignalHook`。tque には未登録）。
+- エラーの handler の中の recursive な `read` が外側のラベルを参照できない（`recursive-read-in-handler`。Phase 25 からの制限で、`#.` の中のエラーでも同じ。handler には読み取りの途中の状態を引き継がない：`thread.zig` の `callSignalHook`。2026-12-01 に tque #1583 として 0.5 に登録した）。
 - reader macro が持ち出した仮の値そのものを、利用者のコードが構造体以外の場所に入れた場合は、置き換わらずに残る（読んだ結果の外はたどれない。SBCL も内部の印が残る）。
 
 ## 3. 次の作業（tque）
@@ -100,7 +100,7 @@
   - P27ではrack方式を採用した。比較計測・受け入れ範囲・実装・検証結果は `docs/clos-phase27-plan.ja.md`（英語版 `docs/clos-phase27-plan.md`）。実装は `src/primitives/clos.zig` と `src/lisp/clos.lisp`。
   - #536（P28の子）は完了：組み込み・condition・構造体も一意な正のstampを持つ。古いrackの更新もP29で実装した。#541は中間フレーム削減の独立した改善。
   - #534・#535（P29の子）は上記に含む。P30では#341（macrolet・symbol-macrolet等）とwith-slots/with-accessorsの統合も扱う。
-- 0.4（#316）は 2026-12-01 に整理した。残りは #344（Level 17 を SBCL と比べる）、#377（印字の再帰で落ちる）、#379（子 #1578 type-of・#1579 subtypep・#1580 deftype）、#1581（印字の違い 2 件）、#1582（0.4 リリースの作業。前の 4 つに依存）。各タスクの備考に、終わったときの試験の範囲を書いた。
+- 0.4（#316）は 2026-12-01 に整理した。残りは #344（Level 17 を SBCL と比べる）、#377（印字の再帰で落ちる。子 #1594 計測 → #1595 th.call の検査 → #1596 推測の 2 件の確認）、#379（子 #1578 type-of・#1579 subtypep・#1580 deftype）、#1581・#1597（下の「見つけた違い」の 2 件）、#1582（0.4 リリースの作業。前のすべてに依存）。各タスクの備考に、終わったときの試験の範囲を書いた。
 - 0.4 から移したもの：#349 印字の速さ → P39（#335）、#350 exit・quit → P30（#323）、#351 デバッガ（段階 1 の #356 を含む）・#541 CLOS の深い再帰 → 0.5（#322）。0.5 には #1583（handler の中の recursive な read）と #1584（backquote のコンマ。下の #533 を登録し直したもの）も登録した。
 - 0.5 に移した項目の詳細：
   - #350 exit・quit（`*exit-hooks*` を入れるかは未決定）。
@@ -110,7 +110,7 @@
   - #377 印字の中の再帰でスタックが溢れるとプロセスが落ちる（重大度は高）。report の中で自分の condition を `~A` で印字する・`~/名前/` の中で同じ `~/名前/` を使う・`pprint-logical-block` の再帰・pprint-dispatch の関数の中で同じ型を印字すると、終了コード -1073741819 と `Stack overflow (no address available)` で落ちる（ふつうの関数の再帰は storage-condition になる）。`*print-circle*` なしで循環リストを印字しても落ちる（2026-11-11 に `(print (read-from-string "#1=(#2=#1# #2#)"))` で起きた）。構造体の `:print-function` の中で自分を印字する場合と、自分を指す構造体の `equalp` も同じ種類と推測される（※推測です。試していない）。Zig の関数を挟んだ入れ子の上限（`max_native_depth = 1000`。`src/runtime/thread.zig`）に届く前に Zig のスタックが溢れると推測される（※推測です。zilisp.exe のスタックの大きさは未確認）。直し方の案：生成した実行ファイルと同じ残りのスタックの検査（`src/native/rt.zig` の `stack_limit`）を `th.call` にも入れる。直す前にスタックの大きさと 1 段の使用量を測る。
   - #379 `type-of`・`subtypep`・`deftype`（`deftype` は呼ぶと `zilisp:unimplemented`）。
   - #533 backquote のコンマを専用のオブジェクトで表す（Codex P26 15 回目。backquote の展開・印字・ネイティブの定数の読み込みに及ぶ見込みで、範囲は未調査。設計の検討から始める）。
-- **見つけた違い（tque には未登録。登録するかはレモンの判断）**：
+- **見つけた違い（2026-12-01 に tque #1581・#1597 として登録した）**：
   - `*print-pretty*` が NIL のとき、type-error を `princ` すると `The value   1 is not of type   STRING` と空白が余分に入る（SBCL 2.6.7 は空白 1 つ。report の `~2@T` の扱いと推測される。※推測です。Phase 26 の変更の前から同じ）。
   - condition を `*print-level*` の限界の深さで印字すると形が違う（`*print-level*` 2 の `((condition))`：SBCL は pretty で `((#))`、pretty でないと `((#<TYPE-ERROR #>))`。Zilisp はどちらも `((#<TYPE-ERROR expected-type: STRING datum: #>))`。Phase 25 の範囲。再現は `r6.lisp`）。
   - エラーの handler の中の recursive な `read` が外側のラベルを参照できない（§2 の `recursive-read-in-handler`）。

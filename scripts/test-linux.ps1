@@ -51,8 +51,14 @@ $ssh = Join-Path $env:SystemRoot 'System32\OpenSSH\ssh.exe'
 if (-not (Test-Path $ssh)) { throw "Windows の OpenSSH が見つかりません：$ssh" }
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..')
+$savedConsoleOutputEncoding = [Console]::OutputEncoding
+$savedOutputEncoding = $OutputEncoding
 Push-Location $repo
 try {
+    # Native stdout/stderr decoding and pipeline stdin must both use UTF-8,
+    # including in Start-Job processes whose console encoding may be cp932.
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     $head = git rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0) { throw 'HEAD の取得に失敗しました。' }
     $head = "$head".Trim()
@@ -170,5 +176,7 @@ exit $status
     Write-Host '完了しました。'
 }
 finally {
+    [Console]::OutputEncoding = $savedConsoleOutputEncoding
+    $OutputEncoding = $savedOutputEncoding
     Pop-Location
 }

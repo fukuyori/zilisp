@@ -74,7 +74,12 @@ try {
         $PSNativeCommandUseErrorActionPreference = $false
         $log = Join-Path $logs 'windows.log'
         $code = 0
+        $savedConsoleOutputEncoding = [Console]::OutputEncoding
+        $savedOutputEncoding = $OutputEncoding
         try {
+            # Start-Job does not inherit the parent's console encoding.
+            [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
             Set-Location $repo
             $steps = @(@{ Name = 'fmt'; Args = @('fmt', '--check', 'src', 'tools', 'tests', 'build.zig') })
             foreach ($name in $selectedSteps) {
@@ -95,6 +100,10 @@ try {
             }
         }
         catch { $_ | Out-File $log -Append; $code = 1 }
+        finally {
+            [Console]::OutputEncoding = $savedConsoleOutputEncoding
+            $OutputEncoding = $savedOutputEncoding
+        }
         [pscustomobject]@{ Platform = 'Windows'; Code = $code; Log = $log }
     } }
     Write-Host "選択した環境の試験を開始しました。ログ：$logs"

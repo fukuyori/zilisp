@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+### Fixed
+- Preserve UTF-8 Japanese output and STEP summary lines in Linux and Windows pre-push test jobs, restoring encoding settings on exit.
+
 ### Added
 - Phase 29: standard method combination, initialization and reinitialization hooks, standard-class
   redefinition with descendant layouts and selective stamp invalidation, lazy rack migration,

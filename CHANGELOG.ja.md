@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+### Fixed
+- Linux・Windows の push 前試験の job で日本語出力と STEP 集計行を UTF-8 で正しく扱い、終了時に文字コード設定を元へ戻すよう修正した。
+
 ### Added
 - Phase 29：standardメソッド結合、初期化・再初期化フック、標準クラス再定義と子孫のレイアウト再計算、
   stampの選択的失効、遅延rack移行、`change-class`、上位クラスの前方参照、`(setf find-class)`を追加。

@@ -1,13 +1,24 @@
-# Zilisp 引き継ぎ（2026-11-12）
+# Zilisp 引き継ぎ（2026-12-01）
 
-リポジトリ：`/home/fuk/source/zig/zilisp`（github fukuyori/zilisp）。2026-11-12にLinux環境で状態を確認した。Windows環境の以前の検証結果には、その日付を残してある。
+リポジトリ：Windows は `D:\home\source\zig\zilisp`、Linux マシンにも同じリポジトリがある（github fukuyori/zilisp）。2026-12-01 に Windows で状態を確認した。
 作業を引き継いだら、この文書を最新の状態に書き直すこと（古い状態を残さない）。
 次のセッションでは、報告の前に必ず `git status -sb`・`git log --oneline -3`・`gh release list`・`git ls-remote --tags origin`・`tque ls` で確かめ直すこと。
+
+## 0. 2026-12-01 のセッションで変えたこと（次に必ず読む）
+
+- **Zig 0.17.1 に移行した**（`f109b42`）。`build.zig.zon`・`scripts/build-release.ps1`・CI・文書。`docs/zig-std-usage` の照合をやり直し、結果は 0.17.0 と同じ（`tests/zig-probe` 13 件成功、bignum の基数 8・32 の不具合の回避はまだ要る、x86_64-linux の Debug で `@call(.always_tail)` はまだコンパイルエラー）。移行時の試験：Windows・Linux とも fmt・test・lang-test 91/91・native-test 49/49 成功、CI の 3 つの OS も native-test まで成功。
+- **CI はタグの push のときだけ走る**（`0912482`）。`test.yml` は `workflow_call` だけで、`release.yml`（`v*` タグ）から呼ばれる。main への push・pull request では走らない。README の test のバッジは消した。新しい設定でタグの CI が走ることは未確認（次のリリースで確かめる）。
+- **手元の試験のスクリプト**（`34a4e82`・`fd61dcc`）：`scripts/test-prepush.ps1`（Windows と Linux マシンを並行）、`scripts/test-linux.ps1`（Linux だけ）。手順は `docs/linux-test.ja.md`。Linux マシンの接続先は公開しないので、実行のたびにコマンドの中で環境変数 `ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO` を設定する（Windows の環境変数には登録しない。レモンの決定）。2026-12-01 の実測（全部の段）：Windows 約 14 分（lang-test 96 秒、native-test 765 秒）、Linux 約 40 分（lang-test 241 秒、native-test 2149 秒）。
+- **試験の進め方（レモンの指示）**：試験は 1 つのタスクが終わったときに 1 回だけ、タスクの規模に合わせて走らせる。タスクの途中（Codex の各回・レビューの手直し・コミットの前）では走らせない。Codex への途中の依頼は構文と書式の確認（`zig fmt --check`・`git diff --check`）だけにする。Codex が最後の状態で走らせて報告した試験は、Claude は走らせ直さない。push の後に CI を待たない。Linux で試験するのは、OS に依存する変更・Zig の版の更新・リリースの前だけ。
+  - 規模の目安：文書だけ → なし／スクリプト・CI の設定 → そのスクリプトを短い段で動かす／VM の範囲の機能 → Windows で fmt・test・lang-test／ランタイム・GC・コンパイラーの中心・ネイティブ → Windows で全部の段／OS 依存・Zig の版 → `test-prepush.ps1`。
+- **タスクの登録**：試験はタスクの終わりに行うので、タスクは単独で終えて試験してコミットできる大きさで登録し、備考に終わったときの試験の範囲を書く。0.4 と 0.5 のタスクはこの基準で整理した（§3）。
+- **分担**：コードは Codex が書き、Claude がレビューする。Linux での作業は Linux マシンの Codex に頼む（`zsh -lic` で起動。tque の備考を連絡に使える。tque は Dropbox で共有されるので、両方から同時に書き込まない）。
+- **未解決の試験の課題**：native-test は試験ファイルごとにランタイム全体をコンパイルし直す（`tools/native_test/main.zig` 157 行。49 回）。1 つの実行ファイルにまとめれば大きく短くなる見込み（※推測。未着手。tque には未登録）。lang-test・native-test にはファイル名で絞る引数がない。
 
 ## 1. 今の状態
 
 - リリース：この文書には書かない。`gh release list` と `git ls-remote --tags origin` で確かめること。
-- ブランチ：`main`。実装の最新は `cbecfe1`（P29）、その前は `56e2a90`（P28）・`878edf9`（P27）。すべて `origin/main` にpush済み。今回の文書更新に処理系の変更はない。現在の状態は `git log --oneline -3` と `git status -sb` で再確認する。
+- ブランチ：`main`。処理系の実装の最新は `cbecfe1`（P29）。その後は Zig 0.17.1 への移行・試験のスクリプト・CI・文書の変更だけ。すべて `origin/main` に push 済み。現在の状態は `git log --oneline -3` と `git status -sb` で再確認する。
 - **P29（#321、子#534・#535）は受け入れ完了**。standardのaround/before/after、初期化・再初期化、標準クラス再定義と子孫のCPL/スロット再計算、選択的キャッシュ失効、遅延rack更新、change-class、前方参照、find-classの登録・解除を追加した。実装は `src/lisp/clos-update.lisp` と `generic.lisp`。範囲・結果は `docs/clos-phase29-plan.ja.md`、レビューは `docs/clos-phase29-claude-review.ja.md`（英語原文も保存）。
   - Claude Codeは初回4件、限定再確認3件。別名とproper name、失敗時のplaceholderの後始末、legacyクラスの実体CPLを修正。SBCLの挙動予測が実測と違ったケースは記録し、実測と原文に基づいて扱った。初回1回・限定再確認1回で区切った。
   - 教材Level21-B完成コードはDEFCOMMANDの名前付きblock欠落を補正して比較した（SBCLも元コードにコンパイルエラーを報告）。Level21-Aの修飾子・初期化も比較した。候補A955件は一致566・both-error362・出力差1・Zilispのみエラー26・SBCLのみエラー0・timeout0。P28からの変化8件はすべて改善。結果は `compatibility/eval-check-sbcl-2.6.10-p29.tsv`。Readerは1079/23/5/0で同じ。
@@ -80,10 +91,14 @@
 
 ### 次のセッションで最初に行うこと
 
-1. Git・リリース・tqueをCLIで再確認する。完了タスクは既定の一覧で非表示になるため、#321に「対象なし」と出ても未登録とは限らない。タスクの保存ファイルを直接読まない。
-2. #323（P30）の範囲と受け入れを具体化する。子#341のmacrolet・symbol-macrolet・define-symbol-macro・環境オブジェクト・compiler-macroを調べ、with-slots/with-accessorsとREPL診断の統合順を決める。
-3. `compatibility/eval-check-sbcl-2.6.10-p29.tsv` の残るZilispのみエラー26件をLevel 1–21とそれ以降に分け、P30の対象だけを受け入れ一覧にする。教材の元コードの不備と未実装機能を区別する。
-4. P29の設計とレビュー対応を読んでから着手する。新しいPhaseの実装・受け入れ試験をそろえてレビューを依頼し、修正をまとめた後に固定ソースで重いネイティブ全体試験を行う。
+1. Git・リリース・tqueをCLIで再確認する（`tque ls --root 316 --tree`）。完了タスクは既定の一覧で非表示になるため、`--all` を付ける。タスクの保存ファイルを直接読まない。
+2. **0.4 の残りを片付けてリリースする**（2026-12-01 に提案した順。レモンの「進めて」はまだ受けていない）：
+   1. #377 印字の再帰で落ちる：#1594 計測（コードは変えない）→ #1595 `th.call` の検査 → #1596 推測の 2 件の確認。重大度が高く、ランタイムに触れるので先に行う。
+   2. #1581・#1597 印字の違い 2 件（小さい。377 と同じ印字の部分）。
+   3. #379：#1578 type-of → #1580 deftype → #1579 subtypep（subtypep が deftype の型を扱うため deftype を先にする見込み。※推測。着手時に確かめる）。
+   4. #344 Level 17 を SBCL と比べる（ほかを直した後で比べる）。
+   5. #1582 0.4 リリースの作業（`test-prepush.ps1` で全部の段。タグはレモンの指示で）。
+3. 0.4 の後は 0.5（#322）：#323（P30）の範囲と受け入れを具体化する。子#341のmacrolet・symbol-macrolet・define-symbol-macro・環境オブジェクト・compiler-macroを調べ、with-slots/with-accessorsとREPL診断の統合順を決める。`compatibility/eval-check-sbcl-2.6.10-p29.tsv` の残るZilispのみエラー26件をLevel 1–21とそれ以降に分け、P30の対象だけを受け入れ一覧にする。
 
 ### P29を変更する際の実装上の注意
 
@@ -96,7 +111,7 @@
 - 教材と実行ログの一時ファイルは `/tmp/zilisp-p28-curriculum`・`/tmp/zilisp-p29-review`。消える可能性があるため、根拠はリポジトリ内の計画・レビュー文書・比較TSVを優先する。
 
 
-- P28（#320）とstampの#536は完了。P29（#321・#534・#535）もtque CLIで完了にした。**次は #323（P30：標準ライブラリ統合・REPL診断）**。P27（#319）も完了。
+- P28（#320）とstampの#536は完了。P29（#321・#534・#535）もtque CLIで完了にした。P27（#319）も完了。次は 0.4 の残り（上の「次のセッションで最初に行うこと」）、その後に #323（P30）。
   - P27ではrack方式を採用した。比較計測・受け入れ範囲・実装・検証結果は `docs/clos-phase27-plan.ja.md`（英語版 `docs/clos-phase27-plan.md`）。実装は `src/primitives/clos.zig` と `src/lisp/clos.lisp`。
   - #536（P28の子）は完了：組み込み・condition・構造体も一意な正のstampを持つ。古いrackの更新もP29で実装した。#541は中間フレーム削減の独立した改善。
   - #534・#535（P29の子）は上記に含む。P30では#341（macrolet・symbol-macrolet等）とwith-slots/with-accessorsの統合も扱う。
@@ -129,7 +144,7 @@
   2. 実装と受け入れ試験をそろえてから、Phase の範囲と差分を指定した読み取り専用レビューを依頼する。レビュー依頼では、見つかった指摘を重大度・再現例・根拠とともに一括で報告するよう求め、対象外の既存動作を調べる場合は別項目に分けてもらう。
   3. 指摘は Zilisp と利用可能なSBCL（この環境は2.6.10.168）で再現を確かめ、既存2.6.7の期待値は版の違いだけで上書きせず、関連する修正と試験をまとめて行う。誤った入力を拒む修正では、拒むべき入力だけでなく「拒んではいけない形」も SBCL で確かめて試験に入れる（P26 の 13〜15 回目で、追加した検査が正しい入力まで拒む問題が続いた）。
   4. 再レビューは通常1回とし、修正箇所とその回帰に絞る。未解決の受け入れ条件、重大な正しさの問題、または試験失敗がある場合は、解消するまで追加レビューを行う。対象外の指摘や合意済みの制限は別タスクまたは処理系依存の項目に記録し、それだけを理由に現在の Phase を広げない。
-  5. ソースを変更していないコミットにはレビューを依頼しない。関連する修正をまとめた後に fmt・`zig build test`・lang-test・native-test（Debug）・reader-check・eval-check を実行し、Phase の受け入れ時に ReleaseSafe・ReleaseFast・クロス・WSL を含む全体検証を行う。各 Phase のレビュー回数と、着手から受け入れまでの日数も記録し、見積もりを更新する。重いネイティブ全体試験はレビュー修正をまとめてから固定ソースで実施し、試験中にソースを変えない。範囲を絞って実施した場合はモード・対象・未実施範囲を明記する。
+  5. ソースを変更していないコミットにはレビューを依頼しない。試験は §0 の「試験の進め方」に従い、タスクが終わったときに規模に合わせて 1 回だけ行う（2026-12-01 から。それまでの「修正をまとめるたびに全体」は改めた）。Phase の受け入れ時とリリースの前に、ReleaseSafe・ReleaseFast・クロス・Linux を含む全体検証を行う。各 Phase のレビュー回数と、着手から受け入れまでの日数も記録し、見積もりを更新する。重いネイティブ全体試験はレビュー修正をまとめてから固定ソースで実施し、試験中にソースを変えない。範囲を絞って実施した場合はモード・対象・未実施範囲を明記する。
   - `native-test` は実行中もケースごとにランタイムをコンパイルする。検証対象のソースは終了まで固定し、並行して修正する場合は別のworktreeを使う。P27では実行中に編集したため13本がコンパイル段階で失敗し、失敗分の再実行が必要になった。
 - 新しい Phase の始め方（P26）：教材の使い方・設計書・既存のコードを調べ、決めること（表し方・範囲など）を案と推奨つきで短く示してから、受け入れ条件と対象外を決めて実装する。
 - 全体の検証のスクリプト：`C:\Users\n_fuk\AppData\Local\Temp\claude\D--home-source-zig-zilisp\e5761a66-3281-40a8-9ff1-762483b07fc1\scratchpad\verify_p215.ps1`（PowerShell でバックグラウンドで実行。約 19 分（native-test を並列にする前は約 70 分、lang-test・eval-check を並列にする前は 22〜28 分）。出力は最後にまとめて出る。要約は `Select-String '^== |passed|failed|eval-check:|startup|error:'`）。走っている間は作業ツリーのソースと試験を変えない（`zig-out` も作り直される）。変えるときは git worktree（例 `D:/tmp/zl_fixNN`）で作業し、検証が終わってから写す。

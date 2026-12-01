@@ -100,11 +100,11 @@
   - P27ではrack方式を採用した。比較計測・受け入れ範囲・実装・検証結果は `docs/clos-phase27-plan.ja.md`（英語版 `docs/clos-phase27-plan.md`）。実装は `src/primitives/clos.zig` と `src/lisp/clos.lisp`。
   - #536（P28の子）は完了：組み込み・condition・構造体も一意な正のstampを持つ。古いrackの更新もP29で実装した。#541は中間フレーム削減の独立した改善。
   - #534・#535（P29の子）は上記に含む。P30では#341（macrolet・symbol-macrolet等）とwith-slots/with-accessorsの統合も扱う。
-- 0.4（#316）の下のほかの項目：
-  - #344 P23 の受入の残り（Level 17 の text-tools を SBCL と比べる）。着手できる。
-  - #349 印字の速さの改善（印字は SBCL の約 1.8 倍の時間）。
+- 0.4（#316）は 2026-12-01 に整理した。残りは #344（Level 17 を SBCL と比べる）、#377（印字の再帰で落ちる）、#379（子 #1578 type-of・#1579 subtypep・#1580 deftype）、#1581（印字の違い 2 件）、#1582（0.4 リリースの作業。前の 4 つに依存）。各タスクの備考に、終わったときの試験の範囲を書いた。
+- 0.4 から移したもの：#349 印字の速さ → P39（#335）、#350 exit・quit → P30（#323）、#351 デバッガ（段階 1 の #356 を含む）・#541 CLOS の深い再帰 → 0.5（#322）。0.5 には #1583（handler の中の recursive な read）と #1584（backquote のコンマ。下の #533 を登録し直したもの）も登録した。
+- 0.5 に移した項目の詳細：
   - #350 exit・quit（`*exit-hooks*` を入れるかは未決定）。
-  - #351 デバッガ：要件は `docs/debugger-requirements.ja.md`（英語版 `debugger-requirements.md`。v1.1、`b615282`）。外部のツール（GUI を含む）とエージェントとの連携を同じ重みで優先し、REPL のデバッガは後。0.4 に入れるのは段階 1（#356：中核の基本、`break`・`*break-on-signals*`、JSON の出力、MCP の最小）。調査の記録は `C:\Users\n_fuk\AppData\Local\Temp\claude\2b38cd32e55d8954\9f49964b-3593-43ef-814e-feeb4feff29d\scratchpad\dbg\survey\`。
+  - #351 デバッガ：要件は `docs/debugger-requirements.ja.md`（英語版 `debugger-requirements.md`。v1.1、`b615282`）。外部のツール（GUI を含む）とエージェントとの連携を同じ重みで優先し、REPL のデバッガは後。0.5 に入れるのは段階 1（#356。着手前に分割する：中核の基本、`break`・`*break-on-signals*`、JSON の出力、MCP の最小）。調査の記録は `C:\Users\n_fuk\AppData\Local\Temp\claude\2b38cd32e55d8954\9f49964b-3593-43ef-814e-feeb4feff29d\scratchpad\dbg\survey\`。
     - 次にするのは要件の文書の v1.2（英日）。段階 1 に `assert` の場所の問い合わせを加える：`y-or-n-p`・`yes-or-no-p`（いまは未定義）を足し、`continue` の restart の `:interactive` で場所ごとに SBCL と同じ「The old value of X is 1.」「Do you want to supply a new value?  (y or n)」を出す（CLHS は `continue` の前に場所を変える機会を求める）。`*break-on-signals*`（Codex P25 1 回目 #7）も段階 1。
 - 関連する残作業：
   - #377 印字の中の再帰でスタックが溢れるとプロセスが落ちる（重大度は高）。report の中で自分の condition を `~A` で印字する・`~/名前/` の中で同じ `~/名前/` を使う・`pprint-logical-block` の再帰・pprint-dispatch の関数の中で同じ型を印字すると、終了コード -1073741819 と `Stack overflow (no address available)` で落ちる（ふつうの関数の再帰は storage-condition になる）。`*print-circle*` なしで循環リストを印字しても落ちる（2026-11-11 に `(print (read-from-string "#1=(#2=#1# #2#)"))` で起きた）。構造体の `:print-function` の中で自分を印字する場合と、自分を指す構造体の `equalp` も同じ種類と推測される（※推測です。試していない）。Zig の関数を挟んだ入れ子の上限（`max_native_depth = 1000`。`src/runtime/thread.zig`）に届く前に Zig のスタックが溢れると推測される（※推測です。zilisp.exe のスタックの大きさは未確認）。直し方の案：生成した実行ファイルと同じ残りのスタックの検査（`src/native/rt.zig` の `stack_limit`）を `th.call` にも入れる。直す前にスタックの大きさと 1 段の使用量を測る。

@@ -143,11 +143,11 @@
   - Comparison with SBCL: textual agreement (the entry message, restart reports, the flow of `assert`) and agreement in CL meaning (which restarts are available, evaluation results) are compared separately.
   - DAP: of the target clients, the ones actually tested are recorded.
 
-## 5. Stages (decided on 2026-11-05: 0.4 includes stage 1)
+## 5. Stages (changed on 2026-12-01: stage 1 goes into 0.5)
 
 | Stage | Content | Prerequisites | Release |
 |---|---|---|---|
-| 1 | Core basics (C1 ((a)-(d)), C2, C3 (functions and arguments; positions as far as known), C6, C7, C11, C13, C15, C16, C17, C18), `break` and `*break-on-signals*` (#7 of the first Codex review of Phase 25), JSON output (B1; local variables "unavailable"), MCP (M1, M2a, M3-M5) | Phase 25; VM safe points (C16), separation of input and output (C17) | 0.4 |
+| 1 | Core basics (C1 ((a)-(d)), C2, C3 (functions and arguments; positions as far as known), C6, C7, C11, C13, C15, C16, C17, C18), `break` and `*break-on-signals*` (#7 of the first Codex review of Phase 25), JSON output (B1; local variables "unavailable"), MCP (M1, M2a, M3-M5) | Phase 25; VM safe points (C16), separation of input and output (C17) | 0.5 |
 | 2 | Local variables and source positions (positions of C3, C4, C5, C14; debug information from the compiler), batch debugger (B2, B3), MCP (M2b), local variables in B1 | Stage 1 | 0.5 |
 | 3 | Breakpoints and stepping ((e) and (f) of C1, C8, C9, C10), DAP (D1-D5), MCP (M2c) | Stage 2 | 0.5 |
 | 4 | Swank (S1-S3), full `describe` and `inspect` (C12) | Stages 2 and 3, CLOS (Phases 27-29), Gray streams, sockets (Phase 31), `defstruct :include` (Phase 26) | 0.5 |
@@ -163,7 +163,7 @@ The releases for stage 2 and later are estimates and are reviewed before each st
 3. Non-interactive runs stay non-interactive by default; an option enters the debugger.
 4. Stepping and line breakpoints are in scope (stage 3).
 5. Native support goes as far as names and positions in error reports (N1); integration with gdb and the like (N2) is out of scope for now.
-6. 0.4 includes stage 1.
+6. 0.4 includes stage 1. (Changed on 2026-12-01: stage 1 moves to 0.5, and 0.4 is released with the remaining condition, CLOS and structure work only. tque #356 is split into #1585-#1593.)
 7. These requirements are kept in docs in English and Japanese.
 
 ## 7. Survey summary and sources (2026-11-05)

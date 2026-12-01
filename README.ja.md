@@ -140,6 +140,7 @@ zig build eval-check -Dsbcl=<sbcl のパス>
 
 - [`docs/Zilisp_詳細設計書_v0.2.md`](docs/Zilisp_詳細設計書_v0.2.md)：詳細設計（[English](docs/Zilisp_Detailed_Design_v0.2.md)）
 - [`docs/zig-std-usage.ja.md`](docs/zig-std-usage.ja.md)：Zig 0.17.1 の標準ライブラリ・言語機能の照合の記録（[English](docs/zig-std-usage.md)）
+- [`docs/linux-test.ja.md`](docs/linux-test.ja.md)：push 前の Windows・Linux の並行試験（`scripts/test-prepush.ps1`）と、CI の分担（[English](docs/linux-test.md)）
 - `docs/Zilisp_企画・基本設計書_v0.3.md`：企画と基本設計（日本語のみ）
 - `docs/version-update-checklist.md`：バージョンを変えるときに更新するファイルと、リリースの手順（日本語のみ）
 

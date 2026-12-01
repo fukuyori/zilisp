@@ -1747,7 +1747,7 @@ Decision criterion (2026-11-01, instruction from the user (Lemon)): **If the rec
 
 | Workflow | Trigger | Contents |
 |---|---|---|
-| `.github/workflows/test.yml` | Push to `main`, pull request, call from `release.yml` | `zig fmt --check`, `zig build test`, `lang-test`, `native-test` on Linux, macOS (arm64) and Windows |
+| `.github/workflows/test.yml` | Push to `main`, pull request (neither runs for documentation-only changes), call from `release.yml`, manual run | `zig fmt --check`, `zig build test`, `lang-test`, `native-test` on Linux, macOS (arm64) and Windows. On push and pull request, `native-test` is skipped; it runs only for tags and manual runs. Older runs on the same branch are cancelled (`docs/linux-test.md`) |
 | `.github/workflows/release.yml` | Push of a `v*` tag | ① Check that the tag matches the version in `build.zig.zon` and `src/version.zig` and the headings of `CHANGELOG.md` and `CHANGELOG.ja.md` ② Tests (`test.yml`) ③ Build: for x86_64 and aarch64 Linux (musl) and macOS, `.tar.gz` with ReleaseFast (`bin/zilisp`, `LICENSE`, English and Japanese versions of README and CHANGELOG); for x86_64 Windows, the installer and ZIP with `scripts/build-installer.ps1` (unsigned). The ones that can be run (x86_64 Linux, aarch64 macOS, Windows) are checked with `--version` and one language test ④ Use the sections for the version in `CHANGELOG.md` (English) and `CHANGELOG.ja.md` (Japanese) as release notes, and register the GitHub release |
 
 - Zig 0.17.1 is installed with `mlugg/setup-zig@v2`.

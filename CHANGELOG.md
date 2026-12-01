@@ -174,6 +174,10 @@
 ### Changed
 - Zilisp is built with Zig 0.17.1 instead of 0.17.0 (`minimum_zig_version` in `build.zig.zon`, the check in
   `scripts/build-release.ps1`, and CI). The checks in `docs/zig-std-usage` were redone, with the same results as 0.17.0
+- CI (`test.yml`) takes less time. It does not run for documentation-only changes, and older runs on the same branch are
+  cancelled. On push and pull request, `native-test` is skipped; it runs on all three OSes only for tags and manual runs.
+  Added `scripts/test-linux.ps1` for Linux tests, `scripts/test-prepush.ps1` for parallel Windows/Linux tests before pushing,
+  and `docs/linux-test.md` (Japanese `docs/linux-test.ja.md`)
 - Releases no longer include `SHA256SUMS.txt`, and the release notes no longer say whether the packages are signed
 - Malformed `do`, `do*` and `psetq` forms signal simple-error as in SBCL 2.6.7 (they were program-error)
 - Unimplemented features (`zilisp:unimplemented`) are not a subtype of `error` (they are `serious-condition`s), so

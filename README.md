@@ -149,6 +149,7 @@ GitHub release.
 
 - [`docs/Zilisp_Detailed_Design_v0.2.md`](docs/Zilisp_Detailed_Design_v0.2.md) — detailed design ([日本語](docs/Zilisp_詳細設計書_v0.2.md))
 - [`docs/zig-std-usage.md`](docs/zig-std-usage.md) — notes on Zig 0.17.1 standard library and language features ([日本語](docs/zig-std-usage.ja.md))
+- [`docs/linux-test.md`](docs/linux-test.md) — parallel Windows and Linux tests before pushing (`scripts/test-prepush.ps1`) and what CI runs ([日本語](docs/linux-test.ja.md))
 - `docs/Zilisp_企画・基本設計書_v0.3.md` — project plan and basic design (Japanese only)
 - `docs/version-update-checklist.md` — files to update when the version changes, and release steps (Japanese only)
 

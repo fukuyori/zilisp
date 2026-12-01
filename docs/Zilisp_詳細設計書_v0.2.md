@@ -1746,7 +1746,7 @@ GUI（Tk）や TLS などの外部ネイティブライブラリを使うアプ�
 
 | ワークフロー | 起動 | 内容 |
 |---|---|---|
-| `.github/workflows/test.yml` | `main` への push、pull request、`release.yml` からの呼び出し | Linux・macOS（arm64）・Windows で `zig fmt --check`、`zig build test`、`lang-test`、`native-test` |
+| `.github/workflows/test.yml` | `main` への push、pull request（どちらも文書だけの変更では動かない）、`release.yml` からの呼び出し、手動の実行 | Linux・macOS（arm64）・Windows で `zig fmt --check`、`zig build test`、`lang-test`、`native-test`。push・pull request の `native-test` は実行しない。同じブランチの古い実行は取り消す（`docs/linux-test.ja.md`） |
 | `.github/workflows/release.yml` | タグ `v*` の push | ①タグと `build.zig.zon`・`src/version.zig` のバージョン、`CHANGELOG.md`・`CHANGELOG.ja.md` の見出しの一致を確かめる ②試験（`test.yml`） ③ビルド：x86_64・aarch64 の Linux（musl）と macOS は ReleaseFast で `.tar.gz`（`bin/zilisp`・`LICENSE`・README と CHANGELOG の英語版・日本語版）、x86_64 の Windows は `scripts/build-installer.ps1`（署名なし）でインストーラーと ZIP。実行できるもの（x86_64 Linux、aarch64 macOS、Windows）は `--version` と言語試験の1つで確かめる ④`CHANGELOG.md`（英語）と `CHANGELOG.ja.md`（日本語）の該当バージョンの節をリリースノートにして、GitHub のリリースを登録する |
 
 - Zig は `mlugg/setup-zig@v2` で 0.17.1 を入れる。

@@ -48,7 +48,8 @@ pub fn run(gpa: std.mem.Allocator, io: Io, options: Options, path: []const u8, o
     while (true) {
         const form = r.read() catch |err| {
             const d = r.diagnostic;
-            if (err == error.LispError) {
+            if (err == error.StackExhausted) _ = s.th.stackExhausted(d.message);
+            if (err == error.LispError or err == error.StackExhausted) {
                 try stderr.print("{s}:{d}:{d}: ", .{ path, d.loc.line, d.loc.col });
                 try s.th.writeError(stderr);
                 try stderr.writeByte('\n');

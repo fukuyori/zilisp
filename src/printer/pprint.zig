@@ -1548,7 +1548,7 @@ pub fn setPprintDispatch(th: *Thread, args: []const Value) Value {
     var x = tablePtr(t).entries;
     while (x.isCons()) : (x = Runtime.consPtr(x).cdr) {
         const e = Runtime.consPtr(x).car;
-        if (@import("../primitives/lists.zig").equal2(listNth(e, 1), spec)) continue;
+        if (@import("../primitives/lists.zig").equal2(th, listNth(e, 1), spec) orelse return Value.unwind) continue;
         const c = rt.cons(e, Value.nil) catch return th.outOfMemory();
         if (last == Value.nil) kept = c else Runtime.consPtr(last).cdr = c;
         last = c;

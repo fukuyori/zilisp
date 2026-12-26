@@ -958,12 +958,13 @@ pub const Error = error{ LispUnwind, OutOfMemory, VmInternal };
 ### 6.7 Stack size
 
 - The native stack size is 64 MiB, specified at link time (`stack_size` in `src/runtime/stack.zig`; the same for `zilisp`, the unit tests and generated executables. `zilisp` was changed from 16 MiB on 2026-12-26; tque #1595).
-- When the stack is about to overflow, a `storage-condition` is reported (handlers are not notified and control returns to the top level; a Phase 25 limitation). The remaining amount is checked at the entry of native code functions, in `Thread.call`, in `vm.run`, and in the recursion of the printer (`printer.zig`, `pprint.zig`) and `equalp` (a page-protection method will be considered later).
+- When the stack is about to overflow, a `storage-condition` is reported (handlers are not notified and control returns to the top level; a Phase 25 limitation). The remaining amount is checked at the entry of native code functions, in `Thread.call`, in `vm.run`, in the recursion of the printer (`printer.zig`, `pprint.zig`), `equal` and `equalp`, and in the nesting of the reader (a page-protection method will be considered later).
   - The nesting limit (`max_native_depth` = 1000) alone is not enough. The stack used per level varies widely by kind and optimization mode (`~A` inside a report uses 56,680 bytes in Debug and 5,825 bytes in ReleaseFast), and printing a circular list or comparing circular structures with `equalp` goes through neither `Thread.call` nor `vm.run`.
   - The limit is the bottom of the OS stack plus a 1 MiB margin. The bottom is the start of the reserved region from `VirtualQuery` on Windows; on Linux, the top from `/proc/self/maps` minus the smaller of the ELF `GNU_STACK` size and `RLIMIT_STACK`; on macOS, it is computed from the pthread functions and `RLIMIT_STACK`. If it cannot be determined, no check is made.
   - The limit is kept in `Thread.stack_limit` and checked with one comparison. Reading a `threadlocal` variable each time was rejected because it made native `(fib 40)` about 7% slower (Windows, ReleaseFast). Only the printer paths that do not receive a `Thread` read the `threadlocal` value.
   - Internal printing (such as writing the datum in an error description) writes a cycle as `#<cycle>` and a stack shortage as `#<...>`, keeping the original error.
-  - The recursion in `equal`, the reader, the compiler and others is not checked yet.
+  - To keep an overflow distinct from "not equal", the `equal` comparison (`lists.equal2`) records the error and returns `null`; hash tables and sequence functions pass it on. The reader returns `error.StackExhausted`, which each entry point turns into a `storage-condition` (tque #3904).
+  - The recursion in the compiler, `format`, `fillContents` and others is not checked yet.
 - Constants (initial proposal): `call-arguments-limit` = 65536, `multiple-values-limit` = 1024, `lambda-parameters-limit` = 1024.
 
 ---

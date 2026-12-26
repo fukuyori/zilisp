@@ -450,13 +450,13 @@ pub fn enoughNamestring(th: *Thread, args: []const Value) Value {
     if (d != Value.nil and isPathname(d)) {
         const dp = ptr(d);
         const same_device = (pp.device == Value.nil and dp.device == Value.nil) or
-            (isString(pp.device) and isString(dp.device) and @import("lists.zig").equal2(pp.device, dp.device));
+            (isString(pp.device) and isString(dp.device) and (@import("lists.zig").equal2(th, pp.device, dp.device) orelse return Value.unwind));
         if (same_device and dp.directory.isCons() and pp.directory.isCons()) {
             var a = pp.directory;
             var b = dp.directory;
             var prefix = true;
             while (b.isCons()) : (b = Runtime.consPtr(b).cdr) {
-                if (!a.isCons() or !@import("lists.zig").equal2(Runtime.consPtr(a).car, Runtime.consPtr(b).car)) {
+                if (!a.isCons() or !(@import("lists.zig").equal2(th, Runtime.consPtr(a).car, Runtime.consPtr(b).car) orelse return Value.unwind)) {
                     prefix = false;
                     break;
                 }
@@ -709,7 +709,7 @@ fn componentMatch(th: *Thread, pattern: Value, s: ?[]const u8) bool {
 }
 
 /// pathname-match-p の1つの欄（ワイルドカード側が NIL か :wild なら何でも。文字列は glob、ほかは equal）
-fn fieldMatch(th: *Thread, value: Value, pattern: Value) bool {
+fn fieldMatch(th: *Thread, value: Value, pattern: Value) ?bool {
     if (pattern == Value.nil or pattern == (th.rt.internKeyword("WILD") catch return false)) return true;
     if (isString(pattern) and isString(value)) {
         const pat = stringChars(th.rt.gpa, pattern) catch return false;
@@ -718,22 +718,22 @@ fn fieldMatch(th: *Thread, value: Value, pattern: Value) bool {
         defer th.rt.gpa.free(str);
         return globMatch(pat, str);
     }
-    return @import("lists.zig").equal2(value, pattern);
+    return @import("lists.zig").equal2(th, value, pattern);
 }
 
 /// ディレクトリの要素の並びの照合（:wild は1つ、:wild-inferiors は0個以上、文字列は glob）
-fn directoryMatch(th: *Thread, value: Value, pattern: Value) bool {
+fn directoryMatch(th: *Thread, value: Value, pattern: Value) ?bool {
     if (!pattern.isCons()) return value == pattern;
     const pc = Runtime.consPtr(pattern);
     const wild_inferiors = th.rt.internKeyword("WILD-INFERIORS") catch return false;
     if (pc.car == wild_inferiors) {
         // 0 個、または1つ以上を飲み込む
-        if (directoryMatch(th, value, pc.cdr)) return true;
-        return value.isCons() and directoryMatch(th, Runtime.consPtr(value).cdr, pattern);
+        if (directoryMatch(th, value, pc.cdr) orelse return null) return true;
+        return if (value.isCons()) directoryMatch(th, Runtime.consPtr(value).cdr, pattern) else false;
     }
     if (!value.isCons()) return false;
     const vc = Runtime.consPtr(value);
-    if (!fieldMatch(th, vc.car, pc.car)) return false;
+    if (!(fieldMatch(th, vc.car, pc.car) orelse return null)) return false;
     return directoryMatch(th, vc.cdr, pc.cdr);
 }
 
@@ -762,11 +762,12 @@ pub fn pathnameMatchP(th: *Thread, args: []const Value) Value {
                 }
                 if (all_wi) dir_ok = true;
             }
-        } else dir_ok = pp.directory.isCons() and directoryMatch(th, pp.directory, wp.directory);
+        } else dir_ok = pp.directory.isCons() and (directoryMatch(th, pp.directory, wp.directory) orelse return Value.unwind);
     }
-    const version_ok = wp.version == (kw(th, "NEWEST") orelse return Value.unwind) or fieldMatch(th, pp.version, wp.version);
-    return th.rt.boolean(fieldMatch(th, pp.device, wp.device) and dir_ok and
-        fieldMatch(th, pp.name, wp.name) and fieldMatch(th, pp.type, wp.type) and version_ok);
+    const version_ok = wp.version == (kw(th, "NEWEST") orelse return Value.unwind) or (fieldMatch(th, pp.version, wp.version) orelse return Value.unwind);
+    return th.rt.boolean((fieldMatch(th, pp.device, wp.device) orelse return Value.unwind) and dir_ok and
+        (fieldMatch(th, pp.name, wp.name) orelse return Value.unwind) and
+        (fieldMatch(th, pp.type, wp.type) orelse return Value.unwind) and version_ok);
 }
 
 /// (probe-file パス名)：あれば絶対パスのパス名（ディレクトリは末尾が /）、なければ NIL
@@ -981,10 +982,16 @@ pub fn directoryList(th: *Thread, args: []const Value) Value {
 
 /// equal でのパス名の比較（欄ごとに equal。版は比べない：物理パス名の版は SBCL 2.6.7 の pathname= も比べない。
 /// (equal (make-pathname :name "a") #P"a") は版が NIL と :NEWEST で違っても T）
-pub fn equalPathnames(a: Value, b: Value) bool {
+pub fn equalPathnames(th: *Thread, a: Value, b: Value) ?bool {
+    if (!th.stackOk()) {
+        _ = th.stackExhausted("equal の比較が深すぎます");
+        return null;
+    }
     const lists = @import("lists.zig");
     const x = ptr(a);
     const y = ptr(b);
-    return lists.equal2(x.host, y.host) and lists.equal2(x.device, y.device) and lists.equal2(x.directory, y.directory) and
-        lists.equal2(x.name, y.name) and lists.equal2(x.type, y.type);
+    inline for (.{ "host", "device", "directory", "name", "type" }) |field| {
+        if (!(lists.equal2(th, @field(x, field), @field(y, field)) orelse return null)) return false;
+    }
+    return true;
 }

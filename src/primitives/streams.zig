@@ -1275,6 +1275,10 @@ fn readOp(th: *Thread, s: Value, stream_obj: ?Value, st: *StreamState, preserve:
             .delimited => |cp| if (r.readDelimitedList(cp)) |v| @as(?Value, v) else |e| e,
         };
         const form = result catch |err| switch (err) {
+            error.StackExhausted => {
+                sync.run();
+                return th.stackExhausted(r.diagnostic.message);
+            },
             error.OutOfMemory => return oom(th),
             error.EndOfFile => {
                 // 標準入力なら読み足して読み直す

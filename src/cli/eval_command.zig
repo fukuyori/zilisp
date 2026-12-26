@@ -72,7 +72,8 @@ fn evalText(
             }
             const d = r.diagnostic;
             try stdout.flush();
-            if (err == error.LispError) {
+            if (err == error.StackExhausted) _ = s.th.stackExhausted(d.message);
+            if (err == error.LispError or err == error.StackExhausted) {
                 // reader macro・#. の中のエラー：評価のエラーと同じに報告する
                 try stderr.print("{s}:{d}:{d}: ", .{ name, d.loc.line, d.loc.col });
                 try s.th.writeError(stderr);
@@ -86,7 +87,7 @@ fn evalText(
                 error.EndOfFile => "END-OF-FILE",
                 error.ReaderError => "READER-ERROR",
                 error.OutOfMemory => "STORAGE-CONDITION",
-                error.LispError => unreachable,
+                error.StackExhausted, error.LispError => unreachable,
             };
             try stderr.print("{s}:{d}:{d}: {s}: {s}\n", .{ name, d.loc.line, d.loc.col, kind, d.message });
             try stderr.flush();

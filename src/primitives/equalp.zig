@@ -54,7 +54,7 @@ pub fn equalp2(th: *Thread, a: Value, b: Value) ?bool {
             return hashtables.tablesEqualp(th, x, y);
         }
         // パス名は equal と同じに比べる（SBCL 2.6.7 と同じ。Codex のレビュー P23 #14）
-        if (pathnames.isPathname(x)) return pathnames.isPathname(y) and pathnames.equalPathnames(x, y);
+        if (pathnames.isPathname(x)) return if (pathnames.isPathname(y)) pathnames.equalPathnames(th, x, y) else false;
         // 構造体：クラスが同じ（同じ defstruct で作った）で、スロットがすべて equalp（SBCL 2.6.7 と同じ）
         if (structures.isStructure(x)) {
             if (!structures.isStructure(y)) return false;

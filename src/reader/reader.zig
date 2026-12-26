@@ -43,6 +43,7 @@ pub const Error = error{
     ReaderError,
     /// データの途中でテキストが終わった（CL の end-of-file）
     EndOfFile,
+    StackExhausted,
     OutOfMemory,
     /// reader macro・#. が呼んだ Lisp のコードでエラーが起きた（エラーは Thread に記録してある。Phase 24）
     LispError,
@@ -140,9 +141,16 @@ pub fn standardSharp(sub: u21) Builtin {
     };
 }
 
+pub const stack_message = "読み取りの入れ子が深すぎます";
+
 pub const Diagnostic = struct {
     loc: SourceLoc = .{ .line = 0, .col = 0 },
     message: []const u8 = "",
+
+    pub fn stackExhausted(d: *Diagnostic, loc: SourceLoc) Error {
+        d.* = .{ .loc = loc, .message = stack_message };
+        return error.StackExhausted;
+    }
 };
 
 pub const PackageRef = union(enum) {
@@ -220,6 +228,8 @@ pub fn Reader(comptime Builder: type) type {
         start_loc: ?SourceLoc = null,
 
         pub fn init(gpa: std.mem.Allocator, src: *Source, builder: *Builder, options: Options) Self {
+            // Runtime を作らない構文検査用の Builder でも境界を初期化する。
+            if (comptime !@hasDecl(Builder, "stackOk")) _ = @import("../runtime/stack.zig").init();
             return .{ .src = src, .builder = builder, .gpa = gpa, .options = options };
         }
 
@@ -227,6 +237,11 @@ pub fn Reader(comptime Builder: type) type {
             self.token.deinit(self.gpa);
             self.scratch.deinit(self.gpa);
             self.scratch2.deinit(self.gpa);
+        }
+
+        inline fn stackOk(self: *Self) bool {
+            if (comptime @hasDecl(Builder, "stackOk")) return self.builder.stackOk();
+            return @import("../runtime/stack.zig").stackOk();
         }
 
         fn fail(self: *Self, loc: SourceLoc, message: []const u8) Error {
@@ -365,6 +380,8 @@ pub fn Reader(comptime Builder: type) type {
 
         /// 組み込みのマクロの働き（標準のマクロ文字）
         fn builtinMacro(self: *Self, k: Builtin, cp: u21, loc: SourceLoc, arg: ?usize) Error!?Obj {
+            // リスト・前置マクロ・dispatch（読み飛ばしを含む）の再帰はここを通る。
+            if (!self.stackOk()) return self.diagnostic.stackExhausted(loc);
             switch (k) {
                 .none => return self.fail(loc, "マクロ文字の関数がありません"),
                 .list => return .{ .datum = try self.readList(loc) },
@@ -814,6 +831,7 @@ pub fn Reader(comptime Builder: type) type {
         }
 
         fn featureList(self: *Self, start: SourceLoc) Error!bool {
+            if (!self.stackOk()) return self.diagnostic.stackExhausted(self.src.loc());
             // 演算子
             while (try self.peek()) |ch| {
                 if (self.syntaxOf(ch.cp) != .whitespace) break;
@@ -1122,7 +1140,7 @@ fn readOne(input: []const u8, options: Options) ![]const u8 {
     const d = r.read() catch |err| return switch (err) {
         error.ReaderError => "ERROR",
         error.EndOfFile => "EOF-ERROR",
-        error.OutOfMemory, error.LispError => err,
+        error.OutOfMemory, error.LispError, error.StackExhausted => err,
     };
     const s = d orelse "NONE";
     return testing.allocator.dupe(u8, s);

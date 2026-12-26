@@ -69,7 +69,7 @@ const Matcher = struct {
         const r = switch (m.fast) {
             .eq => a == b,
             .eql => lists.eql2(a, b),
-            .equal => lists.equal2(a, b),
+            .equal => lists.equal2(m.th, a, b) orelse return error.Unwind,
             .call => (try check(m.th.call(m.f, &.{ a, b }))) != Value.nil,
         };
         return r != m.negate;

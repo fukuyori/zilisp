@@ -54,7 +54,7 @@ pub fn run(gpa: std.mem.Allocator, io: Io, options: Options, path: []const u8, s
             const kind = switch (err) {
                 error.EndOfFile => "end-of-file",
                 error.ReaderError => "reader-error",
-                error.OutOfMemory => "storage-condition",
+                error.StackExhausted, error.OutOfMemory => "storage-condition",
                 // read のコマンドは Thread を渡さないので、reader macro・#. は使われない
                 error.LispError => "error",
             };

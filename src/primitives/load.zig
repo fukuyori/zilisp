@@ -65,6 +65,7 @@ pub fn load(th: *Thread, args: []const Value) Value {
             error.OutOfMemory => return th.outOfMemory(),
             error.EndOfFile => return th.signal(.end_of_file, "ファイルの途中でフォームが終わっています", spec, Value.unbound),
             error.ReaderError => return th.signal(.reader_error, r.diagnostic.message, spec, Value.unbound),
+            error.StackExhausted => return th.stackExhausted(r.diagnostic.message),
             error.LispError => return Value.unwind,
         } orelse break;
         if (eval_mod.eval(th, form) == Value.unwind) return Value.unwind;

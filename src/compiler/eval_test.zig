@@ -1690,6 +1690,60 @@ test "errors" {
     try expectValue(&e, "(+ 1 2)", "3");
 }
 
+test "equal propagates stack exhaustion through sequence and hash table operations" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(defvar *key-a* (list nil))
+        \\(defvar *key-b* (list nil))
+        \\(setf (car *key-a*) *key-a* (car *key-b*) *key-b*)
+        \\(defvar *ht* (make-hash-table :test 'equal))
+        \\(setf (gethash *key-a* *ht*) 17)
+    , "17");
+    for ([_][]const u8{
+        "(equal *key-a* *key-b*)",
+        "(member *key-b* (list *key-a*) :test 'equal)",
+        "(gethash *key-b* *ht*)",
+        "(setf (gethash *key-b* *ht*) 9)",
+        "(remhash *key-b* *ht*)",
+    }) |form| {
+        try expectError(&e, form, .storage_condition);
+        try expectValue(&e, "(list (hash-table-count *ht*) (gethash *key-a* *ht*) (equal '(1) '(1)) (+ 20 22))", "(1 17 T 42)");
+    }
+}
+
+test "reader stack exhaustion unwinds labels, prefixes, feature tests and array construction" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    const bindings = e.th.binding_depth;
+    {
+        // 全経路で実スタックを使い切る手前まで再帰しなくても検査に届くようにする。
+        const saved = e.th.stack_limit;
+        defer e.th.stack_limit = saved;
+        e.th.stack_limit = @max(saved, @frameAddress() -| (1024 * 1024));
+        for ([_][]const u8{ "(", "'", "#(", "#+missing ", "#-missing ", "(and ", "`" }) |prefix| {
+            var text: std.ArrayList(u8) = .empty;
+            defer text.deinit(testing.allocator);
+            try text.appendSlice(testing.allocator, "(read (make-string-input-stream \"#1=");
+            if (std.mem.eql(u8, prefix, "(and ")) try text.appendSlice(testing.allocator, "#+");
+            for (0..20000) |_| try text.appendSlice(testing.allocator, prefix);
+            try text.appendSlice(testing.allocator, "\"))");
+            try expectError(&e, text.items, .storage_condition);
+            try testing.expect(e.th.read_builder == null);
+            try testing.expectEqual(bindings, e.th.binding_depth);
+            try expectValue(&e, "(list (equal (read-from-string \"#1=(1 2)\") '(1 2)) (+ 20 22))", "(T 42)");
+        }
+        try expectError(&e, "(read-from-string \"#100000A#1=(#1#)\")", .storage_condition);
+    }
+    try expectValue(&e,
+        \\(let ((s (concatenate 'string (make-string 1000 :initial-element #\()
+        \\                      "1" (make-string 1000 :initial-element #\)))))
+        \\  (equal (read-from-string s) (read-from-string s)))
+    , "T");
+}
+
 test "printer and equalp recover in the same session after native stack exhaustion" {
     var e: Env = undefined;
     try e.init();

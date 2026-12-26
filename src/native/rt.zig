@@ -408,7 +408,16 @@ pub fn runProgram(init: std.process.Init, prog: *const Program) !u8 {
     var loader: Loader = .{ .src = reader.Source.init(prog.constants_text, 0), .b = .{ .rt = rt, .create_packages = true } };
 
     for (prog.toplevels) |t| {
-        try loadUpTo(th, prog, &loader, t.nconsts, t.nlambdas);
+        loadUpTo(th, prog, &loader, t.nconsts, t.nlambdas) catch |err| {
+            if (err != error.StackExhausted) return err;
+            _ = th.stackExhausted(reader.stack_message);
+            try stdout.flush();
+            try stderr.print("{s}:{d}:{d}: ", .{ prog.file, t.line, t.col });
+            try th.writeError(stderr);
+            try stderr.writeByte('\n');
+            try stderr.flush();
+            return 1;
+        };
         // エラーで抜けたときは、このフォームの中で作った動的束縛を戻す（VM の run と同じ。§6.5）
         const depth = th.binding_depth;
         const v = t.entry(th, Value.nil, &[_]Value{}, 0);

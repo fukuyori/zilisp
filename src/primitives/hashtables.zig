@@ -142,7 +142,7 @@ fn same(th: *Thread, t: *const HashTable, a: Value, b: Value) ?bool {
     return switch (testOf(t)) {
         .eq => a == b,
         .eql => lists.eql2(a, b),
-        .equal => lists.equal2(a, b),
+        .equal => lists.equal2(th, a, b),
         .equalp => equalp_mod.equalp2(th, a, b),
     };
 }
@@ -217,7 +217,7 @@ fn storesHash(test_kind: HashTest) bool {
 
 const Unwind = error{Unwind};
 
-/// キーの枠の番号（なければ null）。equalp の比較でメモリが足りなければ error.Unwind（エラーを記録済み）
+/// キーの枠の番号（なければ null）。比較やハッシュ計算に失敗したら error.Unwind（エラーを記録済み）
 fn find(th: *Thread, t: *const HashTable, k: Value) Unwind!?u32 {
     const h = hashOf(th, t, k) orelse return error.Unwind;
     return findH(th, t, k, h);

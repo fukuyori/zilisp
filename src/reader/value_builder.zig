@@ -42,6 +42,10 @@ pub const ValueBuilder = struct {
         f: *const fn (*anyopaque) void,
     };
 
+    pub inline fn stackOk(b: *const ValueBuilder) bool {
+        return if (b.th) |th| th.stackOk() else @import("../runtime/stack.zig").stackOk();
+    }
+
     fn syncPosition(b: *ValueBuilder) void {
         if (b.sync_position) |s| s.f(s.ctx);
     }
@@ -351,6 +355,7 @@ pub const ValueBuilder = struct {
             base.* += 1;
             return;
         }
+        if (!b.stackOk()) return diag.stackExhausted(loc);
         const n = try b.readSeqLength(diag, loc, contents, false);
         if (n != dims[0]) return b.lengthFail(diag, loc, contents);
         // リストは先頭からたどる（要素ごとに先頭から数え直すと二乗の時間になる。Codex のレビュー 0.3 #7）

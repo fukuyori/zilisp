@@ -8,6 +8,8 @@
 - 印字と `equalp` の際限のない再帰（循環リストの印字、自分を指す構造体・配列・ハッシュ表の `equalp`、report・
   `:print-function`・`~/名前/`・`pprint-logical-block`・pprint-dispatch の再帰）で、プロセスが落ちずに `storage-condition` に
   なるよう修正した。循環する datum を含むエラーも元のエラーのまま表示する。`zilisp` のスタックを 16 MiB から 64 MiB に変更。
+- 自分を指すリストどうしの `equal`（`equal` のハッシュ表と、`:test` が `equal` の列の関数を含む）と、入れ子が極端に深い
+  テキストの読み取りでも、プロセスが落ちずに `storage-condition` になるよう修正した。
 - Linux・Windows の push 前試験の job で日本語出力と STEP 集計行を UTF-8 で正しく扱い、終了時に文字コード設定を元へ戻すよう修正した。
 
 ### Added

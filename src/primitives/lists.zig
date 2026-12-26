@@ -130,16 +130,26 @@ pub fn vector(th: *Thread, args: []const Value) Value {
 }
 
 /// equal：eql か、cons なら car と cdr が equal、文字列なら同じ文字の並び（CLHS equal）
-pub fn equal2(a: Value, b: Value) bool {
+/// スタック不足は Thread に記録し、比較結果と区別して null を返す。
+pub fn equal2(th: *Thread, a: Value, b: Value) ?bool {
     var x = a;
     var y = b;
     while (true) {
         if (eql2(x, y)) return true;
         // パス名は欄ごとに equal（Phase 23。CLHS equal）。リストの cdr にあるパス名も（agy のレビュー 0.3 #5）
         if (x.isOther() and y.isOther() and Runtime.kindOf(x) == .pathname and Runtime.kindOf(y) == .pathname)
-            return @import("pathnames.zig").equalPathnames(x, y);
+            return @import("pathnames.zig").equalPathnames(th, x, y);
         if (x.isCons() and y.isCons()) {
-            if (!equal2(Runtime.consPtr(x).car, Runtime.consPtr(y).car)) return false;
+            const left = Runtime.consPtr(x).car;
+            const right = Runtime.consPtr(y).car;
+            // 同じ即値やシンボルの並びなら、再帰もスタック検査も不要。
+            if (left != right) {
+                if (!th.stackOk()) {
+                    _ = th.stackExhausted("equal の比較が深すぎます");
+                    return null;
+                }
+                if (!(equal2(th, left, right) orelse return null)) return false;
+            }
             x = Runtime.consPtr(x).cdr;
             y = Runtime.consPtr(y).cdr;
             continue;
@@ -159,7 +169,7 @@ pub fn equal2(a: Value, b: Value) bool {
 }
 
 pub fn equal(th: *Thread, args: []const Value) Value {
-    return th.rt.boolean(equal2(args[0], args[1]));
+    return th.rt.boolean(equal2(th, args[0], args[1]) orelse return Value.unwind);
 }
 
 pub fn rplaca(th: *Thread, args: []const Value) Value {

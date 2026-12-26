@@ -9,6 +9,8 @@
   that refer to themselves; recursion through a report, `:print-function`, `~/name/`, `pprint-logical-block` or a
   pprint-dispatch function) now ends in a `storage-condition` instead of crashing the process. Errors with a circular datum
   keep the original error. The stack of `zilisp` grew from 16 MiB to 64 MiB.
+- `equal` on lists that contain themselves (including `equal` hash tables and sequence functions with `:test` `equal`) and
+  reading extremely deeply nested text also end in a `storage-condition` instead of crashing the process.
 - Preserve UTF-8 Japanese output and STEP summary lines in Linux and Windows pre-push test jobs, restoring encoding settings on exit.
 
 ### Added

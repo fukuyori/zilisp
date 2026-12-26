@@ -1744,38 +1744,137 @@ test "reader stack exhaustion unwinds labels, prefixes, feature tests and array 
     , "T");
 }
 
-test "printer and equalp recover in the same session after native stack exhaustion" {
+fn expectStackRecovery(e: *Env, bindings: usize) !void {
+    try testing.expectEqual(bindings, e.th.binding_depth);
+    try testing.expectEqual(0, e.th.native_depth);
+    try testing.expectEqual(0, e.th.pp_level);
+    try testing.expect(e.th.pp_circle == null);
+    try expectValue(e,
+        \\(list (write-to-string '(1 (2)) :pretty t) (equalp #(1) #(1.0)) (+ 20 22))
+    , "(\"(1 (2))\" T 42)");
+}
+
+test "recursive printing, equalp and reading recover after stack exhaustion" {
     var e: Env = undefined;
     try e.init();
     defer e.deinit();
     const bindings = e.th.binding_depth;
+    const saved = e.th.stack_limit;
+    defer e.th.stack_limit = saved;
+    e.th.stack_limit = @max(saved, @frameAddress() -| (1024 * 1024));
     for ([_][]const u8{
+        \\(define-condition recursive-report (error) ()
+        \\  (:report (lambda (x s) (format s "~A" x))))
+        \\(princ-to-string (make-condition 'recursive-report))
+        ,
+        \\(defstruct (recursive-print
+        \\            (:print-function (lambda (x s depth)
+        \\                               (declare (ignore depth))
+        \\                               (format s "~A" x)))))
+        \\(prin1-to-string (make-recursive-print))
+        ,
+        \\(defun again (s x colon at)
+        \\  (declare (ignore colon at))
+        \\  (format s "~/again/" x))
+        \\(format nil "~/again/" 1)
+        ,
+        \\(defun again-block (s)
+        \\  (pprint-logical-block (s nil) (again-block s)))
+        \\(with-output-to-string (s) (again-block s))
+        ,
+        \\(let ((*print-pprint-dispatch* (copy-pprint-dispatch))
+        \\      (*print-pretty* t))
+        \\  (set-pprint-dispatch 'integer (lambda (s x) (write x :stream s)))
+        \\  (prin1-to-string 1))
+        ,
+        // P と scanLispPrinted は TLS の実スタック境界を使う。
         \\(write-to-string (read-from-string "#1=(#2=#1# #2#)") :pretty nil :circle nil)
         ,
         \\(write-to-string (read-from-string "#1=(#2=#1# #2#)") :pretty t :circle nil)
         ,
         \\(let ((a (vector nil)) (b (vector nil))) (setf (aref a 0) a (aref b 0) b) (equalp a b))
         ,
+        \\(defstruct node link)
+        \\(let ((a (make-node)) (b (make-node)))
+        \\  (setf (node-link a) a (node-link b) b)
+        \\  (equalp a b))
+        ,
+        \\(let ((a (make-hash-table)) (b (make-hash-table)))
+        \\  (setf (gethash :key a) a (gethash :key b) b)
+        \\  (equalp a b))
+        ,
+        \\(read-from-string (make-string 100000 :initial-element #\())
+        ,
     }) |form| {
         try expectError(&e, form, .storage_condition);
-        try testing.expectEqual(bindings, e.th.binding_depth);
-        try testing.expect(e.th.pp_level == 0 and e.th.pp_circle == null and e.th.native_depth == 0);
-        try expectValue(&e,
-            \\(list (write-to-string '(1 (2)) :pretty t) (equalp #(1) #(1.0)) (+ 20 22))
-        , "(\"(1 (2))\" T 42)");
+        try expectStackRecovery(&e, bindings);
     }
+
+    try expectValue(&e,
+        \\(dolist (pretty '(nil t))
+        \\  (write (read-from-string "#1=(#2=#1# #2#)") :circle t :pretty pretty)
+        \\  (terpri)
+        \\  (write '((((1 2) 3))) :pretty pretty)
+        \\  (terpri))
+        \\(write (list (equalp #(1) #(1.0)) (+ 20 22)))
+        \\(terpri)
+    , "NIL");
+    const lines = "#1=(#1# #1#)\n((((1 2) 3)))\n";
+    try testing.expectEqualStrings(lines ++ lines ++ "(T 42)\n", e.out.written());
 }
 
 test "circular error datum preserves the original type error" {
     var e: Env = undefined;
     try e.init();
     defer e.deinit();
+    const bindings = e.th.binding_depth;
     const v = try evalText(&e,
         \\(+ 1 (read-from-string "#1=(#1# . #1#)"))
     );
     try testing.expectEqual(Value.unwind, v);
     try e.th.writeError(&e.out.writer);
+    try testing.expectEqual(ErrorKind.type_error, e.th.err.kind);
     try testing.expectEqualStrings("TYPE-ERROR: 値 (#<cycle> . #<cycle>) は型 NUMBER ではありません", e.out.written());
+    e.th.clearError();
+    try expectStackRecovery(&e, bindings);
+}
+
+test "Thread.call reports storage_condition at both stack and native depth limits" {
+    const Probe = struct {
+        var deepest: u32 = 0;
+
+        fn recurse(th: *Thread, args: []const Value) Value {
+            deepest = th.native_depth;
+            return th.call(args[0], args);
+        }
+
+        fn largeFrame(th: *Thread, args: []const Value) Value {
+            // 1 MiB では max_native_depth より先にスタック境界に達する。
+            var padding: [4096]u8 = undefined;
+            defer std.mem.doNotOptimizeAway(&padding);
+            return recurse(th, args);
+        }
+    };
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    const bindings = e.th.binding_depth;
+    for ([_]bool{ true, false }) |large| {
+        const saved = e.th.stack_limit;
+        defer e.th.stack_limit = saved;
+        if (large) e.th.stack_limit = @max(saved, @frameAddress() -| (1024 * 1024));
+        const f = try @import("../runtime/function.zig").makeNative(e.rt, Value.nil, if (large) &Probe.largeFrame else &Probe.recurse, 1, 1);
+        Probe.deepest = 0;
+        try testing.expectEqual(Value.unwind, e.th.call(f, &.{f}));
+        try testing.expectEqual(ErrorKind.storage_condition, e.th.err.kind);
+        if (large) {
+            try testing.expect(Probe.deepest > 0 and Probe.deepest < thread_mod.max_native_depth);
+        } else {
+            try testing.expectEqual(thread_mod.max_native_depth, Probe.deepest);
+        }
+        e.th.clearError();
+        try expectStackRecovery(&e, bindings);
+    }
 }
 
 test "deep recursion reports stack overflow and recovers" {

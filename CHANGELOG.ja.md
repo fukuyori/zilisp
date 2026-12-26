@@ -17,6 +17,8 @@
 - Linux・Windows の push 前試験の job で日本語出力と STEP 集計行を UTF-8 で正しく扱い、終了時に文字コード設定を元へ戻すよう修正した。
 
 ### Added
+- `deftype`。定義した型は `typep`・`typecase`・`check-type`・`handler-case`・`coerce` などの結果の型・`make-array` の要素の型・
+  `defstruct` のスロットの型・`set-pprint-dispatch` で使える。`documentation` には未対応。
 - `type-of`（SBCL と同じ細かさの型を返す。例：`1` は `BIT`、`"abc"` は `(SIMPLE-ARRAY CHARACTER (3))`）と `(setf class-name)`。
   `typep` が `extended-char`・`file-stream`・`string-stream`・`synonym-stream`・`two-way-stream`・`broadcast-stream` を判定する。
   SBCL との違い（ストリームの名前、専用の要素型を持たない配列など）は `tests/differential/impl-dependent.toml`。

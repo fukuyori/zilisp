@@ -75,7 +75,9 @@
               (when (eq (get proper 'zl-sys::%public-class) bound)
                 (setf (get proper 'zl-sys::%class) d))))
           (setf (gethash (get name 'zl-sys::%class) zl-sys::*description-parents*) parents)
-          (find-class result) (setq committed t) result)
+          (find-class result)
+          (zl-sys::%clear-deftype name)
+          (setq committed t) result)
       (when (and alias (not committed))
         (setf (get name 'zl-sys::%class) (zl-sys::%class-descriptor bound)
               (get name 'zl-sys::%public-class) bound)))))
@@ -95,7 +97,8 @@
   ;; Materialize the identity before removing a lazily wrapped record class.
   (find-class name nil)
   (if class
-      (setf (get name 'zl-sys::%class) (zl-sys::%class-descriptor class)
+      (setf (get name 'zl-sys::%deftype) nil
+            (get name 'zl-sys::%class) (zl-sys::%class-descriptor class)
             (get name 'zl-sys::%public-class) class)
       (setf (get name 'zl-sys::%class) nil (get name 'zl-sys::%public-class) nil))
   class)
@@ -298,7 +301,9 @@
 (defun zl-sys::%define-standard-class (name supers direct defaults)
   (let ((zl-sys::*new-forward-classes* nil) (committed nil))
     (unwind-protect
-        (multiple-value-prog1 (zl-sys::%define-standard-class-transaction name supers direct defaults) (setq committed t))
+        (multiple-value-prog1 (zl-sys::%define-standard-class-transaction name supers direct defaults)
+          (zl-sys::%clear-deftype name)
+          (setq committed t))
       (unless committed
         (dolist (entry zl-sys::*new-forward-classes*)
           (let ((n (car entry)) (c (cadr entry)) (previous (caddr entry)))
@@ -443,3 +448,23 @@
       (zl-sys::%replace-instance instance (zl-sys::%make-instance new values))
       (apply #'update-instance-for-different-class previous instance initargs))
     instance))
+
+(defun zl-sys::%clear-deftype (name)
+  (when (get name 'zl-sys::%deftype) (setf (get name 'zl-sys::%deftype) nil)))
+
+;; 展開関数の作成とトップレベルでの登録は defmacro と共通。
+(defmacro deftype (name lambda-list &body body)
+  (if (and (symbolp name) name)
+      `(zl-sys::%define-type ,name ,lambda-list ,@body)
+      `(zl-sys::%deftype ',name nil nil)))
+
+(defun zl-sys::%deftype (name expander lambda-list)
+  (declare (ignore lambda-list))
+  (unless (symbolp name) (error 'type-error :datum name :expected-type 'symbol))
+  (when (eq (symbol-package name) (find-package 'common-lisp))
+    (error 'zl-sys::simple-package-error :package (symbol-package name)
+           :format-control "COMMON-LISP パッケージのシンボルに型は定義できません: ~S"
+           :format-arguments (list name)))
+  (when (find-class name nil) (setf (find-class name) nil))
+  (setf (get name 'zl-sys::%deftype) expander)
+  name)

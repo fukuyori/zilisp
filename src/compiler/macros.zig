@@ -187,6 +187,7 @@ const Destructure = struct {
     bindings: std.ArrayList(Value) = .empty,
     /// エラーの報告に使う、ラムダリスト全体
     whole_ll: Value,
+    default_init: Value,
 
     fn bind(d: *Destructure, v: Value, init: Value) Error!void {
         try d.bindings.append(d.b.r.arena, try d.b.list(&.{ v, init }));
@@ -266,7 +267,7 @@ const Destructure = struct {
                 },
                 .optional => {
                     var v = e;
-                    var init = Value.nil;
+                    var init = d.default_init;
                     var svar = Value.nil;
                     if (e.isCons()) {
                         const parts = try items(r, e);
@@ -284,7 +285,7 @@ const Destructure = struct {
                 },
                 .key => {
                     var v = e;
-                    var init = Value.nil;
+                    var init = d.default_init;
                     var svar = Value.nil;
                     var key = Value.nil;
                     if (e.isCons()) {
@@ -363,9 +364,9 @@ fn symbolNameAlloc(r: *Resolver, sym: Value) Error![]const u8 {
 }
 
 /// (let* (分解の束縛...) 本体...) を作る。whole はラムダリスト全体に対応する値のフォーム（変数）
-fn destructuringLet(r: *Resolver, ll: Value, list_var: Value, whole: Value, env: ?Value, body: []const Value) Error!Value {
+fn destructuringLet(r: *Resolver, ll: Value, list_var: Value, whole: Value, env: ?Value, body: []const Value, default_init: Value) Error!Value {
     const b: Builder = .{ .r = r };
-    var d: Destructure = .{ .b = b, .whole_ll = ll };
+    var d: Destructure = .{ .b = b, .whole_ll = ll, .default_init = default_init };
     try d.walk(ll, list_var, whole, env);
     const let_form = try b.listStar(&.{ r.rt.syms.@"let*", try b.list(d.bindings.items) }, try b.list(body));
     return let_form;
@@ -380,7 +381,7 @@ pub fn lambdaListTail(r: *Resolver, tail: Value, rest_sym: Value, body: []const 
         if (e == r.rt.syms.@"&whole" or e == r.rt.syms.@"&environment" or e == r.rt.syms.@"&body")
             return r.failForm("関数のラムダリストには &whole・&environment・&body を書けません", e);
     }
-    return destructuringLet(r, tail, rest_sym, rest_sym, null, body);
+    return destructuringLet(r, tail, rest_sym, rest_sym, null, body, Value.nil);
 }
 
 /// (multiple-value-call 関数 フォーム...) → (apply 関数 (append (multiple-value-list フォーム) ...))
@@ -397,7 +398,7 @@ pub fn expandDestructuringBind(r: *Resolver, form: Value, args: []Value) Error!V
     if (args.len < 2) return r.failForm("DESTRUCTURING-BIND にはラムダリストと式が必要です", form);
     const b: Builder = .{ .r = r };
     const src = try b.gensym("SRC");
-    const inner = try destructuringLet(r, args[0], src, src, null, args[2..]);
+    const inner = try destructuringLet(r, args[0], src, src, null, args[2..], Value.nil);
     // 式を先に評価して変数に入れ、その変数を分解する
     return b.list(&.{ r.rt.syms.let, try b.list(&.{try b.list(&.{ src, args[1] })}), inner });
 }
@@ -416,15 +417,22 @@ pub fn wrapBodyInBlock(r: *Resolver, name: Value, body: []const Value) Error![]V
 }
 
 /// block_name：本体を囲む暗黙の block の名前（マクロの名前）
-pub fn macroLambda(r: *Resolver, ll: Value, body_forms: []Value, block_name: Value) Error!Value {
+pub fn macroLambda(r: *Resolver, ll: Value, body_forms: []Value, block_name: Value, is_type: bool) Error!Value {
     const b: Builder = .{ .r = r };
     const whole = try b.gensym("WHOLE");
     const env = try b.gensym("ENV");
     const args = try b.gensym("ARGS");
     // 説明文字列は本体から除く（let* の本体には書けない）
     var body = body_forms;
-    if (body.len > 1 and body[0].isOther() and Runtime.kindOf(body[0]) == .string) body = body[1..];
-    const inner = try destructuringLet(r, ll, args, whole, env, try wrapBodyInBlock(r, block_name, body));
+    for (body, 0..) |form, i| {
+        if (form.isCons() and Runtime.consPtr(form).car == r.rt.syms.declare) continue;
+        if (i + 1 < body.len and form.isOther() and Runtime.kindOf(form) == .string) {
+            body = try std.mem.concat(r.arena, Value, &.{ body[0..i], body[i + 1 ..] });
+        }
+        break;
+    }
+    const default = if (is_type) try b.quote(b.cl("*")) else Value.nil;
+    const inner = try destructuringLet(r, ll, args, whole, env, try wrapBodyInBlock(r, block_name, body), default);
     const outer = try b.list(&.{ r.rt.syms.let, try b.list(&.{try b.list(&.{ args, try b.list(&.{ r.rt.syms.cdr, whole }) })}), inner });
     return b.list(&.{ r.rt.syms.lambda, try b.list(&.{ whole, env }), outer });
 }

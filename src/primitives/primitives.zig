@@ -470,6 +470,7 @@ pub const table = [_]Entry{
 
 /// ZILISP-SYSTEM パッケージのプリミティブ（コンパイラが展開先として使う内部の関数）
 pub const sys_table = [_]Entry{
+    .{ .name = "%TYPE-EXPAND", .impl = types.typeExpandFn, .min = 1, .max = 1 },
     .{ .name = "%DEFUN", .impl = functions.sysDefun, .min = 2, .max = 2 },
     .{ .name = "%PROCLAIM-SPECIAL", .impl = functions.sysProclaimSpecial, .min = 1, .max = 1 },
     .{ .name = "%DEFMACRO", .impl = macros.sysDefmacro, .min = 2, .max = 3 },
@@ -571,6 +572,8 @@ pub fn install(rt: *Runtime) runtime.Error!void {
     rt.sys_print_record = try rt.intern(rt.sys, "%PRINT-RECORD");
     rt.sys_read_structure = try rt.intern(rt.sys, "%READ-STRUCTURE");
     rt.sys_check_structure = try rt.intern(rt.sys, "%CHECK-STRUCTURE-SLOTS");
+    rt.sys_define_type = try rt.intern(rt.sys, "%DEFINE-TYPE");
+    rt.sys_deftype = try rt.intern(rt.sys, "%DEFTYPE");
     rt.sys_class_key = try rt.intern(rt.sys, "%CLASS");
     rt.debugger_hook = rt.findSymbol(rt.cl, "*DEBUGGER-HOOK*").?.symbol;
     _ = try rt.intern(rt.sys, "TOO-FEW");

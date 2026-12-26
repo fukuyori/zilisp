@@ -35,20 +35,97 @@ fn asciiName(rt: *Runtime, s: Value, buf: *[64]u8) ?[]const u8 {
     return buf[0..str.length()];
 }
 
-/// condition・restart のクラスの記述（シンボルの zl-sys::%class の属性）。なければ null
-pub fn classOf(rt: *Runtime, name: Value) ?Value {
-    if (name == Value.nil or rt.sys_class_key == Value.nil) return null;
-    var x = rt.symbolPtr(name).plist;
-    while (x.isCons()) {
-        const c = Runtime.consPtr(x);
-        if (!c.cdr.isCons()) return null;
-        if (c.car == rt.sys_class_key) {
-            const v = Runtime.consPtr(c.cdr).car;
-            return if (v.isOther() and Runtime.kindOf(v) == .simple_vector) v else null;
-        }
-        x = Runtime.consPtr(c.cdr).cdr;
+inline fn property(rt: *Runtime, name: Value, key: Value) ?Value {
+    var p = rt.symbolPtr(name).plist;
+    while (p.isCons()) {
+        const pair = Runtime.consPtr(p);
+        if (!pair.cdr.isCons()) return null;
+        const tail = Runtime.consPtr(pair.cdr);
+        if (pair.car == key) return tail.car;
+        p = tail.cdr;
     }
     return null;
+}
+
+/// シンボルの zl-sys::%class 属性にあるクラス記述。
+pub fn classOf(rt: *Runtime, name: Value) ?Value {
+    if (name == Value.nil or rt.sys_class_key == Value.nil) return null;
+    const v = property(rt, name, rt.sys_class_key) orelse return null;
+    return if (kindOf(v) == .simple_vector) v else null;
+}
+
+fn expander(rt: *Runtime, spec: Value) ?Value {
+    const name = if (spec.isCons()) Runtime.consPtr(spec).car else spec;
+    if (!isSymbol(name) or name == Value.nil or rt.symbolPtr(name).package == rt.cl.obj) return null;
+    const f = property(rt, name, rt.sys_deftype) orelse return null;
+    return if (f.isFunctionPointer()) f else null;
+}
+
+inline fn checkStack(th: *Thread) Fail!void {
+    if (!th.stackOk()) {
+        _ = th.stackExhausted("型の展開が深すぎます");
+        return error.Lisp;
+    }
+}
+
+fn cons(th: *Thread, a: Value, d: Value) Fail!Value {
+    return th.rt.cons(a, d) catch {
+        _ = th.outOfMemory();
+        return error.Lisp;
+    };
+}
+
+/// 外側の deftype だけを展開する。cons などの再帰型は値をたどるまで展開しない。
+pub fn typeExpand(th: *Thread, spec: Value) Fail!Value {
+    const f = expander(th.rt, spec) orelse return spec;
+    try checkStack(th);
+    const whole = if (spec.isCons()) spec else try cons(th, spec, Value.nil);
+    if (listLen(Runtime.consPtr(whole).cdr) == null) {
+        _ = th.signal(.program_error, "DEFTYPE の引数は真リストでなければなりません", spec, Value.unbound);
+        return error.Lisp;
+    }
+    const result = th.call(f, &.{ whole, Value.nil });
+    if (result == Value.unwind) return error.Lisp;
+    th.mv_count = 1;
+    // 循環する展開でも OS スタックの検査が効くようにする。
+    return @call(.never_tail, typeExpand, .{ th, result });
+}
+
+pub fn typeExpandFn(th: *Thread, args: []const Value) Value {
+    return typeExpand(th, args[0]) catch Value.unwind;
+}
+
+// 配列・complex の要素型は値に沿って判定できない。形の検査と
+// realness で同じ展開結果を使う。member の要素や数値の境界は展開しない。
+fn hasElementType(name: []const u8) bool {
+    return inNames(name, &.{ "ARRAY", "SIMPLE-ARRAY", "VECTOR", "COMPLEX" });
+}
+
+fn expandParts(th: *Thread, spec: Value, deep: bool) Fail!Value {
+    const expanded = try typeExpand(th, spec);
+    if (!expanded.isCons()) return expanded;
+    try checkStack(th);
+    const c = Runtime.consPtr(expanded);
+    if (!isSymbol(c.car) or th.rt.symbolPtr(c.car).package != th.rt.cl.obj) return expanded;
+    var buf: [64]u8 = undefined;
+    const name = asciiName(th.rt, c.car, &buf) orelse return expanded;
+    const all = deep and inNames(name, &.{ "AND", "OR", "NOT", "CONS" });
+    if (!all and !hasElementType(name)) return expanded;
+    const args = try expandArgs(th, c.cdr, all);
+    return if (args == c.cdr) expanded else cons(th, c.car, args);
+}
+
+fn expandArgs(th: *Thread, args: Value, all: bool) Fail!Value {
+    if (!args.isCons()) return args;
+    try checkStack(th);
+    const c = Runtime.consPtr(args);
+    const part = try expandParts(th, c.car, true);
+    const tail = if (all) try expandArgs(th, c.cdr, true) else c.cdr;
+    return if (part == c.car and tail == c.cdr) args else cons(th, part, tail);
+}
+
+pub fn resultType(th: *Thread, raw: Value) Fail!Value {
+    return expandParts(th, raw, false);
 }
 
 /// record（condition・restart）か構造体（Phase 26）が、型 name のクラスか、その下位のクラスか
@@ -229,11 +306,16 @@ fn completeType(th: *Thread, spec: Value) bool {
 /// まだ定義していない型（後で定義する構造体など）や、判定が未実装の型（特殊化した配列・complex の合成の型）は偽
 /// （その間はスロットの型を検査しない）
 pub fn slotCheckable(th: *Thread, spec: Value) bool {
-    if (validate(th, spec) != .ok) return false;
-    if (!spec.isCons()) return true;
+    // 再帰型を先にたどらず、値を検査するときにだけ展開する。
+    if (expander(th.rt, spec) != null) return true;
+    if (!spec.isCons()) return validate(th, spec) == .ok;
+    const head = Runtime.consPtr(spec).car;
+    if (!isSymbol(head) or th.rt.symbolPtr(head).package != th.rt.cl.obj) return false;
     var buf: [64]u8 = undefined;
-    const name = asciiName(th.rt, Runtime.consPtr(spec).car, &buf) orelse return false;
+    const name = asciiName(th.rt, head, &buf) orelse return false;
     var args = Runtime.consPtr(spec).cdr;
+    if (hasElementType(name) and args.isCons() and expander(th.rt, Runtime.consPtr(args).car) != null) return true;
+    if (validate(th, spec) != .ok) return false;
     if (inNames(name, &.{ "AND", "OR", "NOT", "CONS" })) {
         while (args.isCons()) : (args = Runtime.consPtr(args).cdr) {
             const part = Runtime.consPtr(args).car;
@@ -545,6 +627,16 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
     if (spec == rt.t) return true;
     if (spec == Value.nil) return false;
     if (isSymbol(spec)) {
+        // 再定義できない CL の型は、起動時に保持したシンボルを直接比較する。
+        const y = &rt.syms;
+        if (spec == y.cons) return v.isCons();
+        if (spec == y.list) return isList(v);
+        if (spec == y.null) return v == Value.nil;
+        if (spec == y.symbol) return isSymbol(v);
+        if (spec == y.integer) return isInteger(v);
+        if (spec == y.number or spec == y.real) return numbers.isNumber(v);
+        if (spec == y.@"simple-vector") return kindOf(v) == .simple_vector;
+        if (spec == y.function) return v.isFunctionPointer();
         if (classOf(rt, spec)) |descriptor| {
             const desc = Runtime.vectorPtr(descriptor).items();
             if (desc.len >= 16) {
@@ -559,7 +651,7 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
             return legacyClassTypep(th, v, descriptor);
         }
         if (conditionClassName(rt, spec)) return kindOf(v) == .class and @import("clos.zig").class(v).header.aux == 3;
-        if (rt.symbolPtr(spec).package != rt.cl.obj) return unknown(th, spec);
+        if (rt.symbolPtr(spec).package != rt.cl.obj) return derivedTypep(th, v, spec);
         var buf: [64]u8 = undefined;
         const name = asciiName(rt, spec, &buf) orelse return unknown(th, spec);
         if (std.mem.eql(u8, name, "GENERIC-FUNCTION") or std.mem.eql(u8, name, "STANDARD-GENERIC-FUNCTION")) return @import("generic.zig").isGeneric(v);
@@ -575,11 +667,7 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
                 return std.mem.eql(u8, n, s);
             }
         };
-        if (Is.eq(name, "CONS")) return v.isCons();
-        if (Is.eq(name, "LIST")) return isList(v);
-        if (Is.eq(name, "NULL")) return v == Value.nil;
         if (Is.eq(name, "ATOM")) return !v.isCons();
-        if (Is.eq(name, "SYMBOL")) return isSymbol(v);
         if (Is.eq(name, "KEYWORD")) return kind == .symbol and rt.symbolPtr(v).package == rt.keyword.obj;
         if (Is.eq(name, "BOOLEAN")) return v == Value.nil or v == rt.t;
         if (Is.eq(name, "STRING")) return arrays.isStringLike(v);
@@ -592,10 +680,7 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         if (Is.eq(name, "BASE-CHAR")) return v.isChar() and v.asChar() < 128;
         if (Is.eq(name, "EXTENDED-CHAR")) return v.isChar() and v.asChar() >= 128;
         if (Is.eq(name, "STANDARD-CHAR")) return v.isChar() and (v.asChar() == '\n' or (v.asChar() >= ' ' and v.asChar() <= '~'));
-        if (Is.eq(name, "NUMBER")) return numbers.isNumber(v);
-        if (Is.eq(name, "REAL")) return numbers.isNumber(v); // 複素数はない
         if (Is.eq(name, "COMPLEX")) return false;
-        if (Is.eq(name, "INTEGER")) return isInteger(v);
         if (Is.eq(name, "FIXNUM")) return v.isFixnum();
         if (Is.eq(name, "BIGNUM")) return kind == .bignum;
         if (Is.eq(name, "BIT")) return v.isFixnum() and (v.asFixnum() == 0 or v.asFixnum() == 1);
@@ -614,10 +699,9 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         if (Is.eq(name, "ARRAY")) return arrayRank(v) != null;
         if (Is.eq(name, "SIMPLE-ARRAY")) return isSimpleArray(v);
         if (Is.eq(name, "VECTOR")) return arrays.vectorView(v) != null;
-        if (Is.eq(name, "SIMPLE-VECTOR")) return kind == .simple_vector;
         if (Is.eq(name, "SEQUENCE")) return isList(v) or arrays.vectorView(v) != null;
         if (Is.eq(name, "HASH-TABLE")) return kind == .hash_table;
-        if (Is.eq(name, "FUNCTION") or Is.eq(name, "COMPILED-FUNCTION")) return v.isFunctionPointer();
+        if (Is.eq(name, "COMPILED-FUNCTION")) return v.isFunctionPointer();
         if (Is.eq(name, "PATHNAME")) return kind == .pathname;
         if (Is.eq(name, "STREAM")) return kind == .stream;
         if (inNames(name, &stream_types)) return kind == .stream and Is.eq(name, streamType(v));
@@ -626,9 +710,10 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         return unknown(th, spec);
     }
     if (!spec.isCons()) return unknown(th, spec);
+    try checkStack(th);
     const head = Runtime.consPtr(spec).car;
     const args = Runtime.consPtr(spec).cdr;
-    if (!isSymbol(head) or rt.symbolPtr(head).package != rt.cl.obj) return unknown(th, spec);
+    if (!isSymbol(head) or rt.symbolPtr(head).package != rt.cl.obj) return derivedTypep(th, v, spec);
     var buf: [64]u8 = undefined;
     const hn = asciiName(rt, head, &buf) orelse return unknown(th, spec);
     const Is = struct {
@@ -636,7 +721,11 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
             return std.mem.eql(u8, n, s);
         }
     };
-    // Codex のレビュー P25 6回目 #3：短絡する型でも外側の真リストと引数の数は先に確かめる
+    if (hasElementType(hn)) {
+        const expanded = try resultType(th, spec);
+        if (expanded != spec) return typep(th, v, expanded);
+    }
+    // 短絡する型でも外側の真リストと引数の数は先に確かめる。
     if (validate(th, spec) == .invalid) return unknown(th, spec);
     const first: ?Value = if (args.isCons()) Runtime.consPtr(args).car else null;
     const second: ?Value = if (args.isCons() and Runtime.consPtr(args).cdr.isCons()) Runtime.consPtr(Runtime.consPtr(args).cdr).car else null;
@@ -764,6 +853,12 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
 
 // ---------------------------------------------------------------------------
 // Lisp の関数
+
+fn derivedTypep(th: *Thread, v: Value, spec: Value) Fail!bool {
+    const expanded = try typeExpand(th, spec);
+    if (expanded == spec) return unknown(th, spec);
+    return @call(.never_tail, typep, .{ th, v, expanded });
+}
 
 /// (typep 値 型 &optional 環境)
 pub fn typepFn(th: *Thread, args: []const Value) Value {

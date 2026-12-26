@@ -240,6 +240,8 @@ pub const Runtime = struct {
     sys_proclaim_special: Value = Value.nil,
     /// ZILISP-SYSTEM::%DEFMACRO（defmacro の展開先）
     sys_defmacro: Value = Value.nil,
+    sys_define_type: Value = Value.nil,
+    sys_deftype: Value = Value.nil,
     /// ZILISP-SYSTEM::%SET-FDEFINITION（(defun (setf 名前) ...) の展開先）
     sys_set_fdefinition: Value = Value.nil,
     /// ZILISP-SYSTEM:QUASIQUOTE（Reader が backquote を読んだ形）

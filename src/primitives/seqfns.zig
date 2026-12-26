@@ -1053,7 +1053,8 @@ fn seqKind(th: *Thread, spec: Value, shape: *Shape) ?SeqKind {
     }
 }
 
-fn seqKindArg(th: *Thread, spec: Value, shape: *Shape) Unwind!SeqKind {
+fn seqKindArg(th: *Thread, raw: Value, shape: *Shape) Unwind!SeqKind {
+    const spec = @import("types.zig").resultType(th, raw) catch return error.Unwind;
     if (seqKind(th, spec, shape)) |k| {
         if (shape.invalid) return invalidSpec(th, spec);
         return k;
@@ -1227,7 +1228,8 @@ pub fn coerce(th: *Thread, args: []const Value) Value {
     return coerceImpl(th, args[0], args[1]) catch Value.unwind;
 }
 
-fn coerceImpl(th: *Thread, x: Value, spec: Value) Unwind!Value {
+fn coerceImpl(th: *Thread, x: Value, raw: Value) Unwind!Value {
+    const spec = @import("types.zig").resultType(th, raw) catch return error.Unwind;
     const gpa = th.rt.gpa;
     if (spec == th.rt.t) return x;
     // すでにその型の値なら、そのまま返す（CLHS coerce。SBCL 2.6.7 と同じく同じオブジェクト）
@@ -1292,6 +1294,11 @@ fn coerceImpl(th: *Thread, x: Value, spec: Value) Unwind!Value {
         _ = th.typeError(x, spec);
         return error.Unwind;
     };
+    if (raw != spec) {
+        if (@import("types.zig").typep(th, x, spec) catch return error.Unwind) return x;
+        _ = th.typeError(x, raw);
+        return error.Unwind;
+    }
     _ = th.signal(.unimplemented, "coerce のこの型は未実装です", spec, Value.unbound);
     return error.Unwind;
 }

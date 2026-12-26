@@ -1575,7 +1575,12 @@ pub fn setPprintDispatch(th: *Thread, args: []const Value) Value {
 }
 
 /// 判定できる型指定子か（typep を NIL で試す。satisfies は関数を呼ばずに受け付ける）
-fn checkSpec(th: *Thread, spec: Value) bool {
+fn checkSpec(th: *Thread, raw: Value) bool {
+    if (!th.stackOk()) {
+        _ = th.stackExhausted("型の検査が深すぎます");
+        return false;
+    }
+    const spec = @import("../primitives/types.zig").typeExpand(th, raw) catch return false;
     if (spec.isCons() and Runtime.consPtr(spec).car == sym(th, "SATISFIES")) return true;
     if (spec.isCons()) {
         var x = Runtime.consPtr(spec).cdr;

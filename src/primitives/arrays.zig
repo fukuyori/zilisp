@@ -298,7 +298,7 @@ pub fn makeArray(th: *Thread, args: []const Value) Value {
     defer dims.deinit(th.rt.gpa);
     if (!parseDims(th, args[0], &dims)) return Value.unwind;
     const total = totalOf(th, dims.items) orelse return Value.unwind;
-    const chars = if (kv[0]) |t| isCharacterType(th, t) else false;
+    const chars = if (kv[0]) |t| isCharacterType(th, @import("types.zig").typeExpand(th, t) catch return Value.unwind) else false;
     const adjustable = kv[3] != null and kv[3].? != Value.nil;
     var flags: u8 = if (adjustable) object.Array.adjustable else 0;
     var fill: usize = 0;
@@ -551,7 +551,7 @@ pub fn adjustArray(th: *Thread, args: []const Value) Value {
     if (kv[1] != null and kv[2] != null)
         return th.signal(.simple_error, ":initial-element と :initial-contents は同時に指定できません", Value.unbound, Value.unbound);
     const chars = isSimpleString(dataOf(a));
-    if (kv[0]) |et| if (isCharacterType(th, et) != chars)
+    if (kv[0]) |et| if (isCharacterType(th, @import("types.zig").typeExpand(th, et) catch return Value.unwind) != chars)
         return th.signal(.simple_error, "adjust-array の :element-type が配列の要素の型と違います", et, Value.unbound);
     // fill-pointer を指定しなければ、今の fill-pointer より短くはできない
     if ((kv[3] == null or kv[3].? == Value.nil) and hasFillPointer(a) and Runtime.arrayPtr(a).fill_pointer > dims.items[0])

@@ -352,7 +352,7 @@ pub const Resolver = struct {
             if (head == y.defvar) return r.resolveDefvar(form, args, scope, false, toplevel_form);
             if (head == y.defparameter) return r.resolveDefvar(form, args, scope, true, toplevel_form);
             if (head == y.progv) return r.resolveProgv(form, args, scope);
-            if (head == y.defmacro) return r.resolveDefmacro(form, args, scope, toplevel_form);
+            if (head == y.defmacro or head == r.rt.sys_define_type) return r.resolveDefmacro(form, args, scope, toplevel_form, head == r.rt.sys_define_type);
             if (head == y.@"eval-when") return r.resolveEvalWhen(form, args, scope, toplevel_form);
             if (head == y.@"multiple-value-bind") return r.resolveMvBind(form, args, scope);
             if (head == y.@"multiple-value-list") {
@@ -858,14 +858,15 @@ pub const Resolver = struct {
     /// (defmacro 名前 ラムダリスト 本体...) → (zl-sys::%defmacro '名前 (lambda (#:whole #:env) (let* (分解の束縛...) 本体...)))
     /// トップレベルのフォームなら、コンパイルの時点でもマクロを定義する（同じフォームの後ろの部分や後のフォームで使えるように。
     /// CLHS 3.2.3.1、defmacro「the compiler must store the macro definition at compile time」）
-    fn resolveDefmacro(r: *Resolver, form: Value, args: []Value, scope: *const Scope, toplevel_form: bool) Error!*Node {
+    fn resolveDefmacro(r: *Resolver, form: Value, args: []Value, scope: *const Scope, toplevel_form: bool, is_type: bool) Error!*Node {
         if (args.len < 2) return r.failForm("DEFMACRO には名前とラムダリストが必要です", form);
         const name = args[0];
         if (!isSymbol(name) or name == Value.nil) return r.failForm("マクロの名前はシンボルでなければなりません", name);
-        const lam_form = try macros.macroLambda(r, args[1], args[2..], name);
+        const setter = if (is_type) r.rt.sys_deftype else r.rt.sys_defmacro;
+        const lam_form = try macros.macroLambda(r, args[1], args[2..], name, is_type);
         if (toplevel_form) {
             const b: macros.Builder = .{ .r = r };
-            const def_form = try b.list(&.{ r.rt.sys_defmacro, try b.quote(name), lam_form, try b.quote(args[1]) });
+            const def_form = try b.list(&.{ setter, try b.quote(name), lam_form, try b.quote(args[1]) });
             const eval_mod = @import("eval.zig");
             if (eval_mod.eval(r.th, def_form) == Value.unwind) return error.LispError;
         }
@@ -878,7 +879,7 @@ pub const Resolver = struct {
         call_args[0] = try r.node(.{ .constant = name });
         call_args[1] = try r.node(.{ .lambda = l });
         call_args[2] = try r.node(.{ .constant = args[1] });
-        return r.node(.{ .call_global = .{ .sym = r.rt.sys_defmacro, .args = call_args } });
+        return r.node(.{ .call_global = .{ .sym = setter, .args = call_args } });
     }
 
     /// (setf シンボル) の形ならシンボルを返す

@@ -1727,7 +1727,8 @@ pub fn open(th: *Thread, args: []const Value) Value {
     } else .input;
     // 要素の型：文字か (unsigned-byte 8)
     var binary = false;
-    if (kv[1]) |et| {
+    if (kv[1]) |raw| {
+        const et = @import("types.zig").typeExpand(th, raw) catch return Value.unwind;
         const is_char = et == cl(th, "CHARACTER") or et == cl(th, "BASE-CHAR") or et == (kw(th, "DEFAULT") orelse return Value.unwind);
         const is_ub8 = et == cl(th, "UNSIGNED-BYTE") or (et.isCons() and Runtime.consPtr(et).car == cl(th, "UNSIGNED-BYTE") and
             Runtime.consPtr(et).cdr.isCons() and Runtime.consPtr(Runtime.consPtr(et).cdr).car == Value.fromFixnum(8) and Runtime.consPtr(Runtime.consPtr(et).cdr).cdr == Value.nil);

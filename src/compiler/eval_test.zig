@@ -2658,3 +2658,96 @@ test "defstruct: options not implemented, literals, redefinition (Phase 26)" {
     try expectValue(&e, "(let ((b '(1 2))) (declare (special b)) (eval (read-from-string \"`(a (zl-sys::unquote b))\")))", "(A (1 2))");
     try expectValue(&e, "(consp (read-from-string \"(a . (zl-sys::unquote-splicing b))\"))", "T");
 }
+
+test "deftype expansion, errors, redefinition and stack recovery" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(defun late-p (x) (typep x 'late))
+        \\(let ((limit 3)) (deftype late () `(integer 0 ,limit)))
+        \\(deftype nested () '(or late string))
+        \\(list (late-p 3) (late-p 4) (typep '(1 . "a") '(cons late nested)))
+    , "(T NIL T)");
+    try expectValue(&e, "(deftype late () 'symbol) (list (late-p 3) (late-p 'x) (typep 'x 'nested))", "(NIL T T)");
+    try expectValue(&e,
+        \\(deftype more (&whole w &environment env &body rest)
+        \\  (declare (ignore env)) "説明" (declare (ignorable w)) (when (consp w) (return-from more (cons 'or rest))))
+        \\(deftype keys (&key a (b nil)) (if (and (eq a '*) (null b)) 'integer 'string))
+        \\(deftype empty ())
+        \\(list (typep 1 '(more keys symbol)) (typep "a" '(keys :a nil)) (typep nil 'empty)
+        \\      (find-class 'keys nil) (typep 1 '(complex (or keys integer))))
+    , "(T T NIL NIL NIL)");
+    try expectValue(&e, "(deftype one (n) (list 'eql n))", "ONE");
+    for ([_][]const u8{ "one", "(one 1 2)", "(one . 2)" }) |spec| {
+        const expr = try std.fmt.allocPrint(testing.allocator, "(typep 1 '{s})", .{spec});
+        defer testing.allocator.free(expr);
+        try expectError(&e, expr, .program_error);
+    }
+    try expectValue(&e, "(deftype bad () (error \"bad\")) (handler-case (typep 1 'bad) (simple-error () :ok))", ":OK");
+    try expectValue(&e, "(handler-case (deftype integer () 'string) (package-error () :ok))", ":OK");
+    try expectValue(&e, "(handler-case (deftype \"x\" () 'string) (type-error () :ok))", ":OK");
+    try expectValue(&e, "(deftype chain () '(or null (cons integer chain))) (list (typep '(1 2) 'chain) (typep '(1 a) 'chain))", "(T NIL)");
+    try expectValue(&e,
+        \\(let ((x 1)) (declare (type unknown-type x))
+        \\  (list (ctypecase x (keys :ok)) (etypecase x (keys :ok)) (check-type x keys)))
+    , "(:OK :OK NIL)");
+    try expectValue(&e, "(deftype loopy () 'loopy)", "LOOPY");
+    const saved = e.th.stack_limit;
+    defer e.th.stack_limit = saved;
+    e.th.stack_limit = @max(saved, @frameAddress() -| (1024 * 1024));
+    try expectError(&e, "(typep 1 'loopy)", .storage_condition);
+    try expectValue(&e, "(typep 1 '(one 1))", "T");
+}
+
+test "deftype class bindings, slot writes, handlers and result types" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(deftype digit-9 () '(integer 0 9))
+        \\(defstruct box (x 0 :type digit-9))
+        \\(deftype wrong () 'type-error)
+        \\(handler-case (make-box :x 10) (wrong () :box))
+    , ":BOX");
+    try expectValue(&e,
+        \\(defclass holder () ((x :type digit-9 :initarg :x :initform 0 :accessor held)
+        \\                     (y :type string :initform 5)))
+        \\(defclass subholder (holder) ((x :type symbol)))
+        \\(let ((h (make-instance 'holder :x 1)))
+        \\  (list (slot-value h 'x)
+        \\        (slot-value (make-instance 'holder :x 'a) 'x)
+        \\        (slot-value (make-instance 'holder) 'y)
+        \\        (setf (slot-value h 'x) 'b)
+        \\        (setf (held h) 'c) (held h)
+        \\        (progn (reinitialize-instance h :x 'd) (held h))
+        \\        (held (make-instance 'subholder :x 'a))
+        \\        (held (make-instance 'subholder :x 1))))
+    , "(1 A 5 B C C D A 1)");
+    try expectValue(&e,
+        \\(define-condition clash (error) ())
+        \\(deftype clash () 'integer)
+        \\(list (find-class 'clash nil) (typep 1 'clash))
+    , "(NIL T)");
+    try expectValue(&e,
+        \\(deftype ch () 'character)
+        \\(defstruct row (x "" :type (or null (vector ch))))
+        \\(list (handler-case (make-row :x #(2)) (wrong () :bad))
+        \\      (set-pprint-dispatch 'digit-9 nil)
+        \\      (block got (handler-bind ((wrong (lambda (c) (return-from got :caught)))) (error 'type-error :datum 1 :expected-type 'null))))
+    , "(:BAD NIL :CAUGHT)");
+    try expectValue(&e, "(define-condition clash (error) ()) (list (typep 1 'clash) (typep (make-condition 'clash) 'clash))", "(NIL T)");
+    try expectValue(&e,
+        \\(deftype items () 'list)
+        \\(deftype letters () 'string)
+        \\(list (map 'items #'1+ '(1 2)) (merge 'items (list 1 3) (list 2) #'<)
+        \\      (make-sequence 'letters 2 :initial-element #\z) (coerce 4 'digit-9)
+        \\      (handler-case (coerce 'x 'digit-9) (type-error () :error)))
+    , "((2 3) (1 2 3) \"zz\" 4 :ERROR)");
+    e.rt.heap.stress = true;
+    defer e.rt.heap.stress = false;
+    try expectValue(&e,
+        \\(deftype pair-of (a b) (list 'cons a b))
+        \\(typep (cons 2 "hi") '(pair-of digit-9 letters))
+    , "T");
+}

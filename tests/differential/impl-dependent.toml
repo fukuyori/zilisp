@@ -488,3 +488,27 @@ sbcl = "改名後に SIMPLE-TYPE-ERROR を通知する。捕捉後の type-of �
 zilisp = "改名は正常に終了して新しい名前を返す。type-of はクラス自身を返し、typep は T"
 clhs = "未確認"
 since = "tque #1578"
+
+[[items]]
+id = "deftype-recursive-cons"
+description = "deftype で定義した (or null (cons bounded int-chain)) に対する typep"
+sbcl = "型の解析時に CONTROL-STACK-EXHAUSTED（実測）"
+zilisp = "値の cdr に沿って判定する。値をたどらずに展開を繰り返す場合は STORAGE-CONDITION"
+clhs = "未確認"
+since = "tque #1580"
+
+[[items]]
+id = "deftype-diagnostics"
+description = "deftype の引数・名前の誤りと展開した型に対する検査のエラー"
+sbcl = "ARG-COUNT-ERROR、SYMBOL-PACKAGE-LOCKED-ERROR、COMPILED-PROGRAM-ERROR、CASE-FAILURE、SIMPLE-TYPE-ERROR（実測）"
+zilisp = "既存の引数分解・パッケージ・型検査に従う。SIMPLE-PROGRAM-ERROR、PACKAGE-ERROR、TYPE-ERROR、独自の CASE-FAILURE などを使い、文面も異なる"
+clhs = "未確認"
+since = "tque #1580"
+
+[[items]]
+id = "deftype-class-warning"
+description = "deftype とクラスや構造体で同名の型を定義したときの警告"
+sbcl = "警告して後の定義を使う（実測）"
+zilisp = "警告を出さず後の定義を使う"
+clhs = "未確認"
+since = "tque #1580"

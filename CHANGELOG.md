@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-26
+
+Conditions and restarts, `defstruct` and CLOS (Phases 25–29), and the type functions `typep`, `type-of`, `subtypep` and
+`deftype`. Unbounded recursion in the printer, `equal`, `equalp` and the reader no longer crashes the process.
+Complex numbers, custom metaclasses and method combinations, and `with-slots`/`with-accessors` are not implemented yet.
+
 ### Fixed
 - On macOS the stack limit came from `ulimit -s` (about 8 MiB by default), so deep recursion ended in a `storage-condition` too early.
   The size reported by the OS (64 MiB) is used now.

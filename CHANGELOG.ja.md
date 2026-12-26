@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-26
+
+condition と restart、`defstruct`、CLOS（Phase 25〜29）と、型の関数 `typep`・`type-of`・`subtypep`・`deftype`。
+印字・`equal`・`equalp`・読み取りの際限のない再帰でプロセスが落ちないようにした。
+複素数、独自のメタクラスとメソッド結合、`with-slots`・`with-accessors` は未実装。
+
 ### Fixed
 - macOS で、スタックの上限を `ulimit -s`（既定 約 8 MiB）で決めていたため、深い再帰が早く `storage-condition` になる誤りを修正した。
   OS が返す実際の大きさ（64 MiB）を使う。

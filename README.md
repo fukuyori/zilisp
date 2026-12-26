@@ -16,7 +16,7 @@ Execution speed is the top design priority; standard semantics are never traded 
 
 ## Status
 
-Zilisp is at **0.3.0**. It is still early: many common operators are not
+Zilisp is at **0.4.0**. It is still early: many common operators are not
 implemented yet. Unimplemented features are reported as errors before or during evaluation; Zilisp
 never silently returns a different value.
 
@@ -59,11 +59,12 @@ Added in 0.3.0:
 - Printing and reading: `format` with all its directives, the printer variables (`*print-base*`, `*print-circle*`, ...),
   readtables and user reader macros, and the pretty printer (`pprint`, `pprint-logical-block`, `set-pprint-dispatch`)
 
-Added after 0.3.0 (planned for 0.4):
+Added in 0.4.0:
 
 - Conditions: `define-condition`, `error`, `warn`, `signal`,
   `handler-case`, `handler-bind`, `ignore-errors`, `restart-case`, `invoke-restart`, `with-simple-restart`,
-  `check-type`, `assert`, `typecase`/`ecase`, and `typep`; the report texts of the standard conditions follow SBCL 2.6.7
+  `check-type`, `assert`, and `typecase`/`ecase`; the report texts of the standard conditions follow SBCL 2.6.7
+- Types: `typep`, `type-of`, `subtypep` and `deftype`
 - Structures: `defstruct` (`:include`, `:constructor`, `:conc-name`, `:print-function`, ...), `copy-structure`, and printing
   and reading `#S(...)`; printing has the same form as SBCL 2.6.7
 - Time: `get-universal-time`, `get-decoded-time`, `decode-universal-time` and `encode-universal-time`

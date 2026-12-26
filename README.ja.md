@@ -15,7 +15,7 @@ ANSI Common Lisp の完全な準拠は目指さず、範囲を決めた実用的
 
 ## 状況
 
-今の版は **0.3.0** です。まだ初期の段階で、よく使う演算子の多くが未実装です。
+今の版は **0.4.0** です。まだ初期の段階で、よく使う演算子の多くが未実装です。
 未実装の機能は、評価の前または評価の途中でエラーとして報告します。黙って別の値を返すことはしません。
 
 0.2.0 で実装したもの
@@ -53,11 +53,12 @@ ANSI Common Lisp の完全な準拠は目指さず、範囲を決めた実用的
 - 印字と読み取り：すべての指示子の `format`、印字の変数（`*print-base*`・`*print-circle*` など）、readtable と
   ユーザー定義の reader macro、pretty printer（`pprint`・`pprint-logical-block`・`set-pprint-dispatch`）
 
-0.3.0 の後に実装したもの（0.4 に入る予定）
+0.4.0 で実装したもの
 
 - condition：`define-condition`・`error`・`warn`・`signal`・`handler-case`・`handler-bind`・
-  `ignore-errors`・`restart-case`・`invoke-restart`・`with-simple-restart`・`check-type`・`assert`・`typecase`・`ecase`、`typep`。
+  `ignore-errors`・`restart-case`・`invoke-restart`・`with-simple-restart`・`check-type`・`assert`・`typecase`・`ecase`。
   標準の condition の report の文面は SBCL 2.6.7 と同じ
+- 型：`typep`・`type-of`・`subtypep`・`deftype`
 - 構造体：`defstruct`（`:include`・`:constructor`・`:conc-name`・`:print-function` など）、`copy-structure`、`#S(…)` の印字と
   読み取り。印字は SBCL 2.6.7 と同じ形
 - 時刻：`get-universal-time`・`get-decoded-time`・`decode-universal-time`・`encode-universal-time`

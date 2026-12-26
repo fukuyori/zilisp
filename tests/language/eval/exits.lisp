@@ -57,3 +57,23 @@
 ;; 多値は cleanup を通しても保たれる
 (print (multiple-value-list (unwind-protect (values 1 2) (values 3 4 5))))
 (terpri)
+
+;; CL を使うパッケージでも EXIT・QUIT の名前は自由に使える。
+(defpackage :exit-test (:use :cl))
+(in-package :exit-test)
+(defun exit () 4)
+(defun quit () 5)
+(format t "~D ~D~%" (exit) (quit))
+(in-package :cl-user)
+
+(defun check-exit-code (code)
+  (handler-case (exit :code code)
+    (type-error (c) (format t "~S~%" (type-error-expected-type c)))))
+(mapc #'check-exit-code '(2147483648 -2147483649 1/2))
+;; 正常な EXIT を condition として捕まえない。cleanup を通り、改行のない出力も書き出す。
+(unwind-protect
+     (handler-bind ((condition (lambda (c) (declare (ignore c)) (write-line "handler"))))
+       (handler-case (ignore-errors (exit :timeout nil))
+         (condition () (write-line "caught"))))
+  (princ "cleanup"))
+(write-line "continued")

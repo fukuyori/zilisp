@@ -146,8 +146,26 @@ pub fn makunbound(th: *Thread, args: []const Value) Value {
     return args[0];
 }
 
+pub fn sysProclaimInline(th: *Thread, args: []const Value) Value {
+    if (!isSymbol(args[0])) return th.typeError(args[0], th.rt.syms.symbol);
+    const flag = @import("../values/object.zig").SymbolFlags.notinline;
+    const sym = th.rt.symbolPtr(args[0]);
+    if (args[1] == Value.nil) sym.header.flags &= ~flag else sym.header.flags |= flag;
+    return Value.nil;
+}
+
 /// ZILISP-SYSTEM::%PROCLAIM-SPECIAL 名前：名前を特殊変数と宣言する（defvar・defparameter を実行した時点）
 pub fn sysProclaimSpecial(th: *Thread, args: []const Value) Value {
+    // PROCLAIM では定数のエラーの種類と CL のパッケージの保護を SBCL に合わせる。
+    if (args.len == 2 and args[1] != Value.nil) {
+        if (!isSymbol(args[0])) return th.typeError(args[0], th.rt.syms.symbol);
+        const sym = th.rt.symbolPtr(args[0]);
+        const flags = @import("../values/object.zig").SymbolFlags;
+        if (sym.hasFlag(flags.constant | flags.keyword))
+            return th.signal(.simple_error, "定数は特殊変数にできません", args[0], Value.unbound);
+        if (sym.package == th.rt.cl.obj)
+            return th.signal(.package_error, "COMMON-LISP の名前は特殊変数にできません", th.rt.cl.obj, Value.unbound);
+    }
     if (checkAssignable(th, args[0])) |e| return e;
     th.rt.symbolPtr(args[0]).header.flags |= @import("../values/object.zig").SymbolFlags.special;
     return args[0];

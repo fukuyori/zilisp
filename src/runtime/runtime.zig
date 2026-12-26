@@ -28,6 +28,7 @@ pub const Syms = struct {
     lambda: Value,
     function: Value,
     declare: Value,
+    declaim: Value,
     defun: Value,
     defmacro: Value,
     @"eval-when": Value,

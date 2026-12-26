@@ -91,6 +91,8 @@ pub const table = [_]Entry{
     .{ .name = "LOGIOR", .impl = numbers.logior, .min = 0, .max = any },
     .{ .name = "LOGXOR", .impl = numbers.logxor, .min = 0, .max = any },
     .{ .name = "LOGNOT", .impl = numbers.lognot, .min = 1, .max = 1 },
+    .{ .name = "LOGBITP", .impl = numbers.logbitp, .min = 2, .max = 2 },
+    .{ .name = "LOGTEST", .impl = numbers.logtest, .min = 2, .max = 2 },
     .{ .name = "ASH", .impl = numbers.ash, .min = 2, .max = 2 },
     .{ .name = "INTEGER-LENGTH", .impl = numbers.integerLength, .min = 1, .max = 1 },
     .{ .name = "LOGCOUNT", .impl = numbers.logcount, .min = 1, .max = 1 },
@@ -473,7 +475,10 @@ pub const table = [_]Entry{
 pub const sys_table = [_]Entry{
     .{ .name = "%TYPE-EXPAND", .impl = types.typeExpandFn, .min = 1, .max = 1 },
     .{ .name = "%DEFUN", .impl = functions.sysDefun, .min = 2, .max = 2 },
-    .{ .name = "%PROCLAIM-SPECIAL", .impl = functions.sysProclaimSpecial, .min = 1, .max = 1 },
+    .{ .name = "%DECLARATION-TYPE-P", .impl = types.declarationTypeP, .min = 1, .max = 1 },
+    .{ .name = "%PROCLAIM-INLINE", .impl = functions.sysProclaimInline, .min = 2, .max = 2 },
+    .{ .name = "%PROCLAIM-SPECIAL", .impl = functions.sysProclaimSpecial, .min = 1, .max = 2 },
+    .{ .name = "%VALID-TYPE-SHAPE-P", .impl = types.validTypeShapeP, .min = 1, .max = 1 },
     .{ .name = "%DEFMACRO", .impl = macros.sysDefmacro, .min = 2, .max = 3 },
     .{ .name = "%DBIND-ERROR", .impl = macros.sysDbindError, .min = 2, .max = 2 },
     .{ .name = "%GETF-KEY", .impl = macros.sysGetfKey, .min = 2, .max = 2 },
@@ -534,6 +539,7 @@ pub const sys_table = [_]Entry{
     .{ .name = "%RECORD-SLOTS", .impl = conditions.sysRecordSlots, .min = 1, .max = 1 },
     .{ .name = "%OBJECT-ADDRESS", .impl = conditions.sysObjectAddress, .min = 1, .max = 1 },
     .{ .name = "%UNHANDLED-CONDITION", .impl = conditions.sysUnhandledCondition, .min = 3, .max = 3 },
+    .{ .name = "%EXIT", .impl = conditions.sysExit, .min = 2, .max = 2 },
     // 構造体（Phase 26）
     .{ .name = "%MAKE-STRUCTURE", .impl = structures.sysMakeStructure, .min = 1, .max = any },
     .{ .name = "%STRUCTURE-REF", .impl = structures.sysStructureRef, .min = 3, .max = 3 },

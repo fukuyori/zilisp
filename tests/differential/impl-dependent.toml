@@ -42,6 +42,22 @@ clhs = "11.1.2.2 The COMMON-LISP-USER Package（ほかに use するパッケー
 since = "Phase 22"
 
 [[items]]
+id = "proclamation-diagnostics"
+description = "宣言の診断。処理系固有の condition 名と、型情報を保持しないことによる警告の差"
+sbcl = "SB-KERNEL::ARG-COUNT-ERROR、SYMBOL-PACKAGE-LOCKED-ERROR、SB-INT:SIMPLE-STYLE-WARNING。変数の型を integer から fixnum に再宣言すると TYPE-PROCLAMATION-MISMATCH-WARNING"
+zilisp = "ZILISP-SYSTEM の ARG-COUNT-ERROR、SIMPLE-PACKAGE-ERROR、SIMPLE-STYLE-WARNING。型宣言は形だけ調べ、既存の型との不一致は警告しない"
+clhs = "3.3.1 Minimal Declaration Processing Requirements、3.3.4 Declaration Specifiers、proclaim"
+since = "Phase 30"
+
+[[items]]
+id = "exit-quit-package"
+description = "COMMON-LISP-USER から見た EXIT・QUIT の所属と find-symbol の第2値"
+sbcl = "SB-EXT の外部シンボルを継承するため :INHERITED"
+zilisp = "ZILISP の外部シンボルを個別に import するため :INTERNAL。ZILISP は use しない"
+clhs = "11.1.2.2 The COMMON-LISP-USER Package（処理系定義の追加シンボル）"
+since = "Phase 30"
+
+[[items]]
 id = "package-error-restarts"
 description = "名前の衝突・削除する前の unuse など、package-error からの続行"
 sbcl = "restart（continue・take-new など）で続行できる。既にあるパッケージへの defpackage で、前の設定との違いを警告する"

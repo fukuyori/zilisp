@@ -66,6 +66,13 @@ pub fn sysUnhandledCondition(th: *Thread, args: []const Value) Value {
     return th.unhandledCondition(args[0], args[1], args[2]);
 }
 
+pub fn sysExit(th: *Thread, args: []const Value) Value {
+    const code = args[0];
+    if (code != Value.nil and (!code.isFixnum() or std.math.cast(i32, code.asFixnum()) == null))
+        return th.typeError(code, sym(th, "FIXNUM"));
+    return th.requestExit(if (code == Value.nil) null else @intCast(code.asFixnum()), args[1] != Value.nil);
+}
+
 fn sym(th: *Thread, name: []const u8) Value {
     return (th.rt.findSymbol(th.rt.cl, name) orelse unreachable).symbol;
 }

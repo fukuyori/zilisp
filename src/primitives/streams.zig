@@ -414,9 +414,14 @@ pub fn emit(th: *Thread, stream: Value, bytes: []const u8) bool {
     const st = stateOf(s) orelse return true;
     if (bytes.len == 0) return true;
     switch (st.kind) {
-        .stdout => (st.writer orelse th.out).writeAll(bytes) catch {
-            _ = th.signal(.stream_error, "標準出力に書けません", s, Value.unbound);
-            return false;
+        .stdout => {
+            const writer = st.writer orelse th.out;
+            writer.writeAll(bytes) catch {
+                _ = th.signal(.stream_error, "標準出力に書けません", s, Value.unbound);
+                return false;
+            };
+            if (writer == th.out and std.mem.indexOfScalar(u8, bytes, '\n') != null)
+                th.abort_output_end = writer.end;
         },
         .stderr => {
             th.out.flush() catch {};

@@ -43,7 +43,7 @@ pub const ControlEntry = struct {
 
 /// 処理途中の非局所脱出（§6.4 の Transfer）。th.unwinds にスタックとして積む
 pub const Transfer = struct {
-    /// 脱出先の制御スタックのエントリの番号。エラーで cleanup を実行している間は no_target
+    /// 脱出先の制御スタックのエントリの番号。エラーの退避には no_target、EXIT には exit_target を使う
     target: u32,
     /// 運ぶ値：主値、個数、2つ目以降の値のリスト（個数が 2 以上のとき）
     primary: Value,
@@ -68,6 +68,18 @@ pub const SavedError = struct {
 
 pub const no_target = std.math.maxInt(u32);
 pub const not_suspended = std.math.maxInt(u32);
+
+/// 通常の制御エントリには着地しない。CLI・ネイティブの最外周で受け取る。
+const exit_target = no_target - 1;
+
+extern "kernel32" fn ExitProcess(code: u32) callconv(.winapi) noreturn;
+
+fn exitProcess(code: i32) noreturn {
+    // Windows では終了コードの 32 ビットすべてを保持する。
+    const status: u32 = @bitCast(code);
+    if (@import("builtin").os.tag == .windows) ExitProcess(status);
+    std.process.exit(@truncate(status));
+}
 
 /// エラーの報告に含める呼び出しの履歴の数
 pub const backtrace_max = 16;
@@ -186,6 +198,10 @@ pub const Thread = struct {
     /// （cleanup に入るときはエントリを1つ取り除いてから記録を1つ積むので、和は増えない。増えるのは脱出を始めるときの1つだけ）
     unwinds: []Transfer,
     unwind_depth: usize = 0,
+    /// cleanup が EXIT を取り消しても正常終了時のコードは残り、次の EXIT は即時終了する。
+    exit_code: ?i32 = null,
+    /// :abort t でも残す、改行を含む標準出力の書き込みの終端。
+    abort_output_end: usize = 0,
     /// cleanup の間に退避したエラーの内容（エラーの Transfer の err_saved に対応する。まれにしか使わないので必要なときに伸ばす）
     saved_errors: std.ArrayList(SavedError) = .empty,
     /// 次の block の識別子
@@ -701,9 +717,43 @@ pub const Thread = struct {
         return th.startTransfer(target, primary);
     }
 
+    /// EXIT も unwind-protect の cleanup を通る。再帰的な EXIT は :abort t と同様に直ちに終了する。
+    pub fn requestExit(th: *Thread, code: ?i32, abort: bool) Value {
+        if (abort or th.exit_code != null) {
+            if (abort) {
+                // 明示的な ABORT では、最後の改行を含む書き込みより後の未送信分を捨てる。
+                const buffered = th.out.buffered();
+                if (std.mem.lastIndexOfScalar(u8, buffered, '\n')) |i| {
+                    th.out.end = @max(i + 1, @min(th.abort_output_end, buffered.len));
+                } else th.out.end = 0;
+            }
+            th.out.flush() catch {};
+            exitProcess(code orelse 1);
+        }
+        th.exit_code = code orelse 0;
+        th.mv_count = 1;
+        return th.startTransfer(exit_target, Value.fromFixnum(code orelse 0));
+    }
+
+    /// 最初の EXIT が取り消されたまま、エラーなく入力の終わりに達した場合。
+    pub fn finishNormalExit(th: *Thread) void {
+        if (th.exit_code) |code| {
+            th.out.flush() catch {};
+            exitProcess(code);
+        }
+    }
+
+    pub fn finishExitIfPending(th: *Thread) void {
+        if (th.fault != .unwind or th.unwind_depth == 0) return;
+        const t = th.unwinds[th.unwind_depth - 1];
+        if (t.target != exit_target) return;
+        th.out.flush() catch {};
+        exitProcess(@intCast(t.primary.asFixnum()));
+    }
+
     /// 脱出を始める。cleanup の途中で止まっている脱出のうち、その cleanup の外へ出るものは取り消す
     fn startTransfer(th: *Thread, target: u32, primary: Value) Value {
-        th.abandonSuspended(target);
+        th.abandonSuspended(if (target == exit_target) 0 else target);
         if (th.unwind_depth >= th.unwinds.len)
             return th.stackExhausted("非局所脱出の入れ子が深すぎます");
         const count = th.mv_count;

@@ -66,6 +66,7 @@ fn evalText(
     while (true) {
         const start = src.pos;
         const form = r.read() catch |err| {
+            s.th.finishExitIfPending();
             if (err == error.EndOfFile and interactive) {
                 consumed.* = start;
                 return .incomplete;
@@ -103,6 +104,7 @@ fn evalText(
             return .ok;
         }
         if (value == Value.unwind) {
+            s.th.finishExitIfPending();
             try stdout.flush();
             try stderr.print("{s}:{d}:{d}: ", .{ name, loc.line, loc.col });
             try s.th.writeError(stderr);
@@ -123,6 +125,7 @@ fn evalText(
             // 値は今の印字の変数に従って印字する（*print-base* など。Phase 24）
             for (0..count) |i| {
                 if (!streams.printTo(s.th, stdout, if (i == 0) value else s.th.mv[i], true)) {
+                    s.th.finishExitIfPending();
                     try stdout.flush();
                     try stderr.print("{s}:{d}:{d}: ", .{ name, loc.line, loc.col });
                     try s.th.writeError(stderr);
@@ -158,10 +161,9 @@ pub fn runScript(gpa: std.mem.Allocator, io: Io, options: Options, path: []const
     defer s.destroy(stderr);
     s.script = true;
     var consumed: usize = 0;
-    return switch (try evalText(&s, gpa, text, path, false, &consumed, stdout, stderr)) {
-        .ok => .ok,
-        else => .failed,
-    };
+    if (try evalText(&s, gpa, text, path, false, &consumed, stdout, stderr) != .ok) return .failed;
+    s.th.finishNormalExit();
+    return .ok;
 }
 
 /// TEXT のフォームを順に評価する
@@ -172,10 +174,9 @@ pub fn runEval(gpa: std.mem.Allocator, io: Io, options: Options, text: []const u
     };
     defer s.destroy(stderr);
     var consumed: usize = 0;
-    return switch (try evalText(&s, gpa, text, "--eval", false, &consumed, stdout, stderr)) {
-        .ok => .ok,
-        else => .failed,
-    };
+    if (try evalText(&s, gpa, text, "--eval", false, &consumed, stdout, stderr) != .ok) return .failed;
+    s.th.finishNormalExit();
+    return .ok;
 }
 
 pub const prompt = "* ";
@@ -233,7 +234,9 @@ pub fn runRepl(gpa: std.mem.Allocator, io: Io, options: Options, load: ?[]const 
     }
     var buf: [64 * 1024]u8 = undefined;
     var fr: Io.File.Reader = .init(.stdin(), io, &buf);
-    return repl(&s, gpa, &fr.interface, stdout, stderr);
+    const result = try repl(&s, gpa, &fr.interface, stdout, stderr);
+    if (result == .ok) s.th.finishNormalExit();
+    return result;
 }
 
 fn outOfMemory(stderr: *Io.Writer) Io.Writer.Error!Result {

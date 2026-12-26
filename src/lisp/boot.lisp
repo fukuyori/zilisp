@@ -465,6 +465,29 @@
               gets (append gets (list af)))))
     (values temps vals stores `(progn ,@sets (values ,@results)) `(values ,@gets))))
 
+;; 部分フォームをすべて左から評価し、各場所の格納変数を次の場所の値で束縛してから書き戻す。
+;; shiftf の返す値の数も、最初の場所の格納変数の数に合わせる（gethash なら 1 個）。
+(defun zl-sys::%expand-shift (places shiftp new-value)
+  (let* ((exps (mapcar #'zl-sys::%setf-expansion places))
+         (bindings (mapcan (lambda (e) (zl-sys::%zip (first e) (second e))) exps))
+         (first-read (fifth (car exps)))
+         (outputs (if shiftp (zl-sys::%map-gensyms (third (car exps)))))
+         (body (append (mapcar #'fourth exps) (list (if shiftp `(values ,@outputs)))))
+         (source (if shiftp new-value first-read)))
+    (dolist (e (reverse exps))
+      (setq body (list (zl-sys::%bind-stores nil nil (third e) source body))
+            source (fifth e)))
+    `(let* ,bindings
+       ,(if shiftp (zl-sys::%bind-stores nil nil outputs first-read body) (car body)))))
+
+(defmacro rotatef (&rest places)
+  (if places (zl-sys::%expand-shift places nil nil)))
+
+(defmacro shiftf (&rest args)
+  (if (null (cdr args))
+      (zl-sys::%macro-simple-error "SHIFTF には場所と新しい値が必要です" args)
+      (zl-sys::%expand-shift (butlast args) t (car (last args)))))
+
 ;; 列の start〜end の要素のリスト。範囲と型は subseq が確かめる（SBCL と同じ type-error。agy のレビュー 0.3 #2）
 (defun zl-sys::%sequence-list (seq start end)
   (let ((s (subseq seq start end)))
@@ -487,7 +510,7 @@
 ;;; = … then、across、being the hash-keys・hash-values（using））、repeat、initially・finally、do・doing、
 ;;; collect・append・nconc・sum・count・maximize・minimize（into）、while・until、always・never・thereis、return、
 ;;; when・if・unless（and・else・end・it）、loop-finish。分解（(a b)、(a . b)、nil で読み飛ばす）。
-;;; 未対応の句（for・with の and による並列の束縛、being の elements・symbols など）は明示的なエラーにする。
+;;; for・with の and による並列の束縛。未対応の句（being の elements・symbols など）は明示的なエラーにする。
 ;;; 展開：(block 名前 (let* (束縛...) (tagbody 前処理 最初の検査 本体のタグ 本体 更新と検査 (go 本体のタグ) 終わりのタグ 後処理 (return-from 名前 既定の値))))
 
 (defun zl-sys::%loop-keyword-p (x names)
@@ -514,6 +537,13 @@
         (epilogue nil)
         (first-code nil)
         (step-code nil)
+        (parallel nil)
+        (group-vars nil)
+        (group-before nil)
+        (group-first nil)
+        (group-step nil)
+        (group-after nil)
+        (group-advance nil)
         (body nil)
         (result-var nil)
         (default-return nil)
@@ -565,64 +595,118 @@
                    (let ((g (gensym)))
                      (list `(let ((,g ,form)) ,@(destructure pat g))))))
              ;; 型の指定を読み飛ばし、型（なければ NIL）を返す
-             (skip-type ()
-               (cond ((at "OF-TYPE") (next) (next))
-                     ((at "FIXNUM" "FLOAT" "INTEGER" "NUMBER" "REAL" "SINGLE-FLOAT" "DOUBLE-FLOAT") (next))
+             (skip-type (&optional pat)
+               (cond ((at "OF-TYPE") (next) (need-form "OF-TYPE"))
+                     ((and (consp pat) (consp (peek))) (next))
+                     ((at "FIXNUM" "FLOAT" "INTEGER" "NUMBER" "REAL" "SINGLE-FLOAT" "DOUBLE-FLOAT"
+                          "SHORT-FLOAT" "LONG-FLOAT" "RATIONAL" "BIT" "SYMBOL" "LIST" "STRING" "CHARACTER") (next))
                      (t nil)))
              ;; with の変数の、型による既定の初期値（数の型なら 0。CLHS 6.1.2.2。Codex のレビュー P19 #10）
              (type-default (type)
-               (cond ((zl-sys::%loop-keyword-p type '("FIXNUM" "INTEGER" "NUMBER" "REAL" "RATIONAL" "BIT")) 0)
+               (if (consp type) (setq type (car type)))
+               (cond ((zl-sys::%loop-keyword-p type '("FIXNUM" "INTEGER" "NUMBER" "REAL" "RATIONAL" "BIT"
+                                                      "SIGNED-BYTE" "UNSIGNED-BYTE" "MOD")) 0)
                      ((zl-sys::%loop-keyword-p type '("FLOAT" "SINGLE-FLOAT" "SHORT-FLOAT")) 0.0)
                      ((zl-sys::%loop-keyword-p type '("DOUBLE-FLOAT" "LONG-FLOAT")) 0.0d0)
                      (t nil)))
-             (no-and (clause)
-               (if (at "AND")
-                   (zl-sys::%unimplemented-error "LOOP の並列の束縛（and）は未実装です" clause)))
              (add-first (forms) (setq first-code (append (reverse forms) first-code)))
              (add-step (forms) (setq step-code (append (reverse forms) step-code)))
-             ;; for・as の句
+             ;; 初期式・更新式は左から順に一度ずつ評価する。分解も全式の評価後に行う。
+             (parallel-sets (pairs)
+               (let ((temps nil) (sets nil))
+                 (dolist (pair pairs)
+                   (let ((g (gensym "NEXT")))
+                     (push (list g (cdr pair)) temps)
+                     (setq sets (append sets (destructure (car pair) g)))))
+                 (if pairs (list `(let ,temps ,@sets)))))
+             ;; 変数を束縛する前に、組全体のリスト・ベクトル・開始値などを評価する。
+             (group-p ()
+               (or parallel (at "AND")))
+             (check-group-vars (group)
+               (let ((seen nil))
+                 (labels ((walk (pat)
+                            (cond ((consp pat) (walk (car pat)) (walk (cdr pat)))
+                                  ((null pat))
+                                  ((or (not (symbolp pat)) (member pat seen))
+                                   (zl-sys::%macro-form-error "LOOP の変数が正しくないか重複しています" pat))
+                                  (t (push pat seen)))))
+                   (dolist (entry group) (walk (car entry))))))
+             (group-element (var type test value advance)
+               (push (list var type) group-vars)
+               (push test group-before)
+               (push (cons var value) group-first)
+               (push (cons var value) group-step)
+               (push advance group-advance))
              (parse-for ()
-               (let ((var (next)))
-                 (skip-type)
+               (tagbody
+                more
+                  (parse-for-item)
+                  (if (at "AND") (progn (next) (setq parallel t) (go more))))
+               (when parallel
+                 (check-group-vars group-vars)
+                 (dolist (entry (reverse group-vars))
+                   (if (cddr entry)
+                       (bind (car entry) (caddr entry))
+                       (bind-defaults (car entry) (cadr entry))))
+                 ;; SBCL と同じく in・across・分解する on は代入の前に検査し、
+                 ;; 数列・単一変数の on・ハッシュ表は代入後に検査する。
+                 (let ((before (reverse group-before))
+                       (after (append (reverse group-after) (reverse group-advance))))
+                   (add-first (append before (parallel-sets group-first) after))
+                   (add-step (append before (parallel-sets group-step) after)))
+                 (setq parallel nil group-vars nil group-before nil group-first nil
+                       group-step nil group-after nil group-advance nil)))
+             ;; for・as の句
+             (parse-for-item ()
+               (let* ((var (need-form "FOR")) (type (skip-type var)))
                  (cond
-                   ((at "IN")
-                    (next)
-                    (let ((tail (gensym "TAIL")) (list-form (need-form "IN")) (by nil))
-                      (bind tail list-form)
+                   ((at "IN" "ON")
+                    (let ((on (at "ON")) (tail (gensym "TAIL")) (by nil))
+                      (next)
+                      (bind tail (need-form (if on "ON" "IN")))
                       ;; by の関数は初めに一度だけ評価する（SBCL と同じ。Codex のレビュー 0.3 #9）
                       (if (at "BY") (let ((f (gensym "BY"))) (next) (bind f (need-form "BY")) (setq by f)))
-                      (bind-pattern var)
-                      (let ((test `(if (endp ,tail) (go zl-sys::%loop-end))))
-                        (add-first (cons test (assign var `(car ,tail))))
-                        (add-step (cons `(setq ,tail ,(if by `(funcall ,by ,tail) `(cdr ,tail)))
-                                        (cons test (assign var `(car ,tail))))))))
-                   ((at "ON")
-                    (next)
-                    (let ((tail (gensym "TAIL")) (list-form (need-form "ON")) (by nil))
-                      (bind tail list-form)
-                      ;; by の関数は初めに一度だけ評価する（SBCL と同じ。Codex のレビュー 0.3 #9）
-                      (if (at "BY") (let ((f (gensym "BY"))) (next) (bind f (need-form "BY")) (setq by f)))
-                      (bind-pattern var)
-                      (let ((test `(if (atom ,tail) (go zl-sys::%loop-end))))
-                        (add-first (cons test (assign var tail)))
-                        (add-step (cons `(setq ,tail ,(if by `(funcall ,by ,tail) `(cdr ,tail)))
-                                        (cons test (assign var tail)))))))
+                      (let* ((direct (and on var (symbolp var) (group-p)))
+                             (cursor (if direct var tail))
+                             (test `(if (,(if on 'atom 'endp) ,cursor) (go zl-sys::%loop-end)))
+                             (value (if on tail `(car ,tail)))
+                             (step (if by `(funcall ,by ,cursor) `(cdr ,cursor)))
+                             (advance `(setq ,tail ,step)))
+                        (cond (direct
+                               (push (list var type tail) group-vars)
+                               (push (cons var step) group-step)
+                               (push test group-after))
+                              ((group-p) (group-element var type test value advance))
+                              (t (bind-pattern var)
+                                 (add-first (cons test (assign var value)))
+                                 (add-step (cons advance (cons test (assign var value)))))))))
                    ((at "=")
                     (next)
                     (let ((init (need-form "=")) (then nil) (has-then nil))
                       (if (at "THEN") (progn (next) (setq then (need-form "THEN")) (setq has-then t)))
-                      (bind-pattern var)
-                      (add-first (assign var init))
-                      (add-step (assign var (if has-then then init)))))
+                      (unless has-then (setq then init))
+                      (if (group-p)
+                          (progn (push (list var type) group-vars)
+                                 (push (cons var init) group-first)
+                                 (push (cons var then) group-step))
+                          (progn (bind-pattern var)
+                                 (add-first (assign var init))
+                                 (add-step (assign var then))))))
                    ((at "ACROSS")
                     (next)
                     (let ((vec (gensym "VECTOR")) (i (gensym "INDEX")))
                       (bind vec (need-form "ACROSS"))
                       (bind i 0)
-                      (bind-pattern var)
-                      (let ((test `(if (>= ,i (length ,vec)) (go zl-sys::%loop-end))))
-                        (add-first (cons test (assign var `(aref ,vec ,i))))
-                        (add-step (cons `(setq ,i (1+ ,i)) (cons test (assign var `(aref ,vec ,i))))))))
+                      (let ((limit `(length ,vec)) (value `(aref ,vec ,i)) (advance `(setq ,i (1+ ,i))))
+                        (when (group-p)
+                          (setq limit (gensym "LIMIT"))
+                          (bind limit `(length ,vec)))
+                        (let ((test `(if (>= ,i ,limit) (go zl-sys::%loop-end))))
+                          (if (group-p)
+                              (group-element var type test value advance)
+                              (progn (bind-pattern var)
+                                     (add-first (cons test (assign var value)))
+                                     (add-step (cons advance (cons test (assign var value))))))))))
                    ((at "BEING")
                     (next)
                     (if (at "EACH" "THE") (next))
@@ -646,17 +730,25 @@
                                             (zl-sys::%loop-keyword-p (car u) (if keys '("HASH-VALUE" "HASH-VALUES") '("HASH-KEY" "HASH-KEYS")))))
                                   (zl-sys::%macro-form-error "LOOP の using の形が正しくありません" u))
                               (setq other (car (cdr u))))))
-                      (bind-pattern var)
-                      (if other (bind-pattern other))
                       (let ((sets (append (assign var (if keys `(car (car ,pairs)) `(cdr (car ,pairs))))
                                           (if other (assign other (if keys `(cdr (car ,pairs)) `(car (car ,pairs))))))))
-                        (add-first (cons `(if (endp ,pairs) (go zl-sys::%loop-end)) sets))
-                        (add-step (cons `(setq ,pairs (cdr ,pairs))
-                                        (cons `(if (endp ,pairs) (go zl-sys::%loop-end)) sets))))))
+                        (if (group-p)
+                            (progn
+                              (push (list var type) group-vars)
+                              (if other (push (list other nil) group-vars))
+                              ;; 表を読み切ったとき、キーと値には NIL が残る。
+                              (push `(progn ,@sets
+                                            (if (endp ,pairs) (go zl-sys::%loop-end))
+                                            (setq ,pairs (cdr ,pairs))) group-after))
+                            (progn
+                              (bind-pattern var)
+                              (if other (bind-pattern other))
+                              (add-first (cons `(if (endp ,pairs) (go zl-sys::%loop-end)) sets))
+                              (add-step (cons `(setq ,pairs (cdr ,pairs))
+                                              (cons `(if (endp ,pairs) (go zl-sys::%loop-end)) sets))))))))
                    ((at "FROM" "UPFROM" "DOWNFROM" "TO" "UPTO" "BELOW" "DOWNTO" "ABOVE" "BY")
                     (parse-arithmetic var))
-                   (t (zl-sys::%macro-form-error "LOOP の for の形が正しくありません" (peek))))
-                 (no-and "FOR")))
+                   (t (zl-sys::%macro-form-error "LOOP の for の形が正しくありません" (peek))))))
              ;; 部分節は書いた順に評価する（CLHS 6.1.2.1.1）。上り・下りの向きが矛盾すればエラー、by は正の数（SBCL と同じ。
              ;; agy のレビュー 0.3 #4）
              (parse-arithmetic (var)
@@ -686,7 +778,9 @@
                  (setq down (or (eq start-dir :down) (eq limit-dir :down)))
                  ;; ループの変数は、部分節の式をすべて評価した後で束縛する（to・by の式は外側の同じ名前の変数を見る。
                  ;; SBCL と同じ。Codex のレビュー 0.3 修正の修正 #1）
-                 (bind var (if has-start start 0))
+                 (if (group-p)
+                     (push (list var nil (if has-start start 0)) group-vars)
+                     (bind var (if has-start start 0)))
                  (if has-by
                      (add-first (list `(if (not (plusp ,stp)) (zl-sys::%type-error ,stp '(and real (satisfies plusp))))))
                      (bind stp 1))
@@ -696,9 +790,12 @@
                                             (if inclusive `(< ,var ,lim) `(<= ,var ,lim))
                                             (if inclusive `(> ,var ,lim) `(>= ,var ,lim)))
                                        (go zl-sys::%loop-end))))
-                   (add-first (if test (list test) nil))
-                   (add-step (cons `(setq ,var ,(if down `(- ,var ,stp) `(+ ,var ,stp)))
-                                   (if test (list test) nil))))))
+                   (let ((step (if down `(- ,var ,stp) `(+ ,var ,stp))))
+                     (if (group-p)
+                         (progn (push (cons var step) group-step)
+                                (if test (push test group-after)))
+                         (progn (add-first (if test (list test) nil))
+                                (add-step (cons `(setq ,var ,step) (if test (list test) nil)))))))))
              ;; 集める句：集める変数（into がなければ既定の結果の変数）と、リストの末尾の変数
              (accumulator (kind into)
                (let ((var into) (tail nil) (entry nil))
@@ -810,7 +907,7 @@
             (let ((group nil))
               (tagbody
                more
-                 (let* ((var (next)) (type (skip-type)))
+                 (let* ((var (need-form "WITH")) (type (skip-type var)))
                    (if (at "=")
                        (progn (next) (setq group (cons (list var (need-form "WITH") (gensym "WITH")) group)))
                        ;; 初期値がなければ、パターンの変数ごとに型による既定値（(a b) of-type fixnum は 0 と 0。
@@ -820,6 +917,7 @@
               (setq group (reverse group))
               (if (cdr group)
                   (progn
+                    (check-group-vars group)
                     (dolist (g group) (if (car (cdr (cdr g))) (bind (car (cdr (cdr g))) (car (cdr g)))))
                     (dolist (g group)
                       (if (car (cdr (cdr g)))
@@ -1371,6 +1469,20 @@
 (defvar *break-on-signals* nil)
 
 (export (intern "UNIMPLEMENTED" "ZILISP") "ZILISP")
+
+;; CL-USER にだけ取り込む。CL を use する他のパッケージでは同名の関数を定義できる。
+(export (list (intern "EXIT" "ZILISP") (intern "QUIT" "ZILISP")) "ZILISP")
+(import '(zilisp:exit zilisp:quit) "CL-USER")
+
+(defun zilisp:exit (&key code abort timeout)
+  (unless (typep code '(or null (signed-byte 32)))
+    (zl-sys::%type-error code '(or null (signed-byte 32))))
+  (unless (typep timeout '(or real null))
+    (zl-sys::%type-error timeout '(or real null)))
+  (zl-sys::%exit code abort))
+
+(defun zilisp:quit (&key recklessly-p (unix-status 0))
+  (zilisp:exit :code unix-status :abort recklessly-p))
 
 ;; クラスの記述。なければ（errorp が真なら）simple-type-error（SBCL 2.6.7 と同じ文面）
 (defun zl-sys::%find-class (name &optional (errorp t))
@@ -2640,3 +2752,84 @@
                        (return 4))
                    (push (intern (string (car x)) "KEYWORD") args)
                    (push (cadr x) args)))))))
+
+;;; 大域宣言。型・最適化の指定は DECLARE と同様にコード生成には使わない。
+(define-condition zl-sys::arg-count-error (program-error) ())
+(define-condition zl-sys::simple-style-warning (simple-condition style-warning) ())
+
+(defun zl-sys::%check-optimize (qualities)
+  (let ((seen nil))
+    (dolist (q qualities)
+      (let ((name (if (consp q) (car q) q))
+            (level (cond ((atom q) 3)
+                         ((and (consp (cdr q)) (null (cddr q))) (cadr q)))))
+        (cond ((not (and (member name '(speed space safety debug compilation-speed))
+                         (integerp level) (<= 0 level 3)))
+               (warn "OPTIMIZE の指定が正しくありません: ~S" q))
+              ((and (assoc name seen) (/= (cdr (assoc name seen)) level))
+               (warn 'zl-sys::simple-style-warning
+                     :format-control "OPTIMIZE の指定が重複しています: ~S"
+                     :format-arguments (list name)))
+              (t (push (cons name level) seen)))))))
+
+;; 未定義の型名も前方参照できる。既知の型は外側の形だけを調べる。
+(defun zl-sys::%check-proclaimed-type (type functionp)
+  (let ((head (if (consp type) (car type) type)))
+    (unless (and (symbolp head) (or (not functionp) (eq head 'function)))
+      (error "型指定が正しくありません: ~S" type))
+    (when (consp type)
+      (let ((args (cdr type)))
+        (when (and (member head '(function integer rational real float single-float double-float
+                                  short-float long-float cons vector array simple-array))
+                   (> (length args) 2))
+          (error 'zl-sys::arg-count-error))
+        (cond ((eq head 'function)
+               (unless (or (eq (car args) '*) (listp (car args)))
+                 (zl-sys::%type-error (car args) '(or list (eql *)))))
+              ((and (member head '(integer rational real float single-float double-float
+                                   short-float long-float signed-byte unsigned-byte mod))
+                    (not (zl-sys::%valid-type-shape-p type)))
+               (error "型指定が正しくありません: ~S" type)))))))
+
+(defun zl-sys::%proclaim (spec)
+  (unless spec (error 'zl-sys::arg-count-error))
+  (let ((id (car spec)) (args (cdr spec)))
+    (cond
+      ((eq id 'optimize) (zl-sys::%check-optimize args))
+      ((member id '(special declaration))
+       (dolist (name args args)
+         (unless (symbolp name) (error "宣言にはシンボルが必要です: ~S" name))
+         (if (eq id 'special)
+             (zl-sys::%proclaim-special name t)
+             (progn
+               (when (eq (symbol-package name) (find-package :cl))
+                 (error 'zl-sys::simple-package-error :package (symbol-package name)
+                        :format-control "COMMON-LISP の名前は宣言名にできません: ~S"
+                        :format-arguments (list name)))
+               (setf (get name 'zl-sys::%declaration) t)))))
+      ((member id '(inline notinline))
+       (dolist (name args)
+         (cond ((symbolp name) (zl-sys::%proclaim-inline name (eq id 'notinline)))
+               ((not (consp name)) (error "関数名が正しくありません: ~S" name)))))
+      ((member id '(ignore ignorable dynamic-extent)) nil)
+      ((and (symbolp id) (get id 'zl-sys::%declaration)) nil)
+      ((or (member id '(type ftype)) (zl-sys::%declaration-type-p id))
+       (let* ((explicit (member id '(type ftype)))
+              (type (if explicit (car args) id))
+              (names (if explicit (cdr args) args)))
+         (when (and explicit (null args)) (error 'zl-sys::arg-count-error))
+         (zl-sys::%check-proclaimed-type type (eq id 'ftype))
+         (dolist (name names names)
+           (unless (or (symbolp name)
+                       (and (eq id 'ftype) (consp name) (eq (car name) 'setf)
+                            (consp (cdr name)) (symbolp (cadr name)) (null (cddr name))))
+             (error "宣言の名前が正しくありません: ~S" name)))))
+      (t (warn "未知の宣言です: ~S" spec) (values)))))
+
+(defun proclaim (spec)
+  (zl-sys::%proclaim spec)
+  (values))
+
+(defmacro declaim (&rest specs)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     ,@(mapcar (lambda (spec) `(zl-sys::%proclaim ',spec)) specs)))

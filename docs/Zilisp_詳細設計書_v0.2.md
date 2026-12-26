@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記35） | 2026-12-26 | Phase 30 の 1 段目：`declaim`・`proclaim`（§5.3）、`exit`・`quit`（§6.4・§8.3・§15.3）、`loop` の `and` による並列の束縛（§11.2） |
 | 0.2（追記34） | 2026-12-19 | 基本設計 v0.4（第一目標をエミュレーターの作成に変更、Phase 41〜46 の追加）に合わせた：上位文書の版、特殊化配列を行う Phase（§2.4）、速度のための変換を行う Phase（§7A.3）、GC の停止時間の基準（§13.2）。Phase 41〜46 の詳細は、各 Phase の着手時に本書に書く |
 | 0.2（追記33） | 2026-11-10 | Phase 26：`defstruct`（§9.1・§10.5・§11.2。構造体の専用のオブジェクト、クラスの記述、`defstruct` マクロの展開、スロットの `:type` の検査、`#S(…)` の印字と読み取り、`equalp`、リストの中の condition・構造体の印字の経路）と、時刻の関数（§11.2。`get-universal-time`・`decode-universal-time`・`encode-universal-time`・`get-decoded-time`） |
 | 0.2（追記32） | 2026-11-05 | Phase 25：condition・handler・restart（§6.6・§7 の命令の表・§9・§11.2。condition と restart の `record`、特殊変数で表す handler と restart のスタック、Zig で見つけたエラーの handler への通知、SBCL と同じ report の文面、`typep`、型の分岐と `check-type`・`assert`、`eval` の関数） |
@@ -545,6 +546,8 @@ pub const Node = union(enum) {
 | `inline` / `notinline` | 尊重する |
 | `dynamic-extent` | 1.0 では、ネイティブバックエンドで closure と `&rest` リストのスタック確保に使う（実装は後期） |
 
+**`declaim`・`proclaim`**（Phase 30、tque #3935）：`declaim` は `(eval-when (:compile-toplevel :load-toplevel :execute) …)` に展開する。VM はトップレベルの `progn` 全体を実行の前に解決するので、トップレベルの `declaim` の `special`・`inline`・`notinline` の印は Resolver が先に付ける。大域の `notinline` はシンボルのフラグに置き、局所の宣言を優先する。`(declaration 名前)` はシンボルの属性 `zl-sys::%declaration`。`type`・`ftype`・`optimize` は形だけを調べ、情報は残さない（`declare` と同じ。コード生成には使わない）。このため、型を変えて宣言し直したときの SBCL の警告は出ない。
+
 **`safety` ≥ 1 では、型の誤りは必ず `type-error` などの condition になる**（基本設計 §3.1：黙って別の値を返さない）。
 
 ### 5.4 コンパイル時の GC 安全性
@@ -705,6 +708,7 @@ cleanup は、保護されたフォームから**どのように抜けた場合�
 - **unwind-protect**：保護したフォームを抜けると、エントリを取り除いて値を退避する（`uwpSave`。値が1つなら fixnum 1、2つ以上なら全部の値のリスト。脱出・エラーの途中なら印 -1 で、動的束縛をエントリの深さまで戻し、進行中の脱出を止めるか、エラーの理由を Transfer に退避する）。cleanup の後の `uwpEnd` が、値を戻すか、止めていた脱出・エラーを続ける。エラーで抜けるときも cleanup を実行する（SBCL 2.6.7 の `--script` と同じ出力）。
 - **cleanup の中の脱出**：新しい脱出を始めるときと、エラーで cleanup に入るとき、`cleanup_at` が脱出先（エラーでは今の深さ）より深い、止まっている脱出を取り消す（その cleanup の外へ出るため）。cleanup の中で受け止められる脱出は、止まっている脱出を取り消さない。エラーでトップレベルまで戻ったときは、残った記録を消す（`clearError`）。
 - 試験：SBCL 2.6.7 の結果と比べる63通り（GC stress でも実行。毎回、制御スタック・脱出の記録・動的束縛が空に戻ることも確かめる）、エラーと cleanup の組み合わせ、言語試験 `exits.lisp`・`exit-cases.lisp`（63通りをネイティブでも実行）・`error-cleanup.lisp`。
+- **`exit`・`quit`**（Phase 30、tque #350）：どの制御スタックのエントリにも着地しない特別な脱出先（`exit_target`）への脱出として表す。`unwind-protect` の後始末を実行し、condition としては捕まらない。最も外側（CLI とネイティブの `runProgram`）で受け取り、出力を流して終わる。`:abort t` は後始末をせずに終わる。後始末の中の `exit` は、外側の後始末をせずに直ちに終わる（SBCL と同じ）。後始末の中の `return-from`・`throw` で `exit` が取り消されたときは実行を続け、終了コードだけを覚えておく（SBCL と同じ）。`*exit-hooks*` は未実装。
 
 **Phase 19 の実装（tagbody・go）**
 - **Resolver**：tagbody の引数を、タグ（シンボルと整数。bignum を含み、eql で比べる）とフォーム（複合フォーム）に分ける。それ以外のアトムと、同じタグの重複は program-error（SBCL 2.6.7 と同じ）。go は return-from と同じ規則で、同じ lambda の中で unwind-protect を横切らなければジャンプ、そうでなければ実行時の脱出（tagbody に `needs_entry` を付ける）。値は NIL。
@@ -1027,7 +1031,7 @@ pub const Symbol = extern struct {
     setf_function: Value, // (setf 名前) の関数（unbound 可）
     plist: Value,
     fast_entry: usize,  // 高速入口（§6.2。未定義・VM・個数不一致のときは汎用の処理へ戻るトランポリン）
-    // header.flags: special, constant, keyword, macro, global_symbol_macro, unimplemented, shadowing
+    // header.flags: special, constant, keyword, macro, global_symbol_macro, unimplemented, shadowing, notinline（大域の宣言）
 };                      // 64 バイト（ヘッダ 8 ＋ 7 語）。64 バイトのサイズクラスに収まる
 ```
 
@@ -1080,7 +1084,7 @@ pub const Package = struct {
 | `COMMON-LISP` | `CL` | — | CL の外部シンボル 978 個をすべて起動時に作成する |
 | `COMMON-LISP-USER` | `CL-USER` | `CL` | 利用者の既定パッケージ |
 | `KEYWORD` | — | — | |
-| `ZILISP` | `ZL` | `CL` | 公開している拡張機能（`exit`、`gc-statistics` 等） |
+| `ZILISP` | `ZL` | `CL` | 公開している拡張機能（`exit`、`gc-statistics` 等）。`exit`・`quit` は `CL-USER` に個別に取り込む（ほかのパッケージでは同じ名前の関数を定義できる） |
 | `ZILISP-SYSTEM` | `ZL-SYS` | `CL` | 内部用（`%` で始まるプリミティブ、quasiquote 等） |
 
 - `CL-USER` は `CL` だけを use する（教材のコードと拡張機能の名前の衝突を避ける）。
@@ -1330,7 +1334,7 @@ instance                      rack
 
 **Phase 19 の時点**：反復の教材（Level 6）を通すため、上の表の 00・20・30 の一部と、`format` の最小版を前倒しで実装した（2026-11-02 決定）。
 - `src/lisp/boot.lisp` の反復の節：`psetq`、`dolist`・`dotimes`（本体は暗黙の tagbody。結果は、dolist は変数を NIL に、dotimes は変数を回数にして評価する：CLHS）、`do`・`do*`、`mapcar`・`mapc`・`mapcan`・`nconc`・`reduce`（`:key`・`:from-end`・`:start`・`:end`・`:initial-value`）、`loop`。
-- **loop**（独自実装）：`named`、`with`、`for`・`as`（`from`・`upfrom`・`downfrom`・`to`・`upto`・`below`・`downto`・`above`・`by`、`in`・`on`（`by`）、`= … then`、`across`、`being the hash-keys`・`hash-values`（`using`））、`repeat`、`initially`・`finally`、`do`、集める句（`collect`・`append`・`nconc`・`sum`・`count`・`maximize`・`minimize`、`into`）、`while`・`until`、`always`・`never`・`thereis`、`return`、`when`・`if`・`unless`（`and`・`else`・`end`・`it`）、`loop-finish`、変数の分解。展開は `(block 名前 (let* (束縛...) (tagbody 前処理 最初の検査 本体のタグ 本体 更新と検査 (go 本体のタグ) 終わりのタグ 後処理 (return-from 名前 既定の値))))`。for の句は、句の順に「更新・検査・代入」を行う（SBCL 2.6.7 と同じ順）。always・never・thereis は後処理を実行せずに返す（CLHS 6.1.4）。終わりのタグは `zl-sys::%loop-end`（`loop-finish` はそこへ go する。入れ子の loop では内側のタグが見える）。未対応の句（for・with の `and` による並列の束縛、`being` の `elements`・`symbols` など）は明示的なエラーにする。変数への型宣言はまだ付けない（速さの改善は後の Phase）。
+- **loop**（独自実装）：`named`、`with`、`for`・`as`（`from`・`upfrom`・`downfrom`・`to`・`upto`・`below`・`downto`・`above`・`by`、`in`・`on`（`by`）、`= … then`、`across`、`being the hash-keys`・`hash-values`（`using`））、`repeat`、`initially`・`finally`、`do`、集める句（`collect`・`append`・`nconc`・`sum`・`count`・`maximize`・`minimize`、`into`）、`while`・`until`、`always`・`never`・`thereis`、`return`、`when`・`if`・`unless`（`and`・`else`・`end`・`it`）、`loop-finish`、変数の分解。展開は `(block 名前 (let* (束縛...) (tagbody 前処理 最初の検査 本体のタグ 本体 更新と検査 (go 本体のタグ) 終わりのタグ 後処理 (return-from 名前 既定の値))))`。for の句は、句の順に「更新・検査・代入」を行う（SBCL 2.6.7 と同じ順）。`and` でつないだ for・with（Phase 30）は、組のすべての式を左から順に 1 回ずつ評価してから、まとめて代入する。検査は、`in`・`across`・分解する `on` が代入の前、算術・単一変数の `on`・ハッシュ表が代入の後（SBCL と同じ。ループの後に変数に残る値が決まる）。always・never・thereis は後処理を実行せずに返す（CLHS 6.1.4）。終わりのタグは `zl-sys::%loop-end`（`loop-finish` はそこへ go する。入れ子の loop では内側のタグが見える）。未対応の句（`being` の `elements`・`symbols` など）は明示的なエラーにする。変数への型宣言はまだ付けない（速さの改善は後の Phase）。
 - Zig で書いた関数：`evenp`・`oddp`・`zerop`・`plusp`・`minusp`・`max`・`min`・`abs`・`mod`・`rem`、`reverse`・`nreverse`・`copy-list`・`last`・`endp`、`symbol-name`・`string=`・`string-upcase`・`string-downcase`・`char=`、`princ`、`format` の最小版。大文字・小文字の変換は ASCII の文字だけ（Reader と同じ。SBCL 2.6.7 は Unicode の文字も変換する）。
 - **format の最小版**：出力先は `T`（標準出力）と `NIL`（文字列を返す）。指示子は `~A`・`~S`・`~D`・`~%`・`~&`・`~~` と、`~` に続く改行。引数・修飾子の付いた指示子（`~5D`、`~:A`）とほかの指示子、ほかの出力先は明示的なエラー（Phase 24 で全体を実装する）。`~&` のため、スレッドは標準出力が行の先頭にいるかを覚える（`Thread.line_start`）。引数が足りないときのエラーは `simple-error`（SBCL 2.6.7 は処理系固有の `format-error`）。
 - 結果：Level 6 の 48 ブロックは、一致 41、両方ともエラー 7（Zilisp だけがエラーのものはない）。教材のブロック全体の一致は 244 から 347 に。
@@ -1648,7 +1652,7 @@ zilisp build --manifest zilisp.toml
 2. 標準ライブラリ（ネイティブコード）を初期化する。
 3. アプリのモジュールを、マニフェストの順に初期化する（トップレベルフォームを実行する）。
 4. `entry`（例：`app:main`）の関数を引数なしで呼ぶ。コマンドライン引数は `zilisp:*command-line-arguments*`（文字列のリスト）で参照できる。
-5. 正常に戻ったら、ストリームをフラッシュして終了コード 0 で終了する。`(zilisp:exit :code n)` で任意の終了コードを返せる。処理されなかったエラーは §9.4 に従う（終了コード 1）。
+5. 正常に戻ったら、ストリームをフラッシュして終了コード 0 で終了する。`(zilisp:exit :code n)` で任意の終了コードを返せる（§6.4。符号付き 32 ビット。Windows 以外では OS が下位 8 ビットだけを返す）。処理されなかったエラーは §9.4 に従う（終了コード 1）。
 
 **起動時間の対策（J1）**：手順 2・3 では、トップレベルフォームを実行し直してパッケージ・シンボル・クラス・グローバル変数を作る。Phase 36 で起動時間を計測し、遅い場合は、**標準ライブラリ（手順 2）についてだけ**、初期化が終わった状態（パッケージ、シンボル、定数、クラス表など）をバイト列にして実行ファイルに埋め込み、起動時に復元する方式に切り替える。Janet は、標準ライブラリの環境をバイト列（C の配列）として埋め込み、起動時に復元している（`src/boot/boot.janet` 5396〜5404行目、`src/core/corelib.c` 1400〜1418行目、`src/core/marsh.c`）。関数はネイティブコードなので、バイト列には入口の名前（または番号）だけを入れ、復元時に表から引く。
 

@@ -73,6 +73,7 @@ pub const SymbolFlags = struct {
     pub const unimplemented: u8 = 1 << 5;
     /// CL の特殊演算子（Resolver が直接解釈する）
     pub const special_operator: u8 = 1 << 6;
+    pub const notinline: u8 = 1 << 7;
 };
 
 /// 詳細設計 §8.1。64 バイト（ヘッダ 8 ＋ 7 語）

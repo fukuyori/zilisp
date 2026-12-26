@@ -429,6 +429,7 @@ pub fn runProgram(init: std.process.Init, prog: *const Program) !u8 {
         }
         if (v == Value.unwind) {
             th.unbindTo(depth);
+            th.finishExitIfPending();
             try stdout.flush();
             try stderr.print("{s}:{d}:{d}: ", .{ prog.file, t.line, t.col });
             try th.writeError(stderr);
@@ -439,5 +440,6 @@ pub fn runProgram(init: std.process.Init, prog: *const Program) !u8 {
         }
     }
     try stdout.flush();
+    th.finishNormalExit();
     return 0;
 }

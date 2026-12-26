@@ -419,6 +419,20 @@ pub fn validate(th: *Thread, spec: Value) Validity {
 }
 
 /// 未知の名前と、既知の型指定子の引数の誤りを区別する。
+pub fn validTypeShapeP(th: *Thread, args: []const Value) Value {
+    return th.rt.boolean(validate(th, args[0]) != .invalid);
+}
+
+pub fn declarationTypeP(th: *Thread, args: []const Value) Value {
+    const id = args[0];
+    if (!isSymbol(id)) return Value.nil;
+    const rt = th.rt;
+    if (id == Value.nil or classOf(rt, id) != null or expander(rt, id) != null) return rt.boolean(true);
+    if (rt.symbolPtr(id).package != rt.cl.obj) return Value.nil;
+    var buf: [64]u8 = undefined;
+    return rt.boolean(knownTypeName(asciiName(rt, id, &buf) orelse return Value.nil));
+}
+
 pub fn knownTypeName(name: []const u8) bool {
     return inNames(name, &atomic_type_names) or inNames(name, &stream_types) or
         inNames(name, &unimplemented_type_names) or

@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### Added
+- `declaim`・`proclaim`、`rotatef`・`shiftf`、`logbitp`・`logtest`、`loop` の `for`・`with` の `and` による並列の束縛。
+- `exit`・`quit`（`zilisp` パッケージ。`CL-USER` からは修飾なしで使える）。`unwind-protect` の後始末を実行してから、
+  指定した終了コードで終わる。`:abort t` は後始末をしない。`*exit-hooks*` は未対応。
+
 ## 0.4.0 - 2026-12-26
 
 condition と restart、`defstruct`、CLOS（Phase 25〜29）と、型の関数 `typep`・`type-of`・`subtypep`・`deftype`。

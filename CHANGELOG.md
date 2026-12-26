@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### Added
+- `declaim` and `proclaim`, `rotatef` and `shiftf`, `logbitp` and `logtest`, and parallel binding with `and` in the `for` and `with`
+  clauses of `loop`.
+- `exit` and `quit` (in the `zilisp` package; available without a prefix in `CL-USER`). They run `unwind-protect` cleanups and end
+  with the given exit code. `:abort t` skips the cleanups. `*exit-hooks*` is not supported.
+
 ## 0.4.0 - 2026-12-26
 
 Conditions and restarts, `defstruct` and CLOS (Phases 25–29), and the type functions `typep`, `type-of`, `subtypep` and

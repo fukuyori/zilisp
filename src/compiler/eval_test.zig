@@ -13,6 +13,18 @@ const reader = @import("../reader/reader.zig");
 const vb = @import("../reader/value_builder.zig");
 const printer = @import("../printer/printer.zig");
 
+test "CL-USER imports only the ZILISP exit functions" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(list (eq 'exit 'zilisp:exit) (eq 'quit 'zilisp:quit)
+        \\      (nth-value 1 (find-symbol "EXIT" :cl-user))
+        \\      (nth-value 1 (find-symbol "QUIT" :cl-user))
+        \\      (member (find-package :zilisp) (package-use-list :cl-user)))
+    , "(T T :INTERNAL :INTERNAL NIL)");
+}
+
 const Env = struct {
     rt: *Runtime,
     th: *Thread,
@@ -1150,10 +1162,10 @@ test "tagbody, go, iteration macros, loop and helpers like SBCL 2.6.7 (Phase 19)
     try expectError(&e, "(format nil \"~A\")", .simple_error);
     // psetq・do の形の誤りは simple-error（SBCL 2.6.7 と同じ。Phase 25）
     try expectError(&e, "(psetq a)", .simple_error);
-    // 範囲外のもの（明示的なエラー）：format の出力先の文字列、loop の並列の束縛（format の指示子は Phase 24 で実装）
+    // format の出力先の文字列、loop の並列の束縛と未対応の句
     try expectValue(&e, "(format nil \"~5D|~X\" 3 255)", "\"    3|FF\"");
     try expectError(&e, "(format (make-array 3 :element-type 'character) \"x\")", .unimplemented);
-    try expectError(&e, "(loop for x in '(1 2) and y = 1 collect x)", .unimplemented);
+    try expectValue(&e, "(loop for x in '(1 2) and y = 1 collect x)", "(1 2)");
     try expectError(&e, "(loop for x being the elements of #(1) collect x)", .unimplemented);
     // format の改行と ~&（SBCL 2.6.7 と同じ）
     try expectValue(&e, "(format nil \"~D items~%\" 3)", "\"3 items\n\"");
@@ -2036,6 +2048,26 @@ test "notinline declarations disable the fast path instructions (§5.3)" {
     try testing.expect(!try compiledHas(&e, "(let () (declare (notinline funcall)) (funcall #'car '(1)))", .call));
     // 意味は同じ
     try expectValue(&e, "(let ((x '(1))) (declare (notinline car + funcall)) (funcall #'list (car x) (+ 1 2)))", "(1 3)");
+    try expectValue(&e, "(declaim (notinline car))", "NIL");
+    try testing.expect(!try compiledHas(&e, "(car '(1))", .car));
+    try testing.expect(try compiledHas(&e, "(let () (declare (inline car)) (car '(1)))", .car));
+    try expectValue(&e, "(proclaim '(inline car))", "NIL");
+    try testing.expect(try compiledHas(&e, "(car '(1))", .car));
+}
+
+test "P30 proclamation diagnostics and implementation-specific condition names" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(handler-case (progn (proclaim '(type integer p30-a))
+        \\                     (proclaim '(type fixnum p30-a)) :ok)
+        \\  (warning () :warning))
+    , ":OK");
+    try expectValue(&e,
+        \\(mapcar (lambda (spec) (handler-case (proclaim spec) (condition (c) (type-of c))))
+        \\        '((type) (declaration car) (optimize (speed 1) (speed 2))))
+    , "(ZILISP-SYSTEM::ARG-COUNT-ERROR ZILISP-SYSTEM::SIMPLE-PACKAGE-ERROR ZILISP-SYSTEM::SIMPLE-STYLE-WARNING)");
 }
 
 /// 100 個の cons のリストを作って値スタックの枠 slot に置き、先頭のアドレスを反転して返す

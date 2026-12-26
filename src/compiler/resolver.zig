@@ -72,7 +72,7 @@ const Scope = struct {
     barrier: bool = false,
 
     /// 関数 sym が notinline と宣言されているか（内側の範囲の宣言が優先）
-    fn isNotinline(scope: *const Scope, sym: Value) bool {
+    fn isNotinline(scope: *const Scope, rt: *Runtime, sym: Value) bool {
         var s: ?*const Scope = scope;
         while (s) |sc| : (s = sc.parent) {
             var i = sc.inline_decls.len;
@@ -80,7 +80,7 @@ const Scope = struct {
                 if (sc.inline_decls[i - 1].sym == sym) return sc.inline_decls[i - 1].notinline;
             }
         }
-        return false;
+        return rt.symbolPtr(sym).hasFlag(SymbolFlags.notinline);
     }
 };
 
@@ -416,6 +416,10 @@ pub const Resolver = struct {
                 if (s.function == Value.unbound) return r.fail(.unimplemented, "このマクロは未実装です", head);
                 // マクロを展開して、その結果を解決する。トップレベルのフォームの展開結果もトップレベル（CLHS 3.2.3.1）
                 const expansion = try r.macroexpand(form, s.function);
+                // VM はトップレベルの PROGN 全体を実行前に解決する。後続の束縛と
+                // 呼び出しに効く印だけを先に付ける。compile-file では EVAL-WHEN が実行する。
+                if (head == y.declaim and toplevel_form and !r.compile_file)
+                    r.noteProclamations(args);
                 r.at_toplevel = toplevel_form;
                 defer r.at_toplevel = false;
                 return r.resolve(expansion, scope);
@@ -432,6 +436,27 @@ pub const Resolver = struct {
         return r.fail(.program_error, "関数の位置に書けないものです", head);
     }
 
+    fn noteProclamations(r: *Resolver, specs: []const Value) void {
+        const y = r.rt.syms;
+        for (specs) |spec| {
+            if (!spec.isCons()) continue;
+            const id = Runtime.consPtr(spec).car;
+            if (id != y.special and id != y.@"inline" and id != y.notinline) continue;
+            var names = Runtime.consPtr(spec).cdr;
+            while (names.isCons()) : (names = Runtime.consPtr(names).cdr) {
+                const name = Runtime.consPtr(names).car;
+                if (!isSymbol(name)) continue;
+                const s = r.rt.symbolPtr(name);
+                if (id == y.special) {
+                    if (name != Value.nil and s.package != r.rt.cl.obj and !s.hasFlag(SymbolFlags.constant | SymbolFlags.keyword))
+                        s.header.flags |= SymbolFlags.special;
+                } else if (id == y.notinline) {
+                    s.header.flags |= SymbolFlags.notinline;
+                } else s.header.flags &= ~SymbolFlags.notinline;
+            }
+        }
+    }
+
     fn resolveArgs(r: *Resolver, args: []const Value, scope: *const Scope) Error![]*Node {
         if (args.len >= thread_mod.call_arguments_limit)
             return r.fail(.program_error, "引数が多すぎます（call-arguments-limit を超えています）", Value.fromFixnum(@intCast(args.len)));
@@ -443,7 +468,7 @@ pub const Resolver = struct {
     /// CL の関数を高速経路にできるか（CL パッケージの関数の再定義は未定義の動作：CLHS 11.1.2.1.2）
     fn primFor(r: *Resolver, sym: Value, nargs: usize, scope: *const Scope) ?ir.Prim {
         const y = r.rt.syms;
-        if (scope.isNotinline(sym)) return null;
+        if (scope.isNotinline(r.rt, sym)) return null;
         if (nargs == 1) {
             if (sym == y.car) return .car;
             if (sym == y.cdr) return .cdr;
@@ -468,12 +493,12 @@ pub const Resolver = struct {
         const nodes = try r.resolveArgs(args, scope);
         if (r.primFor(sym, args.len, scope)) |op| return r.node(.{ .prim = .{ .op = op, .args = nodes } });
         // (values a ...)：多値を作る（CL パッケージの関数なので、直接の命令にしてよい）
-        if (sym == r.rt.syms.values and !scope.isNotinline(sym)) {
+        if (sym == r.rt.syms.values and !scope.isNotinline(r.rt, sym)) {
             if (nodes.len >= thread_mod.mv_limit) return r.failForm("値が多すぎます（multiple-values-limit を超えています）", Value.fromFixnum(@intCast(nodes.len)));
             return r.node(.{ .values = nodes });
         }
         // (funcall f a ...) は、関数の値を直接呼ぶ命令にする
-        if (sym == r.rt.syms.funcall and nodes.len >= 1 and !scope.isNotinline(sym)) {
+        if (sym == r.rt.syms.funcall and nodes.len >= 1 and !scope.isNotinline(r.rt, sym)) {
             return r.node(.{ .call = .{ .callee = nodes[0], .args = nodes[1..] } });
         }
         return r.node(.{ .call_global = .{ .sym = sym, .args = nodes } });

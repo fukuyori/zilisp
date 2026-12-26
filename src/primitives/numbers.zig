@@ -1356,6 +1356,27 @@ pub fn logxor(th: *Thread, args: []const Value) Value {
     return bitFold(th, .xor, args);
 }
 
+pub fn logbitp(th: *Thread, args: []const Value) Value {
+    const index = toNum(args[0]) orelse return th.typeError(args[0], cl(th, "UNSIGNED-BYTE"));
+    if (!isInteger(index) or sign(index) < 0) return th.typeError(args[0], cl(th, "UNSIGNED-BYTE"));
+    _ = integerArg(th, args[1]) orelse return Value.unwind;
+    const negative = intSign(args[1]) < 0;
+    if (index == .big) return th.rt.boolean(negative);
+    var buf: [2]usize = undefined;
+    const magnitude = intConst(args[1], &buf);
+    const i: isize = @intCast(index.fix);
+    // 2 の補数では、最下位の 1 より上のビットだけが絶対値と反転する。
+    return th.rt.boolean(bitAt(magnitude, i) != (negative and anyBitBelow(magnitude, i)));
+}
+
+pub fn logtest(th: *Thread, args: []const Value) Value {
+    _ = integerArg(th, args[0]) orelse return Value.unwind;
+    _ = integerArg(th, args[1]) orelse return Value.unwind;
+    const bits = bitOp2(th, .@"and", args[0], args[1]);
+    if (bits == Value.unwind) return bits;
+    return th.rt.boolean(bits != Value.fromFixnum(0));
+}
+
 /// lognot：-x - 1
 pub fn lognot(th: *Thread, args: []const Value) Value {
     _ = integerArg(th, args[0]) orelse return Value.unwind;

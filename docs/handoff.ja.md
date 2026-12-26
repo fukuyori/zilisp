@@ -109,7 +109,10 @@
    2. #1581・#1597 印字の違い 2 件（小さい。377 と同じ印字の部分）。
    3. #379：#1578 type-of（2026-12-26 完了）→ #1580 deftype（同日完了）→ #1579 subtypep（同日完了）。
    4. #344 Level 17 を SBCL と比べる（2026-12-26 完了）。本文のソース 5 ファイルと `run.lisp` のコマンドの処理、使用例、練習課題 5 つ、対話メニューを SBCL・VM・ネイティブで実行した。書き出したファイルは 3 者で一致。表示の違いは、ハッシュ表のアドレス、ファイルがないときのエラーの文面、`top-words` の件数の 3 つ。`top-words` は教材が `(sort pairs …)` の後の `pairs` の長さを使っているためで（`sort` は破壊的）、SBCL では日本語の例の 6 語のうち 4 語しか出ない。Zilisp で直す点はない。ASDF・Quicklisp・cl-ppcre・bordeaux-threads・`save-lisp-and-die` を使う例は対象外。
-   5. #1582 0.4 リリースの作業（`test-prepush.ps1` で全部の段。タグはレモンの指示で）。
+   5. #1582 0.4 リリースの作業：版を 0.4.0 に上げ（`e340aec`）、2026-12-26 に同じコミットで全部の段の試験に成功した。**残りはタグ `v0.4.0` とリリースで、レモンの指示を待つ。** 別の日にリリースするなら、CHANGELOG（英日）の 0.4.0 の日付を直す。
+      - Windows：test 145/145、lang-test 94/94、native-test 52/52（1,102 秒）
+      - Linux：test 144 件成功・1 件スキップ、lang-test 94/94、native-test 52/52（2,306 秒）
+      - macOS（arm64）：test 144 件成功・1 件スキップ、lang-test 94/94、native-test 52/52（2,761 秒）
 3. 0.4 の後は 0.5（#322）：#323（P30）の範囲と受け入れを具体化する。子#341のmacrolet・symbol-macrolet・define-symbol-macro・環境オブジェクト・compiler-macroを調べ、with-slots/with-accessorsとREPL診断の統合順を決める。`compatibility/eval-check-sbcl-2.6.10-p29.tsv` の残るZilispのみエラー26件をLevel 1–21とそれ以降に分け、P30の対象だけを受け入れ一覧にする。
 
 ### P29を変更する際の実装上の注意
@@ -139,7 +142,7 @@
     - **実装（#1595・#1596、2026-12-26。Windows と Linux で試験に成功。macOS は下の修正の後に成功）**：Codex が実装し、Claude がレビューした（2 回）。残りのスタックの検査を `Thread.call`・`vm.run`・印字・`equalp` の再帰に入れ、`zilisp` のスタックを 64 MiB にした。境界の求め方は `src/runtime/stack.zig`、設計は詳細設計書 §6.7。1 回目は境界を `threadlocal` で毎回読んでいて native の fib が約 7% 遅くなったので、`Thread.stack_limit` に移した。残った差は、Zig から Lisp の関数を何度も呼ぶ native の sort で約 1.6%。
     - 試験（2026-12-26、Windows）：fmt・test・lang-test 103/103・native-test 61/61（Debug、通常と GC stress）成功。native-test は test・lang-test と並行で 2,366 秒。Linux（`39545dd`）：fmt・test（143 件成功、1 件スキップ）・lang-test 103/103・native-test 61/61（4,870 秒。うち `stack-pretty` の GC stress の 1 件が 45 分以上）成功。`--gc-stress` は起動処理だけで ReleaseFast でも約 18 秒かかる（変更の前も同じ）ので、試験のファイルを 1 つ増やすたびに時間が延びる。このため、溢れの言語試験は `stack-equal` だけを残し、ほかの 13 件は `src/compiler/eval_test.zig` の単体試験に移した（移した後、Windows で test・lang-test 92/92 成功。native-test は未実行）。
     - **macOS の実機（arm64、macOS 27.2.1、2026-12-26）**：`32418d4` で fmt・test・lang-test は成功、native-test は 46/50（`cases`・`exit-cases`・`functions`・`local-functions` が storage-condition）。`stack.zig` が `RLIMIT_STACK`（約 8 MiB）で切り詰めていたため。`pthread_get_stacksize_np` だけを使うように直し、`35b00ff` にこの修正を当てて test（141 件成功、1 件スキップ）・lang-test・native-test の 7 件（失敗した 4 件と `stack-equal`・`deftype`・`clos`）が成功。
-    - **`equal` と reader（#3904、2026-12-26。Windows と macOS で確認、Linux は未確認）**：car で自分を指すリストどうしの `equal`（`equal` のハッシュ表・`:test` が `equal` の列の関数を含む）と、極端に深い入れ子の読み取りも storage-condition にした。速度は変更の前とほぼ同じ。試験（Windows）：fmt・test・lang-test 105/105・native-test 63/63（2,215 秒）成功。コンパイラー・`format`・`fillContents` などの再帰には、まだ検査がない（試していない。tque には未登録）。
+    - **`equal` と reader（#3904、2026-12-26。Windows・Linux・macOS で確認）**：car で自分を指すリストどうしの `equal`（`equal` のハッシュ表・`:test` が `equal` の列の関数を含む）と、極端に深い入れ子の読み取りも storage-condition にした。速度は変更の前とほぼ同じ。試験（Windows）：fmt・test・lang-test 105/105・native-test 63/63（2,215 秒）成功。コンパイラー・`format`・`fillContents` などの再帰には、まだ検査がない（試していない。tque には未登録）。
   - #379（2026-12-26 完了）。`subtypep`（#1579）：`src/primitives/subtypes.zig`。SBCL と 121 種類の型の全組（14,641 組）と、無作為に作った 6,000 組を比べた。確定した答えの違いは 13 組だけで、どれも表現の差（複素数・base-string がないことなど。`impl-dependent.toml`）。Windows で fmt・test 145/145・lang-test 94/94 成功。`deftype`（#1580）は 2026-12-26 に実装した（展開は `types.typeExpand`。`defclass` のスロットの `:type` は SBCL の既定と同じく検査しない。Windows で fmt・test 142/142・lang-test 93/93 成功、native-test は `deftype.lisp` だけ）。`type-of`（#1578）は 2026-12-26 に実装した（`src/lisp/clos-update.lisp`。`(setf class-name)` も追加）。Windows で fmt・test・lang-test 92/92 成功。native-test は未実行。`print-unreadable-object` の `:type t` は `type-of` を使っていないので、整数などでは SBCL と違う（`1` は SBCL が `#<BIT >`、Zilisp が `#<FIXNUM >`）。
   - #533 backquote のコンマを専用のオブジェクトで表す（Codex P26 15 回目。backquote の展開・印字・ネイティブの定数の読み込みに及ぶ見込みで、範囲は未調査。設計の検討から始める）。
 - **見つけた違い（2026-12-01 に tque #1581・#1597 として登録した）**：

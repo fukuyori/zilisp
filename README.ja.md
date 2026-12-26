@@ -139,7 +139,7 @@ zig build eval-check -Dsbcl=<sbcl のパス>
 - [`docs/Zilisp_詳細設計書_v0.2.md`](docs/Zilisp_詳細設計書_v0.2.md)：詳細設計（[English](docs/Zilisp_Detailed_Design_v0.2.md)）
 - [`docs/zig-std-usage.ja.md`](docs/zig-std-usage.ja.md)：Zig 0.17.1 の標準ライブラリ・言語機能の照合の記録（[English](docs/zig-std-usage.md)）
 - [`docs/linux-test.ja.md`](docs/linux-test.ja.md)：push 前の Windows・Linux の並行試験（`scripts/test-prepush.ps1`）と、CI の分担（[English](docs/linux-test.md)）
-- `docs/Zilisp_企画・基本設計書_v0.3.md`：企画と基本設計（日本語のみ）
+- `docs/Zilisp_企画・基本設計書_v0.4.md`：企画と基本設計（日本語のみ）
 - `docs/version-update-checklist.md`：バージョンを変えるときに更新するファイルと、リリースの手順（日本語のみ）
 
 変更の記録は [CHANGELOG.ja.md](CHANGELOG.ja.md)（[English](CHANGELOG.md)）にあります。
@@ -151,9 +151,15 @@ zig build eval-check -Dsbcl=<sbcl のパス>
 | 0.3 | `tagbody`/`go` と `loop`、数値（bignum・有理数）、列、パッケージ、ストリームとファイル、`format` |
 | 0.4 | condition と restart、`defstruct`、CLOS |
 | 0.5 | 教材のための標準ライブラリの統合、FFI と OS の抽象化 |
-| 0.6 | 教材が使う HTTP・Web・GUI の互換層 |
+| 0.6 | 速度の基盤：型宣言の反映、特殊化配列、直接呼び出し |
 | 0.7 | コンパイル済みのモジュールと、ネイティブコンパイルによる単独の実行ファイル |
+| 0.8 | 実時間と入出力の基盤：時計、窓、音、入力 |
+| 0.9 | Lisp で書いたエミュレーターの最初の機種 |
+| 0.10 | 教材が使う HTTP・Web・GUI の互換層 |
 | 1.0 | 3つの OS での配布、試験の報告、互換性の範囲の確定 |
+
+第一の目標は、16 ビットのレトロ PC のエミュレーターを Lisp で書けるようにすることです。
+まず処理系を完成させ、その後にエミュレーターを作ります（基本設計書 §1.3、§16）。
 
 ## ライセンス
 

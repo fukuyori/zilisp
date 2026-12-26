@@ -148,7 +148,7 @@ GitHub release.
 - [`docs/Zilisp_Detailed_Design_v0.2.md`](docs/Zilisp_Detailed_Design_v0.2.md) — detailed design ([日本語](docs/Zilisp_詳細設計書_v0.2.md))
 - [`docs/zig-std-usage.md`](docs/zig-std-usage.md) — notes on Zig 0.17.1 standard library and language features ([日本語](docs/zig-std-usage.ja.md))
 - [`docs/linux-test.md`](docs/linux-test.md) — parallel Windows and Linux tests before pushing (`scripts/test-prepush.ps1`) and what CI runs ([日本語](docs/linux-test.ja.md))
-- `docs/Zilisp_企画・基本設計書_v0.3.md` — project plan and basic design (Japanese only)
+- `docs/Zilisp_企画・基本設計書_v0.4.md` — project plan and basic design (Japanese only)
 - `docs/version-update-checklist.md` — files to update when the version changes, and release steps (Japanese only)
 
 Changes are listed in [CHANGELOG.md](CHANGELOG.md) ([日本語](CHANGELOG.ja.md)).
@@ -160,9 +160,15 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md) ([日本語](CHANGELOG.ja.md)
 | 0.3 | `tagbody`/`go` and `loop`, numeric tower (bignums, ratios), sequences, packages, streams and files, `format` |
 | 0.4 | Conditions and restarts, `defstruct`, CLOS |
 | 0.5 | Standard library integration for the curriculum, FFI and OS layer |
-| 0.6 | Compatibility layers for HTTP, Web and GUI used by the curriculum |
+| 0.6 | Speed foundation: type declarations honored, specialized arrays, direct calls |
 | 0.7 | Compiled modules and stand-alone executables through native compilation |
+| 0.8 | Real-time and I/O foundation: clock, window, sound, input |
+| 0.9 | First machine of an emulator written in Lisp |
+| 0.10 | Compatibility layers for HTTP, Web and GUI used by the curriculum |
 | 1.0 | Distribution on three OSes, test reports and a defined compatibility scope |
+
+The first goal is to make it possible to write emulators of 16-bit retro PCs in Lisp.
+The implementation is completed first; the emulators come after it (basic design §1.3 and §16).
 
 ## License
 

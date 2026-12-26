@@ -6,7 +6,7 @@
 
 | Item | Content |
 |---|---|
-| Parent document | `docs/Zilisp_企画・基本設計書_v0.3.md` (hereafter "the basic design") |
+| Parent document | `docs/Zilisp_企画・基本設計書_v0.4.md` (hereafter "the basic design") |
 | Scope | The 12 items of basic design §19 "Detailed design items to decide first", plus the related module structure, error model, native backend, and build scripts |
 | Priority | **Execution speed is the top priority** (basic design §17). Standard semantics are a precondition and are not traded for speed |
 | Conformance | As in the basic design (a practical compatible subset; implemented features are faithful to the standard) (D-0) |
@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 34) | 2026-12-19 | Aligned with basic design v0.4 (the first goal is now building emulators; Phases 41 to 46 were added): the version of the parent document, the Phase that implements specialized arrays (§2.4), the Phases that implement the transformations for speed (§7A.3), and the criterion for GC pause time (§13.2). The details of Phases 41 to 46 are written in this document when each Phase starts |
 | 0.2 (addendum 33) | 2026-11-10 | Phase 26: `defstruct` (§2, §9.1, §10.5; the dedicated structure object, the class description, the expansion of the `defstruct` macro, checking of slot `:type`s, printing and reading `#S(…)`, `equalp`, the printing path of conditions and structures inside lists) and the time functions (§2; `get-universal-time`, `decode-universal-time`, `encode-universal-time`, `get-decoded-time`) |
 | 0.2 (addendum 32) | 2026-11-05 | Phase 25: conditions, handlers and restarts (§2, §6.6, the instruction table of §7, §9; `record` for conditions and restarts, handler and restart stacks as special variables, signaling errors found in Zig to handlers, SBCL's report texts, `typep`, type dispatch with `check-type` and `assert`, `eval` as a function) |
 | 0.2 (addendum 31) | 2026-11-04 | Phase 24 (P24d): the pretty printer (§11.2; pretty streams, `pprint-logical-block` and the other pretty printing functions, `*print-pprint-dispatch*` tables and the standard printers, `~<...~:>` `~_` `~I` `~:T` of `format`, `*print-pretty*` T at startup; `#nA` reading and the round-trip acceptance) |
@@ -254,7 +255,7 @@ pub const ObjHeader = packed struct(u64) {
 
 - There is no ObjKind dedicated to macros. A macro function is represented by a function object, and is distinguished by a "macro" flag on the symbol's function cell.
 - A condition is an `instance` of a condition-class (§9).
-- Arrays with specialized element types (`double_vector`, `fixnum_vector`) store values without boxing. They are provided from 1.0 for the speed of numeric computation.
+- Arrays with specialized element types (`double_vector`, `fixnum_vector`) store values without boxing. They are provided from 1.0 for the speed of numeric computation. They are implemented in Phase 42, which also adds arrays of 8-, 16-, 32- and 64-bit integers and of single-floats (basic design v0.4 §7.3; the ObjKinds are assigned when Phase 42 starts).
 
 **Phase 20 implementation (numeric tower)**
 - **Bignums**: limbs (usize) follow the header, least significant first (`object.Bignum`; header.len is the number of limbs, header.aux is 1 for negative numbers). Values never change (operations always create new bignums), so no separate buffer and no finalization are needed. **A value that fits in a fixnum is always a fixnum** (`Runtime.makeInteger`). So whether an integer is a fixnum or a bignum depends only on its value, and `eql` only needs to compare bignums by value.
@@ -1065,6 +1066,8 @@ The fast entry (`add1_fast`) is generated only for functions known to return a s
 
 ### 7A.3 Transformations for speed
 
+Of the transformations in this table, direct calls within a file, fast entries, tail calls, the transformations based on type inference (avoiding boxing, omitting type checks) and specialized arrays are not implemented yet (§7A.8, §2.4). They are implemented in Phases 41 to 43 (basic design v0.4 §7.3 and §15. Phase 41: type inference, honoring declarations, unboxed values. Phase 42: specialized arrays and typed structures. Phase 43: more inlining, direct calls, tail calls, jump tables for `case` on integers, compiling large functions).
+
 | Transformation | Description |
 |---|---|
 | fixnum fast path | Operate on tagged values as they are, and call generic processing only on overflow |
@@ -1571,6 +1574,7 @@ Passing the same tests with the VM only and with native code only does not find 
 - The same benchmarks are also run on SBCL as reference values for comparison (with the optimization settings stated).
 - **When a change that lowers performance is introduced, record the measurement values and the reason** (basic design §17).
 - **Reconsidering the GC method** (review #21): 1.0 uses a non-moving mark-and-sweep GC, but in Phase 30 we measure the share of GC time and the pause time in workloads that mix long-lived data and short-lived conses (assuming curriculum data processing and long REPL sessions). **If GC time exceeds a certain share of execution time (initial proposal 20%), we reconsider introducing generational GC before 1.0.**
+- **Criterion for GC pause time** (basic design v0.4 §5.2): for real-time work (an emulator outputs a picture and sound about every 16 milliseconds, once per frame), Phase 44 measures the time of one pause and sets the criterion.
 
 ---
 

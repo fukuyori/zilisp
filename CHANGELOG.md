@@ -175,6 +175,11 @@
   an empty sequence without `:initial-value` now returns only the primary value of the function
 
 ### Changed
+- The project plan and basic design is now v0.4 (`docs/Zilisp_企画・基本設計書_v0.4.md`; the file was renamed). The first goal is
+  to make it possible to write emulators of 16-bit retro PCs in Lisp; the implementation is completed first and the emulators
+  come after it. Added the speed foundation (Phases 41 to 43), the real-time and I/O foundation (Phases 44 and 45) and the first
+  machine of an emulator (Phase 46), and moved the curriculum's HTTP, Web and GUI compatibility layers (Phases 32 to 34) after
+  them. The roadmap table in the README and the related parts of the detailed design follow this change
 - Zilisp is built with Zig 0.17.1 instead of 0.17.0 (`minimum_zig_version` in `build.zig.zon`, the check in
   `scripts/build-release.ps1`, and CI). The checks in `docs/zig-std-usage` were redone, with the same results as 0.17.0
 - CI (`test.yml`) runs only on a `v*` tag push (called from `release.yml`), running all tests including `native-test` on

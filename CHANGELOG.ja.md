@@ -147,6 +147,10 @@
   した。`:initial-value` なしで要素のない列に `reduce` を使うと、関数の主値だけを返すようにした
 
 ### Changed
+- 企画・基本設計書を v0.4 に改訂した（`docs/Zilisp_企画・基本設計書_v0.4.md`。ファイル名も変えた）。第一目標を「16 ビットの
+  レトロ PC のエミュレーターを Lisp で作成できること」とし、処理系を先に完成させてからエミュレーターを作る。速度の基盤
+  （Phase 41〜43）、実時間と入出力の基盤（Phase 44・45）、エミュレーターの最初の機種（Phase 46）を加え、教材の HTTP・Web・GUI の
+  互換層（Phase 32〜34）をその後に移した。README の予定の表と、詳細設計書の対応する箇所を合わせた
 - ビルドに使う Zig を 0.17.0 から 0.17.1 にした（`build.zig.zon` の `minimum_zig_version`、`scripts/build-release.ps1` の検査、
   CI）。`docs/zig-std-usage` の照合をやり直し、結果は 0.17.0 と同じだった
 - CI（`test.yml`）は `v*` タグの push のときだけ（`release.yml` からの呼び出し）実行し、3 つの OS で `native-test` を含む全部の

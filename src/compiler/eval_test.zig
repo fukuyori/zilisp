@@ -2450,6 +2450,36 @@ test "handlers run inside a VM instruction keep the frame's values (Phase 25)" {
     try expectValue(&e, "(let ((a (list 1 2 3))) (list a (handler-case (parse-integer \"x\") (parse-error (c) (princ-to-string c))) a))", "((1 2 3) \"整数として読めません: \\\"x\\\"\" (1 2 3))");
 }
 
+test "type-of: implementation-dependent types and arity" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    e.rt.io = testing.io;
+    try expectError(&e, "(type-of)", .program_error);
+    try expectError(&e, "(type-of 1 2)", .program_error);
+    try expectValue(&e, "(defun checked-type (x) (let ((s (type-of x))) (and (typep x s) (typep x (class-of x)) s)))", "CHECKED-TYPE");
+    try expectValue(&e, "(checked-type (make-string-input-stream \"\"))", "STRING-STREAM");
+    try expectValue(&e, "(checked-type (make-string-output-stream))", "STRING-STREAM");
+    try expectValue(&e, "(with-open-file (s \"build.zig\") (checked-type s))", "FILE-STREAM");
+    try expectValue(&e, "(let ((*print-pretty* t) (s *standard-output*) result) (pprint-logical-block (s nil) (setq result (checked-type s))) result)", "STREAM");
+    try expectValue(&e, "(equal (checked-type (1+ most-positive-fixnum)) (list 'integer (1+ most-positive-fixnum)))", "T");
+    try expectValue(&e, "(checked-type (make-array 3 :element-type 'bit))", "(SIMPLE-VECTOR 3)");
+    try expectValue(&e, "(checked-type (make-array 3 :element-type 'bit :adjustable t))", "(VECTOR T 3)");
+    try expectValue(&e, "(checked-type (make-array 2 :element-type '(unsigned-byte 8)))", "(SIMPLE-VECTOR 2)");
+    try expectValue(&e, "(checked-type (make-array 2 :element-type 'base-char))", "(SIMPLE-ARRAY CHARACTER (2))");
+    try expectValue(&e, "(eq (checked-type (find-class 'condition)) 'zl-sys::condition-class)", "T");
+    try expectValue(&e, "(checked-type (copy-pprint-dispatch))", "T");
+    try expectValue(&e, "(defstruct renamed-structure)", "RENAMED-STRUCTURE");
+    try expectValue(&e, "(let* ((x (make-renamed-structure)) (c (class-of x))) (setf (class-name c) (gensym)) (eq c (checked-type x)))", "T");
+    try expectValue(&e, "(define-condition type-renamed-problem () ())", "TYPE-RENAMED-PROBLEM");
+    try expectValue(&e,
+        \\(let* ((x (make-condition 'type-renamed-problem)) (c (class-of x)) (name (gensym)))
+        \\  (and (eq name (setf (class-name c) name))
+        \\       (eq name (class-name c))
+        \\       (eq c (checked-type x))))
+    , "T");
+}
+
 test "defstruct: options not implemented, literals, redefinition (Phase 26)" {
     var e: Env = undefined;
     try e.init();

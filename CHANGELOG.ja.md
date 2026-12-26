@@ -17,6 +17,9 @@
 - Linux・Windows の push 前試験の job で日本語出力と STEP 集計行を UTF-8 で正しく扱い、終了時に文字コード設定を元へ戻すよう修正した。
 
 ### Added
+- `type-of`（SBCL と同じ細かさの型を返す。例：`1` は `BIT`、`"abc"` は `(SIMPLE-ARRAY CHARACTER (3))`）と `(setf class-name)`。
+  `typep` が `extended-char`・`file-stream`・`string-stream`・`synonym-stream`・`two-way-stream`・`broadcast-stream` を判定する。
+  SBCL との違い（ストリームの名前、専用の要素型を持たない配列など）は `tests/differential/impl-dependent.toml`。
 - Phase 29：standardメソッド結合、初期化・再初期化フック、標準クラス再定義と子孫のレイアウト再計算、
   stampの選択的失効、遅延rack移行、`change-class`、上位クラスの前方参照、`(setf find-class)`を追加。
   範囲・教材の補正・SBCL比較・検証は `docs/clos-phase29-plan.ja.md`。

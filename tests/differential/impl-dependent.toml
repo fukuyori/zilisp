@@ -85,7 +85,7 @@ since = "Phase 23"
 id = "stream-printing-and-types"
 description = "ストリームの印字と型の名前"
 sbcl = "#<SB-SYS:FD-STREAM for \"file ...\" {...}>、型は SB-IMPL::STRING-OUTPUT-STREAM など"
-zilisp = "#<FILE-STREAM for \"...\" {...}>、#<STRING-OUTPUT-STREAM {...}> など（type-of・typep は未実装。Phase 23）"
+zilisp = "#<FILE-STREAM for \"...\" {...}>、#<STRING-OUTPUT-STREAM {...}> など（型名は type-of-streams を参照）"
 clhs = "22.1.3.13 Printing Other Objects（#<...> の内容は処理系依存）"
 since = "Phase 23"
 
@@ -448,3 +448,43 @@ sbcl = "2.6.10.168では未定義親のforward-referenced-classを残す例が�
 zilisp = "未公開の前方参照クラスを解除する。ただし成功した入れ子定義から参照されたplaceholderは保持する。P29単体試験"
 clhs = "定義エラー後の名前空間の状態を処理系差として記録"
 since = "Phase 29"
+
+[[items]]
+id = "type-of-streams"
+description = "type-of が返すファイル・文字列ストリームの型名"
+sbcl = "SB-SYS:FD-STREAM、SB-IMPL::STRING-INPUT-STREAM、SB-IMPL::STRING-OUTPUT-STREAM、SB-PRETTY:PRETTY-STREAM。標準出力は --non-interactive で SYNONYM-STREAM（実測）"
+zilisp = "FILE-STREAM（標準入出力を含む）、STRING-STREAM。pretty stream は STREAM"
+clhs = "未確認"
+since = "tque #1578"
+
+[[items]]
+id = "type-of-array-storage"
+description = "type-of が返す配列の要素型と型指定子"
+sbcl = "長さ3の bit 配列は (SIMPLE-BIT-VECTOR 3)、adjustable なら (BIT-VECTOR 3)。長さ2の base-char は (SIMPLE-BASE-STRING 2)、(unsigned-byte 8) は (SIMPLE-ARRAY (UNSIGNED-BYTE 8) (2))（実測）"
+zilisp = "array-element-type に従い順に (SIMPLE-VECTOR 3)、(VECTOR T 3)、(SIMPLE-ARRAY CHARACTER (2))、(SIMPLE-VECTOR 2)"
+clhs = "未確認"
+since = "tque #1578"
+
+[[items]]
+id = "type-of-implementation-objects"
+description = "condition のメタクラスと pprint-dispatch 表の型名"
+sbcl = "SB-PCL::CONDITION-CLASS、SB-PRETTY:PPRINT-DISPATCH-TABLE（実測）"
+zilisp = "ZILISP-SYSTEM::CONDITION-CLASS、T（後者は class-of と同じ）"
+clhs = "未確認"
+since = "tque #1578"
+
+[[items]]
+id = "type-of-renamed-structure"
+description = "構造体の class-name を未登録名に変更した直後の (typep x (type-of x))"
+sbcl = "type-of はクラス自身を返すが typep は NIL（実測）"
+zilisp = "クラス自身を返し、同じクラスのインスタンスなので typep は T"
+clhs = "未確認"
+since = "tque #1578"
+
+[[items]]
+id = "type-of-renamed-condition"
+description = "condition の class-name を未登録名に変更したときの挙動"
+sbcl = "改名後に SIMPLE-TYPE-ERROR を通知する。捕捉後の type-of はクラス自身を返し、typep は T（実測）"
+zilisp = "改名は正常に終了して新しい名前を返す。type-of はクラス自身を返し、typep は T"
+clhs = "未確認"
+since = "tque #1578"

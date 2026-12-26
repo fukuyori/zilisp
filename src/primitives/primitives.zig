@@ -526,6 +526,7 @@ pub const sys_table = [_]Entry{
     .{ .name = "%CLASS-DESCRIPTOR", .impl = clos.sysClassDescriptor, .min = 1, .max = 1 },
     .{ .name = "%REFRESH-CLASS", .impl = clos.sysRefreshClass, .min = 3, .max = 3 },
     .{ .name = "%BUILTIN-CLASS-NAME", .impl = clos.sysBuiltinName, .min = 1, .max = 1 },
+    .{ .name = "%STREAM-TYPE", .impl = types.sysStreamType, .min = 1, .max = 1 },
     .{ .name = "%RECORD-P", .impl = conditions.sysRecordP, .min = 1, .max = 1 },
     .{ .name = "%RECORD-CLASS", .impl = conditions.sysRecordClass, .min = 1, .max = 1 },
     .{ .name = "%RECORD-SLOTS", .impl = conditions.sysRecordSlots, .min = 1, .max = 1 },

@@ -89,22 +89,57 @@ fn legacyClassTypep(th: *Thread, v: Value, descriptor: Value) Fail!bool {
 
 /// CLHS の標準の型の名前（Figure 4-2・4-3・4-4 の型・合成の型指定子の先頭）のうち、typep がまだ判定できないもの
 const unimplemented_type_names = [_][]const u8{
-    "BIT-VECTOR",       "SIMPLE-BIT-VECTOR",         "EXTENDED-CHAR",       "RANDOM-STATE",    "STRUCTURE-OBJECT",
-    "STANDARD-OBJECT",  "CLASS",                     "BUILT-IN-CLASS",      "STANDARD-CLASS",  "STRUCTURE-CLASS",
-    "GENERIC-FUNCTION", "STANDARD-GENERIC-FUNCTION", "METHOD",              "STANDARD-METHOD", "METHOD-COMBINATION",
-    "LOGICAL-PATHNAME", "BROADCAST-STREAM",          "CONCATENATED-STREAM", "ECHO-STREAM",     "FILE-STREAM",
-    "STRING-STREAM",    "SYNONYM-STREAM",            "TWO-WAY-STREAM",
+    "BIT-VECTOR",
+    "SIMPLE-BIT-VECTOR",
+    "RANDOM-STATE",
+    "STRUCTURE-OBJECT",
+    "STANDARD-OBJECT",
+    "CLASS",
+    "BUILT-IN-CLASS",
+    "STANDARD-CLASS",
+    "STRUCTURE-CLASS",
+    "GENERIC-FUNCTION",
+    "STANDARD-GENERIC-FUNCTION",
+    "METHOD",
+    "STANDARD-METHOD",
+    "METHOD-COMBINATION",
+    "LOGICAL-PATHNAME",
+    "CONCATENATED-STREAM",
+    "ECHO-STREAM",
 };
+
+const stream_types = [_][]const u8{ "FILE-STREAM", "STRING-STREAM", "SYNONYM-STREAM", "TWO-WAY-STREAM", "BROADCAST-STREAM" };
+
+fn streamType(v: Value) []const u8 {
+    return switch (@import("streams.zig").kindOf(v)) {
+        .file, .stdin, .stdout, .stderr => "FILE-STREAM",
+        .string_input, .string_output => "STRING-STREAM",
+        .synonym => "SYNONYM-STREAM",
+        .two_way => "TWO-WAY-STREAM",
+        .broadcast => "BROADCAST-STREAM",
+        .pretty => "STREAM",
+    };
+}
+
+pub fn sysStreamType(th: *Thread, args: []const Value) Value {
+    if (kindOf(args[0]) != .stream) return th.typeError(args[0], th.rt.findSymbol(th.rt.cl, "STREAM").?.symbol);
+    return th.rt.findSymbol(th.rt.cl, streamType(args[0])).?.symbol;
+}
+
+fn conditionClassName(rt: *Runtime, spec: Value) bool {
+    return rt.symbolPtr(spec).package == rt.sys.obj and spec == (rt.findSymbol(rt.sys, "CONDITION-CLASS") orelse return false).symbol;
+}
 
 /// typep が判定できる、単独の型の名前（typep のシンボルの分岐と合わせる）
 const atomic_type_names = [_][]const u8{
-    "CONS",      "LIST",              "NULL",          "ATOM",          "SYMBOL",             "KEYWORD",
-    "BOOLEAN",   "STRING",            "SIMPLE-STRING", "BASE-STRING",   "SIMPLE-BASE-STRING", "CHARACTER",
-    "BASE-CHAR", "STANDARD-CHAR",     "NUMBER",        "REAL",          "COMPLEX",            "INTEGER",
-    "FIXNUM",    "BIGNUM",            "BIT",           "UNSIGNED-BYTE", "SIGNED-BYTE",        "RATIO",
-    "RATIONAL",  "FLOAT",             "SINGLE-FLOAT",  "SHORT-FLOAT",   "DOUBLE-FLOAT",       "LONG-FLOAT",
-    "ARRAY",     "SIMPLE-ARRAY",      "VECTOR",        "SIMPLE-VECTOR", "SEQUENCE",           "HASH-TABLE",
-    "FUNCTION",  "COMPILED-FUNCTION", "PATHNAME",      "STREAM",        "PACKAGE",            "READTABLE",
+    "CONS",          "LIST",              "NULL",          "ATOM",          "SYMBOL",             "KEYWORD",
+    "BOOLEAN",       "STRING",            "SIMPLE-STRING", "BASE-STRING",   "SIMPLE-BASE-STRING", "CHARACTER",
+    "BASE-CHAR",     "STANDARD-CHAR",     "NUMBER",        "REAL",          "COMPLEX",            "INTEGER",
+    "FIXNUM",        "BIGNUM",            "BIT",           "UNSIGNED-BYTE", "SIGNED-BYTE",        "RATIO",
+    "RATIONAL",      "FLOAT",             "SINGLE-FLOAT",  "SHORT-FLOAT",   "DOUBLE-FLOAT",       "LONG-FLOAT",
+    "ARRAY",         "SIMPLE-ARRAY",      "VECTOR",        "SIMPLE-VECTOR", "SEQUENCE",           "HASH-TABLE",
+    "FUNCTION",      "COMPILED-FUNCTION", "PATHNAME",      "STREAM",        "PACKAGE",            "READTABLE",
+    "EXTENDED-CHAR",
 };
 
 fn inNames(name: []const u8, names: []const []const u8) bool {
@@ -327,10 +362,11 @@ fn validate(th: *Thread, spec: Value) Validity {
     if (spec == rt.t or spec == Value.nil) return .ok;
     var buf: [64]u8 = undefined;
     if (isSymbol(spec)) {
-        if (classOf(rt, spec) != null) return .ok;
+        if (classOf(rt, spec) != null or conditionClassName(rt, spec)) return .ok;
         if (rt.symbolPtr(spec).package != rt.cl.obj) return .invalid;
         const name = asciiName(rt, spec, &buf) orelse return .invalid;
         if (inNames(name, &atomic_type_names) or inNames(name, &.{ "CLASS", "STANDARD-CLASS", "BUILT-IN-CLASS", "STRUCTURE-CLASS", "STANDARD-OBJECT", "GENERIC-FUNCTION", "STANDARD-GENERIC-FUNCTION", "METHOD", "STANDARD-METHOD" })) return .ok;
+        if (inNames(name, &stream_types)) return .ok;
         if (inNames(name, &unimplemented_type_names)) return .unimplemented;
         return .invalid;
     }
@@ -504,11 +540,6 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
             return standardClassTypep(v, descriptor);
         if (@import("clos.zig").class(spec).header.aux == 2 or @import("clos.zig").class(spec).header.aux == 3)
             return legacyClassTypep(th, v, descriptor);
-        if (rt.symbolPtr(name).package == rt.sys.obj) {
-            var b: [64]u8 = undefined;
-            if (asciiName(rt, name, &b)) |n| if (std.mem.eql(u8, n, "CONDITION-CLASS"))
-                return kindOf(v) == .class and @import("clos.zig").class(v).header.aux == 3;
-        }
         return typep(th, v, name);
     }
     if (spec == rt.t) return true;
@@ -527,6 +558,7 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
                 return typep(th, v, desc[0]);
             return legacyClassTypep(th, v, descriptor);
         }
+        if (conditionClassName(rt, spec)) return kindOf(v) == .class and @import("clos.zig").class(v).header.aux == 3;
         if (rt.symbolPtr(spec).package != rt.cl.obj) return unknown(th, spec);
         var buf: [64]u8 = undefined;
         const name = asciiName(rt, spec, &buf) orelse return unknown(th, spec);
@@ -558,6 +590,7 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         }
         if (Is.eq(name, "CHARACTER")) return v.isChar();
         if (Is.eq(name, "BASE-CHAR")) return v.isChar() and v.asChar() < 128;
+        if (Is.eq(name, "EXTENDED-CHAR")) return v.isChar() and v.asChar() >= 128;
         if (Is.eq(name, "STANDARD-CHAR")) return v.isChar() and (v.asChar() == '\n' or (v.asChar() >= ' ' and v.asChar() <= '~'));
         if (Is.eq(name, "NUMBER")) return numbers.isNumber(v);
         if (Is.eq(name, "REAL")) return numbers.isNumber(v); // 複素数はない
@@ -587,6 +620,7 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         if (Is.eq(name, "FUNCTION") or Is.eq(name, "COMPILED-FUNCTION")) return v.isFunctionPointer();
         if (Is.eq(name, "PATHNAME")) return kind == .pathname;
         if (Is.eq(name, "STREAM")) return kind == .stream;
+        if (inNames(name, &stream_types)) return kind == .stream and Is.eq(name, streamType(v));
         if (Is.eq(name, "PACKAGE")) return kind == .package;
         if (Is.eq(name, "READTABLE")) return kind == .readtable;
         return unknown(th, spec);

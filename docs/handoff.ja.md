@@ -107,7 +107,7 @@
 2. **0.4 の残りを片付けてリリースする**（2026-12-01 に提案した順。2026-12-26 にレモンの「すすめて」を受けて開始）：
    1. #377 印字の再帰で落ちる：#1594 計測（2026-12-26 完了。結果は下の「関連する残作業」の #377）→ #1595 残りのスタックの検査 → #1596 推測の 2 件の確認。重大度が高く、ランタイムに触れるので先に行う。
    2. #1581・#1597 印字の違い 2 件（小さい。377 と同じ印字の部分）。
-   3. #379：#1578 type-of → #1580 deftype → #1579 subtypep（subtypep が deftype の型を扱うため deftype を先にする見込み。※推測。着手時に確かめる）。
+   3. #379：#1578 type-of（2026-12-26 完了）→ #1580 deftype → #1579 subtypep（subtypep が deftype の型を扱うため deftype を先にする見込み。※推測。着手時に確かめる）。
    4. #344 Level 17 を SBCL と比べる（ほかを直した後で比べる）。
    5. #1582 0.4 リリースの作業（`test-prepush.ps1` で全部の段。タグはレモンの指示で）。
 3. 0.4 の後は 0.5（#322）：#323（P30）の範囲と受け入れを具体化する。子#341のmacrolet・symbol-macrolet・define-symbol-macro・環境オブジェクト・compiler-macroを調べ、with-slots/with-accessorsとREPL診断の統合順を決める。`compatibility/eval-check-sbcl-2.6.10-p29.tsv` の残るZilispのみエラー26件をLevel 1–21とそれ以降に分け、P30の対象だけを受け入れ一覧にする。
@@ -139,7 +139,7 @@
     - **実装（#1595・#1596、2026-12-26。Windows と Linux で試験に成功、macOS の実機は未確認）**：Codex が実装し、Claude がレビューした（2 回）。残りのスタックの検査を `Thread.call`・`vm.run`・印字・`equalp` の再帰に入れ、`zilisp` のスタックを 64 MiB にした。境界の求め方は `src/runtime/stack.zig`、設計は詳細設計書 §6.7。1 回目は境界を `threadlocal` で毎回読んでいて native の fib が約 7% 遅くなったので、`Thread.stack_limit` に移した。残った差は、Zig から Lisp の関数を何度も呼ぶ native の sort で約 1.6%。
     - 試験（2026-12-26、Windows）：fmt・test・lang-test 103/103・native-test 61/61（Debug、通常と GC stress）成功。native-test は test・lang-test と並行で 2,366 秒。Linux（`39545dd`）：fmt・test（143 件成功、1 件スキップ）・lang-test 103/103・native-test 61/61（4,870 秒。うち `stack-pretty` の GC stress の 1 件が 45 分以上）成功。`--gc-stress` は起動処理だけで ReleaseFast でも約 18 秒かかる（変更の前も同じ）ので、試験のファイルを 1 つ増やすたびに時間が延びる。このため、溢れの言語試験は `stack-equal` だけを残し、ほかの 13 件は `src/compiler/eval_test.zig` の単体試験に移した（移した後、Windows で test・lang-test 92/92 成功。native-test は未実行）。
     - **`equal` と reader（#3904、2026-12-26。Windows で完了、Linux・macOS の実機は未確認）**：car で自分を指すリストどうしの `equal`（`equal` のハッシュ表・`:test` が `equal` の列の関数を含む）と、極端に深い入れ子の読み取りも storage-condition にした。速度は変更の前とほぼ同じ。試験（Windows）：fmt・test・lang-test 105/105・native-test 63/63（2,215 秒）成功。コンパイラー・`format`・`fillContents` などの再帰には、まだ検査がない（試していない。tque には未登録）。
-  - #379 `type-of`・`subtypep`・`deftype`（`deftype` は呼ぶと `zilisp:unimplemented`）。
+  - #379 `subtypep`・`deftype`（`deftype` は呼ぶと `zilisp:unimplemented`）。`type-of`（#1578）は 2026-12-26 に実装した（`src/lisp/clos-update.lisp`。`(setf class-name)` も追加）。Windows で fmt・test・lang-test 92/92 成功。native-test は未実行。`print-unreadable-object` の `:type t` は `type-of` を使っていないので、整数などでは SBCL と違う（`1` は SBCL が `#<BIT >`、Zilisp が `#<FIXNUM >`）。
   - #533 backquote のコンマを専用のオブジェクトで表す（Codex P26 15 回目。backquote の展開・印字・ネイティブの定数の読み込みに及ぶ見込みで、範囲は未調査。設計の検討から始める）。
 - **見つけた違い（2026-12-01 に tque #1581・#1597 として登録した）**：
   - #1581・#1597（2026-12-26 に修正）：`~T` は pretty stream でも `*print-pretty*` が NIL なら何も書かない（`format.zig` の `dirT`）。`#<…>` は `boot.lisp` の `zl-sys::%print-unreadable-object` にまとめ、pretty printing のときは論理ブロックとして書く。SBCL と 377 行＋19 行を比べて一致。

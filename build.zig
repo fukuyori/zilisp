@@ -24,6 +24,8 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
+    const stack_size = @import("src/runtime/stack.zig").stack_size;
+    exe.stack_size = stack_size;
     b.installArtifact(exe);
 
     const run_cmd = b.addRunArtifact(exe);
@@ -33,6 +35,7 @@ pub fn build(b: *std.Build) void {
     run_step.dependOn(&run_cmd.step);
 
     const unit_tests = b.addTest(.{ .root_module = exe.root_module });
+    unit_tests.stack_size = stack_size;
     const run_unit_tests = b.addRunArtifact(unit_tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_unit_tests.step);
@@ -73,6 +76,12 @@ pub fn build(b: *std.Build) void {
     const lang_test_step = b.step("lang-test", "Run language tests (tests/language)");
     lang_test_step.dependOn(&run_lang_test.step);
 
+    // 処理系の本体を道具から使うためのモジュール（src/ を根にする。Reader は src/unicode/ の表も使う）
+    const zilisp_lib_host = b.createModule(.{
+        .root_source_file = b.path("src/lib.zig"),
+        .target = b.graph.host,
+    });
+
     // ネイティブバックエンドの試験（Phase 12。詳細設計 §5.1「意味論の一致は、全言語試験を VM とネイティブの両方で
     // 実行して確認する」）：tests/language/eval/*.lisp を zilisp --emit-zig で Zig のソースにし、ランタイムと一緒に
     // コンパイルして実行する。標準出力を *.expected（VM の言語試験と同じ期待値）と、終了コードを *.exit と比べる。
@@ -81,6 +90,7 @@ pub fn build(b: *std.Build) void {
         .name = "zilisp-native-test",
         .root_module = b.createModule(.{
             .root_source_file = b.path("tools/native_test/main.zig"),
+            .imports = &.{.{ .name = "zilisp", .module = zilisp_lib_host }},
             .target = b.graph.host,
             .optimize = .Debug,
         }),
@@ -132,12 +142,6 @@ pub fn build(b: *std.Build) void {
     const extract_step = b.step("extract-samples", "Extract Lisp code blocks from the curriculum Markdown");
     extract_step.dependOn(&run_extract.step);
 
-    // 処理系の本体を道具から使うためのモジュール（src/ を根にする。Reader は src/unicode/ の表も使う）
-    const zilisp_lib_host = b.createModule(.{
-        .root_source_file = b.path("src/lib.zig"),
-        .target = b.graph.host,
-    });
-
     // 教材のブロックを Reader で読み、SBCL の結果と比べる：zig build reader-check -- .work/samples
     const reader_check_exe = b.addExecutable(.{
         .name = "zilisp-reader-check",
@@ -185,6 +189,7 @@ pub fn build(b: *std.Build) void {
             .target = b.graph.host,
             .imports = &.{.{ .name = "zilisp", .module = zilisp_lib_host }},
         }) });
+        t.stack_size = stack_size;
         test_step.dependOn(&b.addRunArtifact(t).step);
     }
 }

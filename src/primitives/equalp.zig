@@ -23,8 +23,12 @@ pub fn foldChar(c: u21) u21 {
     return @import("../unicode/unicode.zig").downcase(c);
 }
 
-/// equalp。数の比較でメモリが足りなければ null（エラーを記録済み）
+/// equalp。メモリやスタックが足りなければ null（エラーを記録済み）
 pub fn equalp2(th: *Thread, a: Value, b: Value) ?bool {
+    if (!th.stackOk()) {
+        _ = th.stackExhausted("equalp の比較が深すぎます");
+        return null;
+    }
     var x = a;
     var y = b;
     while (true) {

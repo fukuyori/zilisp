@@ -283,6 +283,10 @@ const Ctx = struct {
         }
         var bad: Value = Value.nil;
         printer.writeObject(c.th.rt, &buf.writer, v, s, &bad) catch |err| switch (err) {
+            error.StackExhausted => {
+                _ = c.th.stackExhausted("印字の入れ子が深すぎます");
+                return error.Lisp;
+            },
             error.NotReadable => {
                 _ = c.th.signal(.print_not_readable, "読み戻せる形で印字できません", bad, Value.unbound);
                 return error.Lisp;

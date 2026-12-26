@@ -1690,6 +1690,40 @@ test "errors" {
     try expectValue(&e, "(+ 1 2)", "3");
 }
 
+test "printer and equalp recover in the same session after native stack exhaustion" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    const bindings = e.th.binding_depth;
+    for ([_][]const u8{
+        \\(write-to-string (read-from-string "#1=(#2=#1# #2#)") :pretty nil :circle nil)
+        ,
+        \\(write-to-string (read-from-string "#1=(#2=#1# #2#)") :pretty t :circle nil)
+        ,
+        \\(let ((a (vector nil)) (b (vector nil))) (setf (aref a 0) a (aref b 0) b) (equalp a b))
+        ,
+    }) |form| {
+        try expectError(&e, form, .storage_condition);
+        try testing.expectEqual(bindings, e.th.binding_depth);
+        try testing.expect(e.th.pp_level == 0 and e.th.pp_circle == null and e.th.native_depth == 0);
+        try expectValue(&e,
+            \\(list (write-to-string '(1 (2)) :pretty t) (equalp #(1) #(1.0)) (+ 20 22))
+        , "(\"(1 (2))\" T 42)");
+    }
+}
+
+test "circular error datum preserves the original type error" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    const v = try evalText(&e,
+        \\(+ 1 (read-from-string "#1=(#1# . #1#)"))
+    );
+    try testing.expectEqual(Value.unwind, v);
+    try e.th.writeError(&e.out.writer);
+    try testing.expectEqualStrings("TYPE-ERROR: 値 (#<cycle> . #<cycle>) は型 NUMBER ではありません", e.out.written());
+}
+
 test "deep recursion reports stack overflow and recovers" {
     var e: Env = undefined;
     try e.init();

@@ -1,0 +1,7 @@
+(dolist (pretty '(nil t))
+  (write (read-from-string "#1=(#2=#1# #2#)") :circle t :pretty pretty)
+  (terpri)
+  (write '((((1 2) 3))) :pretty pretty)
+  (terpri))
+(write (list (equalp #(1) #(1.0)) (+ 20 22)))
+(terpri)

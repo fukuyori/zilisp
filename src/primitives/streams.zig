@@ -566,6 +566,7 @@ pub fn hasLispPrinted(v: Value) bool {
 }
 
 fn scanLispPrinted(v: Value, budget: *usize, depth: usize) bool {
+    if (!@import("../runtime/stack.zig").stackOk()) return true;
     var x = v;
     while (true) {
         if (x.isCons()) {
@@ -629,6 +630,10 @@ pub fn printTo(th: *Thread, w: *Io.Writer, v: Value, escape: ?bool) bool {
     }
     var bad: Value = Value.nil;
     printer.writeObject(th.rt, w, v, printer.Settings.current(th.rt, escape), &bad) catch |err| switch (err) {
+        error.StackExhausted => {
+            _ = th.stackExhausted("印字の入れ子が深すぎます");
+            return false;
+        },
         error.NotReadable => {
             _ = th.signal(.print_not_readable, "読み戻せる形で印字できません", bad, Value.unbound);
             return false;
@@ -649,6 +654,7 @@ pub fn builtinPrintObject(th: *Thread, args: []const Value) Value {
     defer buf.deinit();
     var bad: Value = Value.nil;
     printer.writeObject(th.rt, &buf.writer, args[0], printer.Settings.current(th.rt, null), &bad) catch |err| switch (err) {
+        error.StackExhausted => return th.stackExhausted("印字の入れ子が深すぎます"),
         error.NotReadable => return th.signal(.print_not_readable, "読み戻せる形で印字できません", bad, Value.unbound),
         error.WriteFailed => return th.outOfMemory(),
     };

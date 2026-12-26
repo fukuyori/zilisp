@@ -19,7 +19,7 @@ const Runtime = rt_mod.Runtime;
 const Value = rt_mod.Value;
 const Writer = std.Io.Writer;
 
-pub const Error = error{ WriteFailed, NotReadable };
+pub const Error = error{ WriteFailed, NotReadable, StackExhausted };
 
 pub const Case = enum { upcase, downcase, capitalize };
 
@@ -121,7 +121,13 @@ pub fn princ(rt: *Runtime, w: *Writer, v: Value) Writer.Error!void {
 /// 処理系の内部の印字（印字の変数によらない）
 pub fn write(rt: *Runtime, w: *Writer, v: Value, escape: bool) Writer.Error!void {
     var bad: Value = Value.nil;
-    writeObject(rt, w, v, Settings.standard(escape), &bad) catch return error.WriteFailed;
+    // 診断中は元のエラーを残す。循環する cdr も有限の表示にする。
+    var p: P = .{ .rt = rt, .w = w, .s = Settings.standard(escape), .bad = &bad, .internal = true };
+    defer p.labels.deinit(rt.gpa);
+    p.obj(v, 0) catch |err| switch (err) {
+        error.StackExhausted => try w.writeAll("#<...>"),
+        else => return error.WriteFailed,
+    };
 }
 
 /// #nA の形で読み戻せる多次元の配列か（要素の型が T で、長さ 0 の軸より前に長さが 0 でない軸がない。
@@ -165,6 +171,7 @@ const P = struct {
     w: *Writer,
     s: Settings,
     bad: *Value,
+    internal: bool = false,
     /// *print-circle*：オブジェクトのアドレス → 0（1回だけ）・-1（2回以上で、まだ番号なし）・n（番号）
     labels: std.AutoHashMapUnmanaged(u64, i32) = .empty,
     next_label: i32 = 1,
@@ -191,6 +198,7 @@ const P = struct {
 
     /// *print-circle* の下調べ：印字と同じ範囲を走査して、2回以上現れるものに印を付ける
     fn scan(p: *P, v: Value, depth: usize) Error!void {
+        if (!@import("../runtime/stack.zig").stackOk()) return error.StackExhausted;
         if (!p.trackable(v)) return;
         const container = v.isCons() or (v.isOther() and switch (Runtime.kindOf(v) orelse .symbol) {
             .simple_vector, .array => true,
@@ -245,6 +253,15 @@ const P = struct {
 
     /// オブジェクトを書く（*print-circle* の #n= と #n# を含む）
     fn obj(p: *P, v: Value, depth: usize) Error!void {
+        if (!@import("../runtime/stack.zig").stackOk()) return error.StackExhausted;
+        // 内部印字では現在の経路だけを記録し、共有されているだけの値は従来どおり書く。
+        if (p.internal and p.trackable(v)) {
+            const entry = p.labels.getOrPut(p.rt.gpa, v.raw()) catch return error.WriteFailed;
+            if (entry.found_existing) return p.w.writeAll("#<cycle>");
+            entry.value_ptr.* = 0;
+            defer _ = p.labels.remove(v.raw());
+            return p.body(v, depth);
+        }
         if (p.s.circle and p.trackable(v)) {
             if (p.labels.getPtr(v.raw())) |l| {
                 if (l.* > 0) return p.w.print("#{d}#", .{l.*});
@@ -414,6 +431,7 @@ const P = struct {
         try w.writeByte('(');
         var x = v;
         var count: usize = 0;
+        var checkpoint = v;
         while (true) {
             if (count > 0) try w.writeByte(' ');
             if (p.s.length) |l| if (count >= l) {
@@ -426,6 +444,13 @@ const P = struct {
             count += 1;
             x = c.cdr;
             if (!x.isCons()) break;
+            // 内部印字では共有データの表記を変えず、2 の冪ごとに保存した尾との一致で循環を検出する。
+            if (p.internal) {
+                if (x == checkpoint) {
+                    return w.writeAll(" . #<cycle>)");
+                }
+                if (std.math.isPowerOfTwo(count)) checkpoint = x;
+            }
             // 尾が共有されていれば . #n# か . #n=(…) の形にする（*print-circle*）
             if (p.s.circle) if (p.labels.get(x.raw())) |l| if (l != 0) {
                 try w.writeAll(" . ");
@@ -528,6 +553,7 @@ const P = struct {
 
     /// arrayWithType の中身の1つの軸（リストとして書く。空なら NIL）
     fn listAxis(p: *P, data: Value, is_string: bool, dims: []const usize, index: *usize, depth: usize) Error!void {
+        if (!@import("../runtime/stack.zig").stackOk()) return error.StackExhausted;
         if (dims.len == 0) {
             const x = if (is_string) Value.fromChar(Runtime.stringPtr(data).charAt(index.*)) else Runtime.vectorPtr(data).items()[index.*];
             index.* += 1;
@@ -543,6 +569,7 @@ const P = struct {
     }
 
     fn arrayAxis(p: *P, data: Value, is_string: bool, dims: []const usize, index: *usize, depth: usize) Error!void {
+        if (!@import("../runtime/stack.zig").stackOk()) return error.StackExhausted;
         const w = p.w;
         if (dims.len == 0) {
             const x = if (is_string) Value.fromChar(Runtime.stringPtr(data).charAt(index.*)) else Runtime.vectorPtr(data).items()[index.*];

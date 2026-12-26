@@ -151,10 +151,11 @@ fn runCase(s: *Shared, stem: []const u8) !Result {
     if (!try step(gpa, io, out, stem, "emit", &.{ s.zilisp, "--emit-zig", src, gen }))
         return .{ .ok = false, .report = try report.toOwnedSlice() };
     // 2. コンパイル（スタックの大きさは src/native/rt.zig の stack_size と同じ。§6.7）
+    const stack_size = try std.fmt.allocPrint(arena, "{d}", .{@import("zilisp").native.stack_size});
     const root_arg = try std.fmt.allocPrint(arena, "-Mroot={s}", .{gen});
     const lib_arg = try std.fmt.allocPrint(arena, "-Mzilisp={s}", .{s.lib_path});
     const bin_arg = try std.fmt.allocPrint(arena, "-femit-bin={s}", .{bin});
-    if (!try step(gpa, io, out, stem, "compile", &.{ s.zig, "build-exe", "-O", s.optimize, "--stack", "67108864", "--dep", "zilisp", root_arg, lib_arg, bin_arg }))
+    if (!try step(gpa, io, out, stem, "compile", &.{ s.zig, "build-exe", "-O", s.optimize, "--stack", stack_size, "--dep", "zilisp", root_arg, lib_arg, bin_arg }))
         return .{ .ok = false, .report = try report.toOwnedSlice() };
     // 3. 実行と比較
     const cwd = Io.Dir.cwd();

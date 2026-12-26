@@ -132,6 +132,13 @@ fn pkgOf(v: Value) Value {
     return so.package;
 }
 
+fn checkStack(th: *Thread) Fail!void {
+    if (!th.stackOk()) {
+        _ = th.stackExhausted("印字の入れ子が深すぎます");
+        return error.Lisp;
+    }
+}
+
 fn oom(th: *Thread) Fail {
     _ = th.outOfMemory();
     return error.Lisp;
@@ -162,6 +169,7 @@ fn readablyOn(th: *Thread) bool {
 
 /// *print-pretty* が真のときの印字（SBCL の output-object）
 pub fn outputObject(th: *Thread, stream: Value, v: Value) Fail!void {
+    try checkStack(th);
     if (!circleOn(th) or uniquelyIdentified(v)) return handleIt(th, stream, v);
     if (th.pp_circle != null or compoundObject(v)) return checkIt(th, stream, v);
     return handleIt(th, stream, v);
@@ -241,6 +249,10 @@ fn outputUgly(th: *Thread, stream: Value, v: Value) Fail!void {
     if (s.level) |l| s.level = l -| th.pp_level;
     var bad: Value = Value.nil;
     printer.writeObject(th.rt, &buf.writer, v, s, &bad) catch |err| switch (err) {
+        error.StackExhausted => {
+            _ = th.stackExhausted("印字の入れ子が深すぎます");
+            return error.Lisp;
+        },
         error.NotReadable => {
             _ = th.signal(.print_not_readable, "読み戻せる形で印字できません", bad, Value.unbound);
             return error.Lisp;
@@ -306,6 +318,7 @@ fn uglyVector(th: *Thread, stream: Value, items: []const Value) Fail!void {
 
 /// 多次元の配列の1つの軸（要素の型が T。SBCL の sub-output-array-guts）
 fn uglyAxis(th: *Thread, stream: Value, items: []const Value, dims: []const usize, index: *usize) Fail!void {
+    try checkStack(th);
     if (dims.len == 0) {
         const x = items[index.*];
         index.* += 1;
@@ -339,7 +352,7 @@ fn readableArrayForm(th: *Thread, stream: Value, ar: *object.Array) Fail!void {
     const dims = ar.dims();
     const is_string = Runtime.kindOf(ar.data) == .string;
     var index: usize = 0;
-    const contents = listifyAxis(rt, ar.data, is_string, dims, &index) catch return oom(th);
+    const contents = try listifyAxis(th, ar.data, is_string, dims, &index);
     var dim_list = Value.nil;
     var i = dims.len;
     while (i > 0) {
@@ -411,6 +424,7 @@ pub const BlockBody = union(enum) {
 
 /// SBCL の call-logical-block-printer（ps は pretty stream）
 pub fn logicalBlock(th: *Thread, ps: Value, obj: Value, obj_supplied: bool, prefix: ?[]const u21, per_line: bool, suffix: []const u21, body: BlockBody) Fail!void {
+    try checkStack(th);
     const quasi = obj.isCons() and Runtime.consPtr(obj).car == th.rt.sys_quasiquote and singleton(Runtime.consPtr(obj).cdr);
     if (obj_supplied and (!isList(obj) or quasi)) return outputObject(th, ps, obj);
     // 状態：(数 . ストリーム)。pprint-pop が数える
@@ -845,7 +859,8 @@ fn pprintArray(th: *Thread, ps: Value, a: Value) Fail!void {
 }
 
 /// 配列の要素を、軸ごとのリストにする（SBCL の listify-array。0次元なら要素そのもの）
-fn listifyAxis(rt: *Runtime, data: Value, is_string: bool, dims: []const usize, index: *usize) !Value {
+fn listifyAxis(th: *Thread, data: Value, is_string: bool, dims: []const usize, index: *usize) Fail!Value {
+    try checkStack(th);
     if (dims.len == 0) {
         const x = if (is_string) Value.fromChar(Runtime.stringPtr(data).charAt(index.*)) else Runtime.vectorPtr(data).items()[index.*];
         index.* += 1;
@@ -855,8 +870,8 @@ fn listifyAxis(rt: *Runtime, data: Value, is_string: bool, dims: []const usize, 
     var head = Value.nil;
     var last = Value.nil;
     for (0..dims[0]) |_| {
-        const item = try listifyAxis(rt, data, is_string, dims[1..], index);
-        const cell = try rt.cons(item, Value.nil);
+        const item = try listifyAxis(th, data, is_string, dims[1..], index);
+        const cell = th.rt.cons(item, Value.nil) catch return oom(th);
         if (head == Value.nil) head = cell else Runtime.consPtr(last).cdr = cell;
         last = cell;
     }
@@ -865,6 +880,7 @@ fn listifyAxis(rt: *Runtime, data: Value, is_string: bool, dims: []const usize, 
 }
 
 fn multiDimGuts(th: *Thread, ps: Value, data: Value, index: usize, dims: []const usize) Fail!void {
+    try checkStack(th);
     if (dims.len == 0) return outputObject(th, ps, arrays.storageGet(data, index));
     const Ctx = struct {
         data: Value,

@@ -272,6 +272,7 @@ pub const Runtime = struct {
     thread: ?*thread_mod.Thread = null,
 
     pub fn create(gpa: std.mem.Allocator) Error!*Runtime {
+        _ = @import("stack.zig").init();
         const rt = try gpa.create(Runtime);
         errdefer gpa.destroy(rt);
         rt.* = .{

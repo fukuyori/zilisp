@@ -122,6 +122,7 @@ fn pushFrame(th: *Thread, closure: Value, base: usize, nargs: usize, ret_sp: usi
 pub fn run(th: *Thread, closure: Value, args: []const Value) Value {
     const vm = &th.vm;
     // Zig の関数から VM に入る入れ子の深さ（VM の closure 以外の呼び出しは Thread.call で数える）
+    if (!th.stackOk()) return stackOverflow(th);
     if (th.native_depth >= thread_mod.max_native_depth) return stackOverflow(th);
     th.native_depth += 1;
     defer th.native_depth -= 1;

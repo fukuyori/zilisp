@@ -23,12 +23,8 @@ pub const Entry = function.Entry;
 // ---------------------------------------------------------------------------
 // スタックの溢れの検査（§6.7：ネイティブコードの関数の入口で残り量を検査する）
 
-/// これより低いアドレスにフレームが来たら、スタックが溢れそうと判断する（runProgram が設定する）
-pub var stack_limit: usize = 0;
-
-pub inline fn stackOk() bool {
-    return @frameAddress() > stack_limit;
-}
+pub const stack_size = @import("../runtime/stack.zig").stack_size;
+pub const stackOk = Thread.stackOk;
 
 pub fn stackOverflow(th: *Thread) Value {
     return th.stackExhausted("ネイティブのスタックが溢れました（呼び出しが深すぎます）");
@@ -397,9 +393,6 @@ pub fn runProgram(init: std.process.Init, prog: *const Program) !u8 {
     var stderr_file_writer: Io.File.Writer = .initStreaming(.stderr(), io, &stderr_buffer);
     const stderr = &stderr_file_writer.interface;
 
-    // スタックの溢れの検査の境界：今の位置から（予約したスタックの大きさ − 余裕）だけ下
-    stack_limit = @frameAddress() -| (stack_size - stack_margin);
-
     const rt = try Runtime.create(init.gpa);
     defer rt.destroy();
     rt.io = io;
@@ -439,8 +432,3 @@ pub fn runProgram(init: std.process.Init, prog: *const Program) !u8 {
     try stdout.flush();
     return 0;
 }
-
-/// 生成した実行ファイルのスタックの大きさ（build.zig で設定する値と同じ。§6.7）
-pub const stack_size: usize = 64 * 1024 * 1024;
-/// スタックの溢れを検査するときの余裕（ランタイムの関数・GC が使う分）
-pub const stack_margin: usize = 1024 * 1024;

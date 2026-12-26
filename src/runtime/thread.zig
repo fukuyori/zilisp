@@ -157,7 +157,9 @@ pub const LispError = struct {
 pub const max_signal_depth = 32;
 
 pub const Thread = struct {
-    rt: *Runtime,
+    // 頻繁に参照する rt とスタック境界を同じ 16 バイトに収める。
+    rt: *Runtime align(16),
+    stack_limit: usize = 0,
     /// 直前に返った値の個数（§6.2）
     mv_count: u32 = 1,
     fault: Fault = .none,
@@ -198,6 +200,10 @@ pub const Thread = struct {
     /// Zig で見つけたエラーで handler を呼んでいる入れ子の深さ（max_signal_depth）
     signal_depth: u32 = 0,
 
+    pub inline fn stackOk(th: *const Thread) bool {
+        return @frameAddress() > th.stack_limit;
+    }
+
     pub const Options = struct {
         /// VM の値スタックの要素数（§7.1。既定 1M 要素 = 8 MiB）
         stack_size: usize = 1 << 20,
@@ -220,6 +226,7 @@ pub const Thread = struct {
         errdefer rt.gpa.free(unwinds);
         th.* = .{
             .rt = rt,
+            .stack_limit = @import("stack.zig").init(),
             .out = out,
             .vm = try vm_mod.Vm.init(rt.gpa, options.stack_size, options.frame_count),
             .bindings = bindings,
@@ -864,6 +871,7 @@ pub const Thread = struct {
     /// VM の closure なら vm.run が、それ以外（プリミティブ）ならここで数える（二重には数えない）。
     /// apply から apply を呼ぶ連鎖のように VM を挟まない場合も、深さの上限で止める
     pub fn call(th: *Thread, f: Value, args: []const Value) Value {
+        if (!th.stackOk()) return th.stackExhausted("呼び出しが深すぎます");
         const fv = th.resolveFunction(f);
         if (fv == Value.unwind) return fv;
         const entry = function.functionHeader(fv).entry;

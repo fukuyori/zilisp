@@ -85,13 +85,18 @@ pub fn run(gpa: std.mem.Allocator, io: Io, options: Options, path: []const u8, o
     var out: Io.Writer.Allocating = .init(gpa);
     defer out.deinit();
     em.finish(&out.writer, path, toplevels.items) catch |err| {
+        if (err == error.StackExhausted) {
+            _ = s.th.stackExhausted("定数の印字の入れ子が深すぎます");
+            try s.th.writeError(stderr);
+            try stderr.writeByte('\n');
+            return .failed;
+        }
         if (err != error.NotReadable) return oom(stderr);
         // 関数・ストリームなどの定数は、ネイティブのプログラムの起動時に読み戻せない
         try stderr.print("zilisp: {s}: 読み戻せる形で書けない定数があるため、ネイティブのプログラムにできません: ", .{path});
         var bad_text: Io.Writer.Allocating = .init(gpa);
         defer bad_text.deinit();
-        var bad: Value = Value.nil;
-        printer.writeObject(rt, &bad_text.writer, em.not_readable, printer.Settings.standard(true), &bad) catch {};
+        printer.prin1(rt, &bad_text.writer, em.not_readable) catch return oom(stderr);
         try stderr.print("{s}\n", .{bad_text.written()});
         return .failed;
     };

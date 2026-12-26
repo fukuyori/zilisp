@@ -22,7 +22,7 @@ const Lambda = ir.Lambda;
 const Var = ir.Var;
 
 /// NotReadable：読み戻せる形で書けない定数（関数・ストリームなど）がある（Emitter.not_readable にその定数）
-pub const Error = error{ OutOfMemory, WriteFailed, NotReadable };
+pub const Error = error{ OutOfMemory, WriteFailed, NotReadable, StackExhausted };
 
 pub const ToplevelForm = struct {
     lambda: *Lambda,
@@ -152,6 +152,7 @@ pub const Emitter = struct {
         var bad: Value = Value.nil;
         var index: usize = 0;
         printer.writeObjects(e.rt, &text.writer, e.consts.items, settings, &bad, &index) catch |err| switch (err) {
+            error.StackExhausted => return error.StackExhausted,
             error.NotReadable => {
                 e.not_readable = bad;
                 return error.NotReadable;
@@ -324,7 +325,7 @@ const FnGen = struct {
         } else {
             try f.w().print("    if (nargs != {d}) return N.argCountError(th, self, nargs);\n", .{required});
         }
-        try f.w().writeAll("    if (!N.stackOk()) return N.stackOverflow(th);\n");
+        try f.w().writeAll("    if (!N.stackOk(th)) return N.stackOverflow(th);\n");
         for (l.params, 0..) |p, i| {
             const id = try e.varId(p);
             // 必須の引数の後ろの引数は、リストにまとめる（Phase 17）

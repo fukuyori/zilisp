@@ -460,6 +460,7 @@ pub const table = [_]Entry{
     .{ .name = "VALUES", .impl = functions.values, .min = 0, .max = any },
     .{ .name = "VALUES-LIST", .impl = functions.valuesList, .min = 1, .max = 1 },
     // 型と condition（Phase 25。types.zig・conditions.zig）
+    .{ .name = "SUBTYPEP", .impl = @import("subtypes.zig").subtypepFn, .min = 2, .max = 3 },
     .{ .name = "TYPEP", .impl = types.typepFn, .min = 2, .max = 3 },
     .{ .name = "EVAL", .impl = load_mod.evalFn, .min = 1, .max = 1 },
     // 時刻（time.zig。decode-universal-time などは boot.lisp）

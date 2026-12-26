@@ -498,6 +498,62 @@ clhs = "未確認"
 since = "tque #1580"
 
 [[items]]
+id = "subtypep-number-real"
+description = "(subtypep 'number 'real)"
+sbcl = "NIL T（複素数を含む）"
+zilisp = "T T。typep の number と real は同じ値を受け付ける。complex の引数の妥当性を検査するときは複素数も考慮する"
+clhs = "未確認"
+since = "tque #1579"
+
+[[items]]
+id = "subtypep-fixnum-width"
+description = "(subtypep '(signed-byte 63) 'fixnum)"
+sbcl = "T T（検証した Windows x64 では符号込み 63 ビット）"
+zilisp = "NIL T（符号込み 62 ビット）"
+clhs = "未確認"
+since = "tque #1579"
+
+[[items]]
+id = "subtypep-certainty"
+description = "論理型、有限集合、クラスの交わり、組み込み述語を含む型の判定可能性"
+sbcl = "例えば (subtypep '(and symbol (not null)) 'cons) は NIL NIL"
+zilisp = "この例は NIL T。種類の分離、現在の CPL や整数の偶奇などによって反例があると分かれば確定する。探索上限を超えた場合は NIL NIL"
+clhs = "未確認"
+since = "tque #1579"
+
+[[items]]
+id = "subtypep-complex-array-element"
+description = "(typep #(1) '(vector (complex (and string symbol))))"
+sbcl = "NIL"
+zilisp = "complex の引数は空と判定できるが、配列の要素型の判定は zilisp:unimplemented"
+clhs = "未確認"
+since = "tque #1579"
+
+[[items]]
+id = "subtypep-string-element"
+description = "string・simple-string・(string 3) から (vector character)・(array character) への包含（6 組）"
+sbcl = "NIL T。base-string も文字列に含む"
+zilisp = "T T。文字列の要素型はすべて character"
+clhs = "未確認"
+since = "tque #1579"
+
+[[items]]
+id = "subtypep-structure-object"
+description = "hash-table・package・broadcast-stream・readtable・restart から structure-object への包含（5 組）"
+sbcl = "T T"
+zilisp = "NIL T。これらのクラスの CPL に structure-object はない"
+clhs = "未確認"
+since = "tque #1579"
+
+[[items]]
+id = "subtypep-function-classes"
+description = "generic-function から standard-generic-function、function から compiled-function への包含"
+sbcl = "順に NIL T、NIL NIL"
+zilisp = "どちらも T T。typep は総称関数の種類、関数のコンパイルの有無を区別しない"
+clhs = "未確認"
+since = "tque #1579"
+
+[[items]]
 id = "deftype-diagnostics"
 description = "deftype の引数・名前の誤りと展開した型に対する検査のエラー"
 sbcl = "ARG-COUNT-ERROR、SYMBOL-PACKAGE-LOCKED-ERROR、COMPILED-PROGRAM-ERROR、CASE-FAILURE、SIMPLE-TYPE-ERROR（実測）"

@@ -2394,20 +2394,6 @@ test "conditions not handled reach the top level (Phase 25)" {
     try expectError(&e, "(typep #(1) '(vector (or car)))", .simple_error);
     try expectError(&e, "(typep #(1) '(vector (or fixnum)))", .unimplemented);
     try expectError(&e, "(typep #(1) '(vector (unsigned-byte 8)))", .unimplemented);
-    // Codex のレビュー P25 8回目：complex の引数が実数の下位でないと言い切れれば simple-error、言い切れなければ未実装
-    // （空の交わりなど。SBCL 2.6.7 は NIL）
-    try expectError(&e, "(typep 1 '(complex (and t string)))", .simple_error);
-    try expectError(&e, "(typep 1 '(complex (not (not string))))", .simple_error);
-    try expectError(&e, "(typep 1 '(complex (and string symbol)))", .unimplemented);
-    try expectError(&e, "(typep 1 '(complex (and (member 1 a) (member 2 b))))", .unimplemented);
-    try expectError(&e, "(typep 1 '(complex (and (or real string) (or real symbol))))", .unimplemented);
-    try expectError(&e, "(typep 1 '(complex (satisfies realp)))", .unimplemented);
-    try expectError(&e, "(typep #(1) '(vector (complex (and string symbol))))", .unimplemented);
-    // Codex のレビュー P25 9回目：空かどうか言い切れない cons・complex の部分は未実装（SBCL 2.6.7 は NIL）
-    try expectError(&e, "(typep 1 '(complex (complex nil)))", .unimplemented);
-    try expectError(&e, "(typep 1 '(complex (complex (integer 0 0))))", .unimplemented);
-    try expectError(&e, "(typep 1 '(complex (cons (integer 3 1) t)))", .unimplemented);
-    try expectError(&e, "(typep 1 '(complex (cons (cons nil t) t)))", .unimplemented);
     // Codex のレビュー P25 10回目：抜けた restart-case の restart は、オブジェクトで呼んでも control-error
     // （restart は dynamic extent なので結果は未定義。SBCL 2.6.7 は memory fault）。抜けた後に束縛は残らない
     try expectValue(&e, "(let ((r (restart-case (find-restart 'p25-gone) (p25-gone () nil)))) (list (restart-name r) (handler-case (invoke-restart r) (control-error () :ce)) (handler-case (invoke-restart-interactively r) (control-error () :ce))))", "(P25-GONE :CE :CE)");
@@ -2698,6 +2684,158 @@ test "deftype expansion, errors, redefinition and stack recovery" {
     e.th.stack_limit = @max(saved, @frameAddress() -| (1024 * 1024));
     try expectError(&e, "(typep 1 'loopy)", .storage_condition);
     try expectValue(&e, "(typep 1 '(one 1))", "T");
+}
+
+test "subtypep: typep witnesses, reflexivity and transitivity" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    const specs = try evalText(&e,
+        \\(defstruct sa) (defstruct (sb (:include sa)))
+        \\(defclass ka () ()) (defclass kb () ()) (defclass kc (ka kb) ())
+        \\(define-condition ca (error) ())
+        \\(deftype small () '(integer 0 9))
+        \\(deftype upto (&optional n) `(integer 0 ,n))
+        \\(defvar *types* '(
+        \\ nil t atom cons list null symbol keyword boolean sequence character base-char extended-char standard-char
+        \\ number real rational integer fixnum bignum bit ratio float single-float double-float unsigned-byte signed-byte
+        \\ (integer 0 9) (integer 0 *) (integer * 0) (integer (0) (10)) (integer 5 3) (unsigned-byte 8) (signed-byte 8) (mod 10)
+        \\ (rational 0 1) (real 0 1) (float 0.0 1.0) (single-float 0.0 1.0) (single-float (0.0) (1.0)) (real 0) small (upto 5) upto
+        \\ (or integer symbol) (or integer ratio) (and integer (not (integer 0 9))) (not integer) (not symbol) (and symbol (not null))
+        \\ (or null cons) (and list (not null)) (and integer symbol) (not t) (not nil) (or) (and)
+        \\ (member a b) (member a b nil) (member 1 2) (eql a) (eql 1) (member) (member 1 a "x") (satisfies evenp) (and integer (satisfies evenp))
+        \\ (cons integer) (cons integer symbol) (cons t t) (cons nil t) (cons (integer 0 9) list) (cons * *)
+        \\ array simple-array vector simple-vector string simple-string (vector t) (vector character) (vector * 3) (simple-vector 3)
+        \\ (simple-array character (3)) (string 3) (array t 2) (array * (2 3)) (array character) (array t (* 3)) (simple-array * (*))
+        \\ function compiled-function hash-table package pathname stream string-stream file-stream broadcast-stream readtable
+        \\ structure-object standard-object condition error simple-error type-error ca restart sa sb ka kb kc
+        \\ (or ka kb) (and ka kb) (not ka) class standard-class built-in-class generic-function standard-generic-function method))
+        \\(coerce *types* 'vector)
+    );
+    const samples = try evalText(&e,
+        \\(vector nil t :key 'a 'b 'z '(1) '(a . b) '(1 . a) '(3 2) #\a #\Newline #\あ
+        \\        -129 -1 0 1 2 5 9 10 128 255 256 most-positive-fixnum (1+ most-positive-fixnum)
+        \\        1/2 0.0 0.5 1.0 0.5d0 "abc" #(1 2 3) (make-array '(2 3)) (make-string-output-stream)
+        \\        #'car *package* (make-hash-table) (make-sa) (make-sb) (make-condition 'ca)
+        \\        (make-instance 'ka) (make-instance 'kb) (make-instance 'kc) (find-class 'ka)
+        \\        (class-of 1) *readtable*)
+    );
+    try testing.expect(specs != Value.unwind and samples != Value.unwind);
+    const types = @import("../primitives/types.zig");
+    const sub = @import("../primitives/subtypes.zig");
+    const ts = Runtime.vectorPtr(specs).items();
+    try testing.expectEqual(121, ts.len);
+    try testing.expectEqual(47, Runtime.vectorPtr(samples).items().len);
+    var members: [121]u64 = @splat(0);
+    var defined: [121]u64 = @splat(0);
+    var relation: [121][121]bool = undefined;
+    for (ts, 0..) |spec, i| {
+        for (Runtime.vectorPtr(samples).items(), 0..) |x, j| {
+            // EVENP の定義域外では (satisfies evenp) の真偽を検査できない。
+            if (i == 64 and !types.isInteger(x)) continue;
+            const flag = @as(u64, 1) << @intCast(j);
+            defined[i] |= flag;
+            if (try types.typep(e.th, x, spec)) members[i] |= flag;
+        }
+    }
+    for (ts, 0..) |a, i| {
+        for (ts, 0..) |b, j| {
+            const yes = try sub.subtype(e.th, a, b, false) == .yes;
+            relation[i][j] = yes;
+            if (yes) try testing.expectEqual(0, members[i] & defined[j] & ~members[j]);
+        }
+        try testing.expect(relation[i][i]);
+    }
+    const sample = [_]usize{ 0, 1, 2, 3, 4, 5, 6, 9, 14, 15, 16, 17, 18, 20, 27, 32, 45, 66, 67, 72, 74, 76, 77, 100, 109, 111 };
+    for (sample) |i| for (sample) |j| for (sample) |k| {
+        if (relation[i][j] and relation[j][k]) try testing.expect(relation[i][k]);
+    };
+}
+
+test "subtypep: expansion, unknown names and current class identities" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(defun sub (a b) (multiple-value-list (subtypep a b)))
+        \\(list (sub 'missing 'missing) (sub 'integer 'missing) (sub 'missing 'integer)
+        \\      (sub 'missing t) (sub nil 'missing))
+    , "((T T) (NIL NIL) (NIL NIL) (T T) (T T))");
+    try expectError(&e, "(subtypep '(integer 1.0 2) t)", .simple_error);
+    try expectError(&e, "(subtypep 'integer '(not integer symbol))", .simple_error);
+    try expectValue(&e, "(list (sub 'car 'integer) (sub 'car 'car))", "((NIL NIL) (T T))");
+    try expectValue(&e, "(sub (cons 'and (make-list 500 :initial-element 'integer)) 'real)", "(NIL NIL)");
+    try expectValue(&e,
+        \\(defun never-call (v) (error "Must not call ~S" v))
+        \\(list (sub '(and integer (satisfies never-call)) 'real)
+        \\      (sub '(satisfies never-call) 'integer)
+        \\      (sub '(integer 0 1) '(member 0 1))
+        \\      (sub '(signed-byte 62) 'fixnum)
+        \\      (sub '(signed-byte 63) 'fixnum))
+    , "((T T) (NIL NIL) (T T) (T T) (NIL T))");
+    try expectValue(&e,
+        \\(deftype digit-n (n) (list 'integer 0 n))
+        \\(deftype chain () '(or null (cons integer chain)))
+        \\(list (sub '(digit-n 3) 'fixnum) (sub 'chain 'integer))
+    , "((T T) (NIL NIL))");
+    try expectValue(&e,
+        \\(defclass child (parent) ())
+        \\(defvar *child* (find-class 'child))
+        \\(defvar *parent* (find-class 'parent))
+        \\(sub *child* *parent*)
+    , "(NIL NIL)");
+    try expectValue(&e,
+        \\(defclass parent () ())
+        \\(setf (find-class 'alias) *child* (class-name *child*) 'renamed)
+        \\(list (sub 'alias *parent*) (sub *child* 'parent) (sub *child* 'alias)
+        \\      (sub (find-class 'integer) 'number))
+    , "((T T) (T T) (T T) (T T))");
+    try expectValue(&e,
+        \\(defclass parent (other) ())
+        \\(defclass other () ())
+        \\(defvar *other* (find-class 'other))
+        \\(sub *child* *other*)
+    , "(T T)");
+    try expectValue(&e, "(defclass parent () ()) (sub *child* *other*)", "(NIL T)");
+    try expectValue(&e,
+        \\(defstruct st-base)
+        \\(defstruct (st-child (:include st-base)))
+        \\(defvar *base* (find-class 'st-base))
+        \\(setf (find-class 'st-alias) *base* (class-name *base*) 'renamed-base)
+        \\(list (sub 'st-child 'st-alias) (sub (find-class 'st-child) *base*)
+        \\      (sub (class-of (make-st-child)) 'structure-object))
+    , "((T T) (T T) (T T))");
+    try expectValue(&e,
+        \\(deftype changing () 'integer)
+        \\(defvar *before* (sub 'changing 'number))
+        \\(deftype changing () 'string)
+        \\(list *before* (sub 'changing 'number))
+    , "((T T) (NIL T))");
+    try expectValue(&e, "(deftype loopy () 'loopy)", "LOOPY");
+    const saved = e.th.stack_limit;
+    defer e.th.stack_limit = saved;
+    e.th.stack_limit = @max(saved, @frameAddress() -| (1024 * 1024));
+    try expectError(&e, "(subtypep 'loopy t)", .storage_condition);
+}
+
+test "subtypep: complex component validation" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectError(&e, "(typep 1 '(complex (and t string)))", .simple_error);
+    try expectError(&e, "(typep 1 '(complex (not (not string))))", .simple_error);
+    try expectValue(&e, "(typep 1 '(complex (and string symbol)))", "NIL");
+    try expectValue(&e, "(typep 1 '(complex (and (member 1 a) (member 2 b))))", "NIL");
+    try expectValue(&e, "(typep 1 '(complex (and (or real string) (or real symbol))))", "NIL");
+    try expectValue(&e, "(typep 1 '(complex (satisfies realp)))", "NIL");
+    try expectError(&e, "(typep #(1) '(vector (complex (and string symbol))))", .unimplemented);
+    try expectValue(&e, "(typep 1 '(complex (complex nil)))", "NIL");
+    try expectValue(&e, "(typep 1 '(complex (complex (integer 0 0))))", "NIL");
+    try expectValue(&e, "(typep 1 '(complex (cons (integer 3 1) t)))", "NIL");
+    try expectValue(&e, "(typep 1 '(complex (cons (cons nil t) t)))", "NIL");
+    try expectError(&e, "(typep 1 '(complex number))", .simple_error);
+    try expectError(&e, "(typep 1 '(complex (complex *)))", .simple_error);
+    try expectError(&e, "(typep 1 '(complex (vector nil 0)))", .simple_error);
 }
 
 test "deftype class bindings, slot writes, handlers and result types" {

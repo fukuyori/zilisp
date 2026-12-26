@@ -19,6 +19,8 @@
 - Preserve UTF-8 Japanese output and STEP summary lines in Linux and Windows pre-push test jobs, restoring encoding settings on exit.
 
 ### Added
+- `subtypep`. It returns NIL NIL when the answer is not certain. The argument of `(complex type)` is checked with it, so `typep` signals
+  `zilisp:unimplemented` in fewer cases.
 - `deftype`. Defined types work in `typep`, `typecase`, `check-type`, `handler-case`, the result types of `coerce` and the
   sequence functions, `make-array` element types, `defstruct` slot types and `set-pprint-dispatch`. `documentation` is not supported yet.
 - `type-of`, as specific as in SBCL (`1` is a `BIT`, `"abc"` is a `(SIMPLE-ARRAY CHARACTER (3))`), and `(setf class-name)`.

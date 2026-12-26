@@ -28,7 +28,7 @@ fn isList(v: Value) bool {
 }
 
 /// シンボルの名前（ASCII で、長さ 64 以下のときだけ。型の名前の照合に使う）
-fn asciiName(rt: *Runtime, s: Value, buf: *[64]u8) ?[]const u8 {
+pub fn asciiName(rt: *Runtime, s: Value, buf: *[64]u8) ?[]const u8 {
     const str = Runtime.stringPtr(rt.symbolPtr(s).name);
     if (str.width() != 1 or str.length() > buf.len) return null;
     @memcpy(buf[0..str.length()], str.data[0..str.length()]);
@@ -96,7 +96,7 @@ pub fn typeExpandFn(th: *Thread, args: []const Value) Value {
 }
 
 // 配列・complex の要素型は値に沿って判定できない。形の検査と
-// realness で同じ展開結果を使う。member の要素や数値の境界は展開しない。
+// subtypep で同じ展開結果を使う。member の要素や数値の境界は展開しない。
 fn hasElementType(name: []const u8) bool {
     return inNames(name, &.{ "ARRAY", "SIMPLE-ARRAY", "VECTOR", "COMPLEX" });
 }
@@ -203,7 +203,7 @@ pub fn sysStreamType(th: *Thread, args: []const Value) Value {
     return th.rt.findSymbol(th.rt.cl, streamType(args[0])).?.symbol;
 }
 
-fn conditionClassName(rt: *Runtime, spec: Value) bool {
+pub fn conditionClassName(rt: *Runtime, spec: Value) bool {
     return rt.symbolPtr(spec).package == rt.sys.obj and spec == (rt.findSymbol(rt.sys, "CONDITION-CLASS") orelse return false).symbol;
 }
 
@@ -228,7 +228,7 @@ fn inNames(name: []const u8, names: []const []const u8) bool {
 const Validity = enum { ok, unimplemented, invalid };
 
 /// 真リストの長さ（真リストでなければ null）
-fn listLen(v: Value) ?usize {
+pub fn listLen(v: Value) ?usize {
     var x = v;
     var n: usize = 0;
     while (x.isCons()) : (x = Runtime.consPtr(x).cdr) n += 1;
@@ -338,99 +338,10 @@ pub fn slotCheckable(th: *Thread, spec: Value) bool {
     return true;
 }
 
-/// 型が実数の下位の型か（complex の引数）。yes：下位と言い切れる。no：実数でない要素を必ず含む。
-/// unknown：言い切れない（and の交わりが空になる (and string symbol) や satisfies など。subtypep がないので未実装）。
-/// Codex のレビュー P25 7回目 #2・8回目 #1・#2
-const Realness = enum { yes, no, unknown };
-
-fn realness(th: *Thread, spec: Value) Realness {
-    if (spec == Value.nil) return .yes;
-    if (spec == th.rt.t) return .no;
-    const head = if (spec.isCons()) Runtime.consPtr(spec).car else spec;
-    if (!isSymbol(head) or th.rt.symbolPtr(head).package != th.rt.cl.obj) return .no; // 利用者のクラス
-    var buf: [64]u8 = undefined;
-    const name = asciiName(th.rt, head, &buf) orelse return .no;
-    const real_names = [_][]const u8{
-        "REAL",       "RATIONAL", "INTEGER", "RATIO", "FLOAT", "SINGLE-FLOAT",  "SHORT-FLOAT", "DOUBLE-FLOAT",
-        "LONG-FLOAT", "FIXNUM",   "BIGNUM",  "BIT",   "MOD",   "UNSIGNED-BYTE", "SIGNED-BYTE",
-    };
-    if (inNames(name, &real_names)) return .yes;
-    if (!spec.isCons()) return .no;
-    const args = Runtime.consPtr(spec).cdr;
-    var x = args;
-    if (std.mem.eql(u8, name, "AND")) {
-        // t を除いた部分：0 個なら t、1 個ならその型。どれかが実数の下位なら交わりも下位
-        var count: usize = 0;
-        var only: Value = Value.nil;
-        var any_yes = false;
-        while (x.isCons()) : (x = Runtime.consPtr(x).cdr) {
-            const part = Runtime.consPtr(x).car;
-            if (part == th.rt.t) continue;
-            count += 1;
-            only = part;
-            if (realness(th, part) == .yes) any_yes = true;
-        }
-        if (count == 0) return .no;
-        if (count == 1) return realness(th, only);
-        return if (any_yes) .yes else .unknown;
-    }
-    if (std.mem.eql(u8, name, "OR")) {
-        var all_yes = true;
-        while (x.isCons()) : (x = Runtime.consPtr(x).cdr) switch (realness(th, Runtime.consPtr(x).car)) {
-            .no => return .no,
-            .unknown => all_yes = false,
-            .yes => {},
-        };
-        return if (all_yes) .yes else .unknown;
-    }
-    if (std.mem.eql(u8, name, "NOT")) {
-        const arg = nthOf(args, 0);
-        if (arg == th.rt.t) return .yes; // (not t) は nil
-        // t 以外のアトムの型と、and・or・satisfies 以外の合成の型は、実数でない値をすべて含むことはない。
-        // その補集合には実数でない値が残る（実数の下位の型の補集合も同じ）
-        if (!arg.isCons()) return .no;
-        var abuf: [64]u8 = undefined;
-        const an = asciiName(th.rt, Runtime.consPtr(arg).car, &abuf) orelse return .unknown;
-        if (std.mem.eql(u8, an, "NOT")) return realness(th, nthOf(Runtime.consPtr(arg).cdr, 0));
-        if (inNames(an, &.{ "AND", "OR", "SATISFIES" }))
-            return if (realness(th, arg) == .yes) .no else .unknown;
-        return .no;
-    }
-    if (std.mem.eql(u8, name, "SATISFIES")) return .unknown;
-    if (std.mem.eql(u8, name, "EQL") or std.mem.eql(u8, name, "MEMBER")) {
-        while (x.isCons()) : (x = Runtime.consPtr(x).cdr) {
-            const e = Runtime.consPtr(x).car;
-            if (!isRational(e) and !isFloat(e)) return .no;
-        }
-        return .yes;
-    }
-    // Codex のレビュー P25 9回目：cons は部分が空なら空（yes）。両方の部分が空でないと言い切れれば no
-    if (std.mem.eql(u8, name, "CONS")) {
-        var all_nonempty = true;
-        while (x.isCons()) : (x = Runtime.consPtr(x).cdr) {
-            const part = Runtime.consPtr(x).car;
-            if (part == Value.nil) return .yes;
-            if (!nonEmptyType(th, part)) all_nonempty = false;
-        }
-        return if (all_nonempty) .no else .unknown;
-    }
-    // complex の合成の型は、部分の型によって空になる（(complex nil)・(complex (integer 0 0)) など）
-    if (std.mem.eql(u8, name, "COMPLEX")) return if (args == Value.nil or isStar(th, nthOf(args, 0))) .no else .unknown;
-    return .no;
-}
-
-/// 空でないと言い切れる型：*、nil 以外のアトム、実数でない要素を必ず含む型
-fn nonEmptyType(th: *Thread, spec: Value) bool {
-    if (isStar(th, spec)) return true;
-    if (!spec.isCons()) return spec != Value.nil;
-    return realness(th, spec) == .no;
-}
-
-/// Codex のレビュー P25 6回目 #5：complex の実部の型は * か実数の下位の型に限る
 fn validComplexPart(th: *Thread, spec: Value) Validity {
     if (isStar(th, spec)) return .ok;
     if (!completeType(th, spec)) return .invalid;
-    return switch (realness(th, spec)) {
+    return switch (@import("subtypes.zig").subtype(th, spec, th.rt.syms.real, true) catch return .unimplemented) {
         .yes => .ok,
         .no => .invalid,
         .unknown => .unimplemented,
@@ -438,7 +349,7 @@ fn validComplexPart(th: *Thread, spec: Value) Validity {
 }
 
 /// 型指定子 spec の正しさ。値は判定せず、形だけを見る（Codex のレビュー P25 5回目 #3〜#5）
-fn validate(th: *Thread, spec: Value) Validity {
+pub fn validate(th: *Thread, spec: Value) Validity {
     const rt = th.rt;
     if (kindOf(spec) == .class) return .ok;
     if (spec == rt.t or spec == Value.nil) return .ok;
@@ -507,9 +418,16 @@ fn validate(th: *Thread, spec: Value) Validity {
     return .invalid;
 }
 
+/// 未知の名前と、既知の型指定子の引数の誤りを区別する。
+pub fn knownTypeName(name: []const u8) bool {
+    return inNames(name, &atomic_type_names) or inNames(name, &stream_types) or
+        inNames(name, &unimplemented_type_names) or
+        inNames(name, &.{ "T", "NIL", "*", "AND", "OR", "NOT", "EQL", "MEMBER", "MOD", "SATISFIES", "VALUES" });
+}
+
 /// 判定できない型指定子：形の正しい標準の型でまだ判定できないものは zilisp:unimplemented、型でないシンボル・形の誤りは
 /// simple-error（SBCL 2.6.7 もエラー。Codex のレビュー P25 4回目 #2・5回目 #4：名前だけで未実装にしない）
-fn unknown(th: *Thread, spec: Value) Fail {
+pub fn unknown(th: *Thread, spec: Value) Fail {
     if (validate(th, spec) == .unimplemented) return unimplemented(th, spec);
     _ = th.signal(.simple_error, "型指定子ではありません", spec, Value.unbound);
     return error.Lisp;
@@ -521,7 +439,7 @@ fn unimplemented(th: *Thread, spec: Value) Fail {
     return error.Lisp;
 }
 
-fn isInteger(v: Value) bool {
+pub fn isInteger(v: Value) bool {
     return v.isFixnum() or kindOf(v) == .bignum;
 }
 
@@ -559,7 +477,7 @@ fn inRange(th: *Thread, v: Value, args: Value) Fail!bool {
     return true;
 }
 
-fn isStar(th: *Thread, v: Value) bool {
+pub fn isStar(th: *Thread, v: Value) bool {
     return v == (th.rt.findSymbol(th.rt.cl, "*") orelse return false).symbol;
 }
 

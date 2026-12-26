@@ -178,10 +178,44 @@ pub const ValueBuilder = struct {
         return v;
     }
 
+    pub fn complex(b: *ValueBuilder, diag: *Diagnostic, loc: SourceLoc, form: Value) Error!Value {
+        const th = b.th orelse b.rt.thread orelse return fail(diag, loc, "#C を読める実行環境がありません");
+        var tail = form;
+        var parts: [2]Value = undefined;
+        for (&parts, 0..) |*v, i| {
+            if (i == 1 and !tail.isList()) return b.typeFail(diag, loc, tail, "LIST");
+            if (!tail.isCons()) return fail(diag, loc, "#C には実部と虚部の 2 個の実数が必要です");
+            v.* = Runtime.consPtr(tail).car;
+            if (@import("../primitives/numbers.zig").toNum(v.*) == null) return b.typeFail(diag, loc, v.*, "REAL");
+            tail = Runtime.consPtr(tail).cdr;
+        }
+        if (!tail.isList()) return b.typeFail(diag, loc, tail, "LIST");
+        if (tail != Value.nil) return fail(diag, loc, "#C には実部と虚部の 2 個の実数が必要です");
+        const z = @import("../primitives/numbers.zig").complex(th, &parts);
+        if (z == Value.unwind) return fail(diag, loc, "#C の数値が正しくありません");
+        return z;
+    }
+
     /// #S(名前 スロット 値 …)：構造体の標準の構築子（キーワードの引数のもの）を呼んで作る（CLHS 2.4.8.13。Phase 26）。
     /// 形の検査と構築子の呼び出しは Lisp の zl-sys::%read-structure（boot.lisp）。値が構造体でなく数なら誤りの種類
     pub fn structure(b: *ValueBuilder, diag: *Diagnostic, loc: SourceLoc, src: *reader.Source, form: Value, bq_depth: usize) Error!Value {
         const rt = b.rt;
+        if (form.isCons() and Runtime.consPtr(form).car == rt.findSymbol(rt.cl, "RANDOM-STATE").?.symbol) {
+            var tail = Runtime.consPtr(form).cdr;
+            var words: [4]u64 = undefined;
+            for (&words) |*word| {
+                if (!tail.isCons()) return fail(diag, loc, "乱数状態の表現が正しくありません");
+                const v = Runtime.consPtr(tail).car;
+                if (v.isFixnum() and v.asFixnum() >= 0) {
+                    word.* = @intCast(v.asFixnum());
+                } else if (Runtime.kindOf(v) == .bignum) {
+                    word.* = Runtime.bignumConst(v).toInt(u64) catch return fail(diag, loc, "乱数状態の表現が正しくありません");
+                } else return fail(diag, loc, "乱数状態の表現が正しくありません");
+                tail = Runtime.consPtr(tail).cdr;
+            }
+            if (tail != Value.nil or std.mem.allEqual(u64, &words, 0)) return fail(diag, loc, "乱数状態の表現が正しくありません");
+            return rt.makeRandomState(words);
+        }
         const th = b.th orelse return fail(diag, loc, "ここでは #S を使えません（構造体のリテラルは、実行時に読むときだけ使えます）");
         const f = if (rt.sys_read_structure == Value.nil) Value.nil else rt.symbolPtr(rt.sys_read_structure).function;
         if (!f.isFunctionPointer()) return fail(diag, loc, "ここでは #S を使えません");
@@ -301,7 +335,7 @@ pub const ValueBuilder = struct {
 
     /// 型の誤り（スレッドがあれば type-error。なければ reader-error）
     fn typeFail(b: *ValueBuilder, diag: *Diagnostic, loc: SourceLoc, datum: Value, type_name: []const u8) Error {
-        const th = b.th orelse return fail(diag, loc, "#A の中身の型が正しくありません");
+        const th = b.th orelse return fail(diag, loc, "要素の型が正しくありません");
         const rt = b.rt;
         const expected = if (rt.findSymbol(rt.cl, type_name)) |f| f.symbol else Value.nil;
         b.syncPosition();

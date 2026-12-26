@@ -88,6 +88,9 @@ const Kind = enum {
     two_way,
     pretty,
     complex,
+    complex_single,
+    complex_double,
+    random_state,
     simple_empty_vec,
     empty_vec,
     other,
@@ -105,6 +108,7 @@ const int = bit(.integer);
 const rational = int | bit(.ratio);
 const floats = bit(.single) | bit(.double);
 const real = rational | floats;
+const complexes = bit(.complex) | bit(.complex_single) | bit(.complex_double);
 const strings = bit(.simple_text) | bit(.text);
 const vectors = strings | bit(.vec) | bit(.simple_vec);
 const empty_vectors = bit(.simple_empty_vec) | bit(.empty_vec);
@@ -125,7 +129,7 @@ const names = std.StaticStringMap(Mask).initComptime(.{
     .{ "BASE-CHAR", base },
     .{ "STANDARD-CHAR", bit(.standard) },
     .{ "EXTENDED-CHAR", bit(.extended) },
-    .{ "NUMBER", real },
+    .{ "NUMBER", real | complexes },
     .{ "REAL", real },
     .{ "RATIONAL", rational },
     .{ "INTEGER", int },
@@ -141,7 +145,8 @@ const names = std.StaticStringMap(Mask).initComptime(.{
     .{ "SHORT-FLOAT", bit(.single) },
     .{ "DOUBLE-FLOAT", bit(.double) },
     .{ "LONG-FLOAT", bit(.double) },
-    .{ "COMPLEX", 0 },
+    .{ "COMPLEX", complexes },
+    .{ "RANDOM-STATE", bit(.random_state) },
     .{ "BASE-STRING", 0 },
     .{ "SIMPLE-BASE-STRING", 0 },
     .{ "ARRAY", arrays },
@@ -210,11 +215,11 @@ const Query = struct {
     count: usize = 0,
     fuel: usize = 8192,
     depth: usize = 0,
-    // COMPLEX の引数の妥当性は、処理系で生成できない複素数も含めて検査する。
+    // COMPLEX の引数の妥当性は、拡張前の実部と虚部の組で検査する。
     component: bool = false,
 
     fn universe(q: *Query) Mask {
-        return if (q.component) all else all & ~(bit(.complex) | empty_vectors);
+        return if (q.component) all & ~(bit(.complex_single) | bit(.complex_double)) else all & ~empty_vectors;
     }
 
     fn tick(q: *Query) Fail!void {
@@ -255,6 +260,8 @@ const Query = struct {
             if (cpl == nil) return q.put(.{ .spec = spec, .data = .{ .unresolved = c } });
             return q.put(.{ .spec = spec, .mask = bit(.instance), .data = .{ .class = .{ .object = c, .cpl = cpl } } });
         }
+        if (d[0] == rt.findSymbol(rt.cl, "RANDOM-STATE").?.symbol) return q.put(.{ .spec = spec, .mask = bit(.random_state) });
+        if (d[0] == rt.findSymbol(rt.cl, "STRUCTURE-OBJECT").?.symbol) return q.put(.{ .spec = spec, .mask = bit(.structure) | bit(.random_state) });
         const c = try q.sys("%DESCRIPTION-CLASS", desc);
         const kind: Kind = switch (clos.class(c).header.aux) {
             2 => if (d[0] == rt.findSymbol(rt.cl, "RESTART").?.symbol) .restart else .structure,
@@ -328,6 +335,23 @@ const Query = struct {
             return q.put(.{ .spec = spec, .data = .{ .predicate = first } });
         }
         var mask = names.get(name) orelse return types.unknown(th, spec);
+        if (!q.component and eq(name, "COMPLEX")) {
+            if (q.wild(first)) return q.put(.{ .spec = spec, .mask = complexes });
+            const part = try types.upgradePart(th, first);
+            const m: Mask = if (part == rt.syms.real) complexes else if (part == rt.findSymbol(rt.cl, "RATIONAL").?.symbol)
+                bit(.complex)
+            else if (part == rt.findSymbol(rt.cl, "SINGLE-FLOAT").?.symbol)
+                bit(.complex_single)
+            else if (part == rt.findSymbol(rt.cl, "DOUBLE-FLOAT").?.symbol)
+                bit(.complex_double)
+            else if (part == rt.findSymbol(rt.cl, "FLOAT").?.symbol)
+                bit(.complex_single) | bit(.complex_double)
+            else if (part.isCons() and car(part) == rt.findSymbol(rt.cl, "OR").?.symbol)
+                bit(.complex) | (if (car(cdr(part)) == rt.findSymbol(rt.cl, "SINGLE-FLOAT").?.symbol) bit(.complex_single) else bit(.complex_double))
+            else
+                0;
+            return q.put(.{ .spec = spec, .mask = m });
+        }
         if (q.component) {
             if (eq(name, "NUMBER")) return q.put(.{ .spec = spec, .mask = real | bit(.complex) });
             if (eq(name, "COMPLEX")) {

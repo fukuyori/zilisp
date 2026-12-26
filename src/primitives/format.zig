@@ -1425,7 +1425,7 @@ const Flo = struct {
     }
 };
 
-/// 数を浮動小数にする（有理数は single-float。CLHS 22.3.3）。数でなければ null
+/// 実数を浮動小数にする（有理数は single-float。CLHS 22.3.3）。実数でなければ null
 fn toFlo(c: *Ctx, v: Value) Fail!?Flo {
     if (v.isSingleFloat()) return .{ .x = v.asSingle(), .single = true };
     if (v.isOther() and Runtime.kindOf(v) == .double_float) return .{ .x = Runtime.doubleValue(v), .single = false };
@@ -1444,11 +1444,20 @@ fn signBit(f: Flo) bool {
     return std.math.signbit(f.x);
 }
 
+/// 実数以外は十進で印字する。~F・~G の複素数だけは基数の表示も抑える。
+fn nonRealField(c: *Ctx, o: *Out, v: Value, w: i64, pad: u21, comptime code: u8) Fail!void {
+    if ((code == 'F' or code == 'G') and Runtime.kindOf(v) == .complex)
+        return writeField(c, o, try c.printed(v, false, 10), w, 1, 0, ' ', true);
+
+    const th = c.th;
+    const depth = th.binding_depth;
+    defer th.unbindTo(depth);
+    if (th.bind(th.rt.syms.@"*print-base*", Value.fromFixnum(10)) == Value.unwind) return error.Lisp;
+    return writeField(c, o, try c.printed(v, false, null), w, 1, 0, pad, code == '$');
+}
+
 fn formatFixed(c: *Ctx, o: *Out, v: Value, w: ?i64, d: ?i64, k: ?i64, ovf: ?u21, pad: u21, atsign: bool) Fail!void {
-    const f = (try toFlo(c, v)) orelse {
-        // 数でないもの：*print-base* 10 で ~A と同じ（mincol は w）
-        return writeField(c, o, try c.printed(v, false, 10), w orelse 0, 1, 0, pad, false);
-    };
+    const f = (try toFlo(c, v)) orelse return nonRealField(c, o, v, w orelse 0, pad, 'F');
     _ = try fixedAux(c, o, f, w, d, k, ovf, pad, atsign, v);
 }
 
@@ -1484,7 +1493,7 @@ fn fixedAux(c: *Ctx, o: *Out, f: Flo, w: ?i64, d: ?i64, k: ?i64, ovf: ?u21, pad:
 }
 
 fn formatExponential(c: *Ctx, o: *Out, v: Value, w: ?i64, d: ?i64, e: ?i64, k: i64, ovf: ?u21, pad: u21, marker: ?u21, atsign: bool) Fail!void {
-    const f = (try toFlo(c, v)) orelse return writeField(c, o, try c.printed(v, false, 10), w orelse 0, 1, 0, pad, false);
+    const f = (try toFlo(c, v)) orelse return nonRealField(c, o, v, w orelse 0, pad, 'E');
     try expAux(c, o, f, w, d, e, k, ovf, pad, marker, atsign, v);
 }
 
@@ -1536,7 +1545,7 @@ fn expAux(c: *Ctx, o: *Out, f: Flo, w: ?i64, d: ?i64, e: ?i64, k: i64, ovf: ?u21
 }
 
 fn formatGeneral(c: *Ctx, o: *Out, v: Value, w: ?i64, d0: ?i64, e: ?i64, k: ?i64, ovf: ?u21, pad: u21, marker: ?u21, atsign: bool) Fail!void {
-    const f = (try toFlo(c, v)) orelse return writeField(c, o, try c.printed(v, false, 10), w orelse 0, 1, 0, pad, false);
+    const f = (try toFlo(c, v)) orelse return nonRealField(c, o, v, w orelse 0, pad, 'G');
     if (floatSpecial(f)) return c.write(o, try c.printed(v, true, null));
     const abs: Flo = .{ .x = @abs(f.x), .single = f.single };
     const n = try flonumExponent(c, abs);
@@ -1557,7 +1566,7 @@ fn formatGeneral(c: *Ctx, o: *Out, v: Value, w: ?i64, d0: ?i64, e: ?i64, k: ?i64
 }
 
 fn formatDollars(c: *Ctx, o: *Out, v: Value, d: i64, n: i64, w: i64, pad: u21, colon: bool, atsign: bool) Fail!void {
-    const f = (try toFlo(c, v)) orelse return writeField(c, o, try c.printed(v, false, 10), w, 1, 0, ' ', true);
+    const f = (try toFlo(c, v)) orelse return nonRealField(c, o, v, w, ' ', '$');
     if (floatSpecial(f)) return writeField(c, o, try c.printed(v, false, 10), w, 1, 0, ' ', true);
     const signstr: []const u8 = if (signBit(f)) "-" else if (atsign) "+" else "";
     const r = try flonumToString(c, .{ .x = @abs(f.x), .single = f.single }, null, d, null, null, null);

@@ -94,6 +94,8 @@ pub fn eql2(a: Value, b: Value) bool {
     return switch (ka.?) {
         .double_float => @as(u64, @bitCast(Runtime.doubleValue(a))) == @as(u64, @bitCast(Runtime.doubleValue(b))),
         .bignum => Runtime.bignumConst(a).eql(Runtime.bignumConst(b)),
+        .complex => eql2(Runtime.complexPtr(a).real, Runtime.complexPtr(b).real) and
+            eql2(Runtime.complexPtr(a).imag, Runtime.complexPtr(b).imag),
         .ratio => eql2(Runtime.ratioPtr(a).numerator, Runtime.ratioPtr(b).numerator) and
             eql2(Runtime.ratioPtr(a).denominator, Runtime.ratioPtr(b).denominator),
         else => false,

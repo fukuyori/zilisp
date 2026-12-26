@@ -333,7 +333,7 @@ since = "Phase 26"
 id = "defstruct-slot-type-error-expected-type"
 description = "構造体のスロットの :type に合わない値の type-error の expected-type"
 sbcl = "正規化した型指定子（(integer 0 10) は (MOD 11)）"
-zilisp = "defstruct に書いた型指定子そのまま（Phase 26）。まだ定義していない型・特殊化した配列の要素の型・(complex 型)・satisfies を含む型は検査しない"
+zilisp = "defstruct に書いた型指定子そのまま（Phase 26）。まだ定義していない型・特殊化した配列の要素の型・satisfies を含む型は検査しない"
 clhs = "defstruct（:type に合わない値を入れた結果は未定義。検査するかは処理系依存。※原文は未確認）"
 since = "Phase 26"
 
@@ -514,12 +514,12 @@ clhs = "未確認"
 since = "tque #1580"
 
 [[items]]
-id = "subtypep-number-real"
-description = "(subtypep 'number 'real)"
-sbcl = "NIL T（複素数を含む）"
-zilisp = "T T。typep の number と real は同じ値を受け付ける。complex の引数の妥当性を検査するときは複素数も考慮する"
-clhs = "未確認"
-since = "tque #1579"
+id = "random-sequence"
+description = "random の生成列と random-state の印字形式"
+sbcl = "SBCL 固有の乱数状態と生成列"
+zilisp = "xoshiro256++、起動時の固定シードは 3937。状態の印字は 64 ビット整数 4 個"
+clhs = "12.2 random, make-random-state, System Class RANDOM-STATE"
+since = "Phase 30"
 
 [[items]]
 id = "subtypep-fixnum-width"

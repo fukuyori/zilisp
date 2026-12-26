@@ -9,6 +9,10 @@
 - `exit`・`quit`（`zilisp` パッケージ。`CL-USER` からは修飾なしで使える）。`unwind-protect` の後始末を実行してから、
   指定した終了コードで終わる。`:abort t` は後始末をしない。`*exit-hooks*` は未対応。
 - 特殊演算子 `locally`・`the`・`load-time-value`。
+- 複素数（`#C(1 2)`、`complex`・`realpart`・`imagpart`・`conjugate`・`phase`・`cis`、四則と初等関数、`(complex 型)`）。
+  `(sqrt -1)` や `(log -1)` は複素数を返す。
+- `signum`、双曲線関数 `sinh`・`cosh`・`tanh`・`asinh`・`acosh`・`atanh`、`rationalize`。
+- 乱数 `random`・`*random-state*`・`make-random-state`・`random-state-p`（xoshiro256++。起動するたびに同じ列から始まる）。
 
 ### Changed
 - 関数の中の誤ったフォーム（形の誤り、見えない `return-from`・`go`、マクロの展開中のエラー）があっても関数を定義し、

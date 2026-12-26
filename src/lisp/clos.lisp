@@ -37,7 +37,7 @@
 (dolist (entry '((t) (standard-object t) (class standard-object t)
                  (standard-class class standard-object t) (built-in-class class standard-object t)
                  (structure-class class standard-object t) (zl-sys::condition-class class standard-object t)
-                 (number t) (real number t) (rational real number t) (integer rational real number t)
+                 (number t) (complex number t) (random-state structure-object t) (real number t) (rational real number t) (integer rational real number t)
                  (fixnum integer rational real number t) (bignum integer rational real number t)
                  (ratio rational real number t) (float real number t)
                  (single-float float real number t) (double-float float real number t)

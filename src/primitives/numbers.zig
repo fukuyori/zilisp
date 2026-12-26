@@ -1,7 +1,7 @@
 //! 数の演算（詳細設計 §2.2・§2.4。Phase 20 で数の階層を実装）。
 //!
 //! 数の種類：fixnum（62 ビット）、bignum（limb 列。src/values/object.zig）、比（約分済み、分母は 2 以上）、
-//! single-float、double-float。複素数は未実装（必要になる演算は明示的なエラー）。
+//! single-float、double-float・複素数。
 //! 規則（CLHS 12.1.4）：
 //!   - 整数と比どうしの演算は正確（結果の比は約分し、分母が 1 なら整数、整数は収まれば fixnum）
 //!   - 浮動小数が混ざれば浮動小数（double-float が混ざれば double-float、そうでなければ single-float）
@@ -36,7 +36,7 @@ pub fn toNum(v: Value) ?Num {
 }
 
 pub fn isNumber(v: Value) bool {
-    return toNum(v) != null;
+    return toNum(v) != null or Runtime.kindOf(v) == .complex;
 }
 
 fn isInteger(n: Num) bool {
@@ -69,17 +69,13 @@ fn divisionByZeroOp(th: *Thread, op: []const u8, a: Value, b: Value) Value {
     return th.signal(.division_by_zero, "0 で割りました", Value.unbound, form);
 }
 
-fn complexError(th: *Thread) Value {
-    return th.signal(.unimplemented, "結果が複素数になる演算は未実装です（複素数は後の Phase で実装予定）", Value.unbound, Value.unbound);
-}
-
 fn numArg(th: *Thread, v: Value) ?Num {
     if (toNum(v)) |n| return n;
     _ = th.typeError(v, th.rt.syms.number);
     return null;
 }
 
-/// 実数（複素数は未実装なので、数ならすべて実数）
+/// 実数
 fn realArg(th: *Thread, v: Value) ?Num {
     if (toNum(v)) |n| return n;
     _ = th.typeError(v, th.rt.syms.real);
@@ -494,6 +490,7 @@ fn exactToFloat(comptime F: type, th: *Thread, v: Value) ?F {
 
 /// 浮動小数を、正確に同じ値の有理数にする（CLHS rational）
 fn floatToRational(th: *Thread, f: f64) Value {
+    if (!std.math.isFinite(f)) return th.signal(.floating_point_invalid_operation, "無限大や NaN は有理数に変換できません", Value.unbound, Value.unbound);
     if (f == 0) return Value.fromFixnum(0);
     const fr = std.math.frexp(f); // f = m × 2^e、0.5 ≦ |m| < 1
     const mant: i64 = @intFromFloat(std.math.ldexp(fr.significand, 53));
@@ -555,6 +552,11 @@ pub fn hashF64(th: *Thread, v: Value) ?f64 {
 /// (= a b)。どちらも数であること。メモリが足りなければ null（エラーを記録済み）
 pub fn numEqual(th: *Thread, a: Value, b: Value) ?bool {
     if (a.isFixnum() and b.isFixnum()) return a == b;
+    if (Runtime.kindOf(a) == .complex or Runtime.kindOf(b) == .complex) {
+        const x = split(a);
+        const y = split(b);
+        return (numEqual(th, x.re, y.re) orelse return null) and (numEqual(th, x.im, y.im) orelse return null);
+    }
     const o = compareNum(th, toNum(a).?, toNum(b).?) orelse return null;
     return o == .eq;
 }
@@ -578,8 +580,13 @@ fn toF32(th: *Thread, n: Num) ?f32 {
 const Arith = enum { add, sub, mul };
 
 fn arith(th: *Thread, comptime op: Arith, a: Value, b: Value) Value {
-    const x = numArg(th, a) orelse return Value.unwind;
-    const y = numArg(th, b) orelse return Value.unwind;
+    const binary: Binary = switch (op) {
+        .add => .add,
+        .sub => .sub,
+        .mul => .mul,
+    };
+    const x = toNum(a) orelse return complexOp(th, binary, a, b);
+    const y = toNum(b) orelse return complexOp(th, binary, a, b);
     switch (kindOf2(x, y)) {
         .exact => {
             if (isInteger(x) and isInteger(y)) return intArith(th, switch (op) {
@@ -629,11 +636,13 @@ pub fn mul2(th: *Thread, a: Value, b: Value) Value {
 }
 
 pub fn div2(th: *Thread, a: Value, b: Value) Value {
-    const x = numArg(th, a) orelse return Value.unwind;
-    const y = numArg(th, b) orelse return Value.unwind;
+    const x = toNum(a) orelse return complexOp(th, .div, a, b);
+    const y = toNum(b) orelse return complexOp(th, .div, a, b);
     switch (kindOf2(x, y)) {
         .exact => {
             if (isInteger(y) and intSign(b) == 0) return divisionByZeroOp(th, "/", a, b);
+            if (x == .fix and y == .fix and @rem(x.fix, y.fix) == 0)
+                return fromI128(th, @divTrunc(x.fix, y.fix));
             if (isInteger(x) and isInteger(y)) return makeRational(th, a, b);
             return ratArith(th, .div, a, b);
         },
@@ -705,8 +714,8 @@ pub fn compare2(th: *Thread, comptime c: Cmp, a: Value, b: Value) Value {
     if (a.isFixnum() and b.isFixnum()) {
         return th.rt.boolean(holds(c, std.math.order(a.asFixnum(), b.asFixnum())));
     }
-    const x = (if (c == .eq) numArg(th, a) else realArg(th, a)) orelse return Value.unwind;
-    const y = (if (c == .eq) numArg(th, b) else realArg(th, b)) orelse return Value.unwind;
+    const x = (if (c == .eq) toNum(a) else realArg(th, a)) orelse return if (c == .eq) complexEqual(th, a, b) else Value.unwind;
+    const y = (if (c == .eq) toNum(b) else realArg(th, b)) orelse return if (c == .eq) complexEqual(th, a, b) else Value.unwind;
     const o = compareNum(th, x, y) orelse return Value.unwind;
     return th.rt.boolean(holds(c, o));
 }
@@ -717,7 +726,7 @@ pub fn compare2(th: *Thread, comptime c: Cmp, a: Value, b: Value) Value {
 pub fn plus(th: *Thread, args: []const Value) Value {
     if (args.len == 0) return Value.fromFixnum(0);
     if (args.len == 1) {
-        _ = numArg(th, args[0]) orelse return Value.unwind;
+        if (!isNumber(args[0])) return th.typeError(args[0], th.rt.syms.number);
         return args[0];
     }
     var acc = args[0];
@@ -731,7 +740,7 @@ pub fn plus(th: *Thread, args: []const Value) Value {
 pub fn times(th: *Thread, args: []const Value) Value {
     if (args.len == 0) return Value.fromFixnum(1);
     if (args.len == 1) {
-        _ = numArg(th, args[0]) orelse return Value.unwind;
+        if (!isNumber(args[0])) return th.typeError(args[0], th.rt.syms.number);
         return args[0];
     }
     var acc = args[0];
@@ -744,6 +753,10 @@ pub fn times(th: *Thread, args: []const Value) Value {
 
 /// 符号を反転する（(- 0.0) は -0.0。0 からの引き算とは違う）
 fn negate(th: *Thread, v: Value) Value {
+    if (Runtime.kindOf(v) == .complex) {
+        const z = split(v);
+        return combine(th, negate(th, z.re), negate(th, z.im));
+    }
     const x = numArg(th, v) orelse return Value.unwind;
     return switch (x) {
         .fix, .big => intNeg(th, v),
@@ -789,7 +802,9 @@ pub fn oneMinus(th: *Thread, args: []const Value) Value {
 /// = < > <= >=：隣り合う組がすべて成り立つか。すべての引数の型を検査する
 fn chain(th: *Thread, comptime c: Cmp, args: []const Value) Value {
     if (args.len == 1) {
-        _ = (if (c == .eq) numArg(th, args[0]) else realArg(th, args[0])) orelse return Value.unwind;
+        if (c == .eq) {
+            if (!isNumber(args[0])) return th.typeError(args[0], th.rt.syms.number);
+        } else _ = realArg(th, args[0]) orelse return Value.unwind;
         return th.rt.t;
     }
     var result = true;
@@ -819,11 +834,10 @@ pub fn greaterEq(th: *Thread, args: []const Value) Value {
 
 /// /=：すべての組が異なるか
 pub fn numNe(th: *Thread, args: []const Value) Value {
-    for (args) |a| _ = numArg(th, a) orelse return Value.unwind;
+    for (args) |a| if (!isNumber(a)) return th.typeError(a, th.rt.syms.number);
     for (args, 0..) |a, i| {
         for (args[i + 1 ..]) |b| {
-            const o = compareNum(th, toNum(a).?, toNum(b).?) orelse return Value.unwind;
-            if (o == .eq) return Value.nil;
+            if (numEqual(th, a, b) orelse return Value.unwind) return Value.nil;
         }
     }
     return th.rt.t;
@@ -852,6 +866,7 @@ pub fn oddp(th: *Thread, args: []const Value) Value {
 }
 
 pub fn zerop(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return complexEqual(th, args[0], zero);
     const n = numArg(th, args[0]) orelse return Value.unwind;
     return th.rt.boolean(sign(n) == 0);
 }
@@ -888,6 +903,10 @@ pub fn min(th: *Thread, args: []const Value) Value {
 }
 
 pub fn abs(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) {
+        const z = cart(th, args[0]) orelse return Value.unwind;
+        return floatResult(th, z.d, z.mag());
+    }
     const n = numArg(th, args[0]) orelse return Value.unwind;
     return switch (n) {
         .single => |f| single(th, @abs(f)),
@@ -1087,14 +1106,11 @@ pub fn floatp(th: *Thread, args: []const Value) Value {
 }
 
 pub fn realp(th: *Thread, args: []const Value) Value {
-    return th.rt.boolean(isNumber(args[0]));
+    return th.rt.boolean(toNum(args[0]) != null);
 }
 
-/// 複素数は未実装なので、いつも NIL
 pub fn complexp(th: *Thread, args: []const Value) Value {
-    _ = args;
-    _ = th;
-    return Value.nil;
+    return th.rt.boolean(Runtime.kindOf(args[0]) == .complex);
 }
 
 // ---------------------------------------------------------------------------
@@ -1137,6 +1153,7 @@ fn exactPow(th: *Thread, base: Value, n: u64) Value {
 }
 
 pub fn expt(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex or Runtime.kindOf(args[1]) == .complex) return power(th, args);
     const b = numArg(th, args[0]) orelse return Value.unwind;
     const p = numArg(th, args[1]) orelse return Value.unwind;
     if (isInteger(p)) {
@@ -1173,13 +1190,14 @@ pub fn expt(th: *Thread, args: []const Value) Value {
     const bf = toF64(th, b) orelse return Value.unwind;
     const pf = toF64(th, p) orelse return Value.unwind;
     // 負の底でも、指数が整数の値の浮動小数なら実数になる（(expt -2 2.0) は 4.0。SBCL と同じ。Codex のレビュー 0.3 #8）
-    if (sign(b) < 0 and !((p == .single or p == .double) and std.math.isFinite(pf) and @trunc(pf) == pf)) return complexError(th);
+    if (sign(b) < 0 and !((p == .single or p == .double) and std.math.isFinite(pf) and @trunc(pf) == pf)) return power(th, args);
     return floatResult(th, is_double, std.math.pow(f64, bf, pf));
 }
 
 pub fn sqrt(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .sqrt);
     const n = numArg(th, args[0]) orelse return Value.unwind;
-    if (sign(n) < 0) return complexError(th);
+    if (sign(n) < 0) return transcend(th, args[0], .sqrt);
     const f = toF64(th, n) orelse return Value.unwind;
     return floatResult(th, n == .double, @sqrt(f));
 }
@@ -1225,34 +1243,41 @@ fn acosF(x: f64) f64 {
 }
 
 pub fn exp(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .exp);
     return floatFn(th, args[0], expF);
 }
 pub fn sin(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .sin);
     return floatFn(th, args[0], sinF);
 }
 pub fn cos(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .cos);
     return floatFn(th, args[0], cosF);
 }
 pub fn tan(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .tan);
     return floatFn(th, args[0], tanF);
 }
 
 fn arcFn(th: *Thread, v: Value, comptime f: fn (f64) f64) Value {
     const n = numArg(th, v) orelse return Value.unwind;
     const x = toF64(th, n) orelse return Value.unwind;
-    if (x > 1 or x < -1) return complexError(th);
+    if (x > 1 or x < -1) return if (f == asinF) transcend(th, v, .asin) else transcend(th, v, .acos);
     return floatResult(th, n == .double, f(x));
 }
 
 pub fn asin(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .asin);
     return arcFn(th, args[0], asinF);
 }
 pub fn acos(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .acos);
     return arcFn(th, args[0], acosF);
 }
 
 /// (atan y [x])
 pub fn atan(th: *Thread, args: []const Value) Value {
+    if (args.len == 1 and Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .atan);
     const y = realArg(th, args[0]) orelse return Value.unwind;
     const yf = toF64(th, y) orelse return Value.unwind;
     if (args.len == 1) return floatResult(th, y == .double, std.math.atan(yf));
@@ -1291,16 +1316,54 @@ fn positiveLog(th: *Thread, n: Num) ?f64 {
     };
 }
 
-/// (log 数 [底])：0 は division-by-zero、負の数は複素数（未実装）
+fn logOperand(th: *Thread, v: Value, wide: bool) Value {
+    if (wide and Runtime.kindOf(split(v).re) != .double_float) {
+        if (Runtime.kindOf(v) == .complex) {
+            const z = cart(th, v) orelse return Value.unwind;
+            if (z.x == 0 and z.y == 0) return divisionByZero(th);
+            return emit(th, true, xy(z.logMagnitude(), z.angle()));
+        }
+        const a = toNum(v).?;
+        if (sign(a) == 0) return divisionByZero(th);
+        const mag = if (sign(a) < 0) negate(th, v) else v;
+        if (mag == Value.unwind) return mag;
+        const r = positiveLog(th, toNum(mag).?) orelse return Value.unwind;
+        return if (sign(a) < 0) emit(th, true, xy(r, std.math.pi)) else double(th, r);
+    }
+    return log(th, &.{v});
+}
+
+/// (log 数 [底])：0 は division-by-zero、負の数は複素数
 pub fn log(th: *Thread, args: []const Value) Value {
+    if (args.len == 2) {
+        const x = numArg(th, split(args[0]).re) orelse return Value.unwind;
+        const y = numArg(th, split(args[1]).re) orelse return Value.unwind;
+        if (sign(y) == 0 and sign(toNum(split(args[1]).im).?) == 0) return floatResult(th, x == .double or y == .double, 0);
+        if (Runtime.kindOf(args[0]) == .complex or Runtime.kindOf(args[1]) == .complex or sign(x) < 0 or sign(y) < 0) {
+            const wide = x == .double or y == .double;
+            const l = logOperand(th, args[0], wide);
+            if (l == Value.unwind) return l;
+            const base = logOperand(th, args[1], wide);
+            if (base == Value.unwind) return base;
+            if (toNum(base)) |b| {
+                if (sign(b) == 0 and (sign(toNum(split(l).im).?) != 0 or sign(toNum(split(l).re).?) != 0))
+                    return divisionByZeroOp(th, "/", l, base);
+            }
+            return div2(th, l, base);
+        }
+    }
+    if (Runtime.kindOf(args[0]) == .complex) return transcend(th, args[0], .log);
     const n = numArg(th, args[0]) orelse return Value.unwind;
-    if (sign(n) < 0) return complexError(th);
+    if (sign(n) < 0) {
+        const magnitude = negate(th, args[0]);
+        if (magnitude == Value.unwind) return magnitude;
+        const r = positiveLog(th, toNum(magnitude).?) orelse return Value.unwind;
+        return emit(th, n == .double, xy(r, std.math.pi));
+    }
     if (sign(n) == 0) return divisionByZero(th);
     const x = positiveLog(th, n) orelse return Value.unwind;
     if (args.len == 1) return floatResult(th, n == .double, x);
     const b = numArg(th, args[1]) orelse return Value.unwind;
-    if (sign(b) < 0) return complexError(th);
-    if (sign(b) == 0) return floatResult(th, n == .double or b == .double, 0);
     const lb = positiveLog(th, b) orelse return Value.unwind;
     return floatResult(th, n == .double or b == .double, x / lb);
 }
@@ -1464,4 +1527,460 @@ test "round half to even" {
     try std.testing.expectEqual(@as(f64, 4), roundEven(f64, 3.5));
     try std.testing.expectEqual(@as(f64, -2), roundEven(f64, -2.5));
     try std.testing.expectEqual(@as(f64, 3), roundEven(f64, 2.6));
+}
+
+const zero = Value.fromFixnum(0);
+const one = Value.fromFixnum(1);
+const Pair = struct { re: Value, im: Value };
+
+fn split(v: Value) Pair {
+    if (Runtime.kindOf(v) == .complex) {
+        const z = Runtime.complexPtr(v);
+        return .{ .re = z.real, .im = z.imag };
+    }
+    return .{ .re = v, .im = zero };
+}
+
+fn combine(th: *Thread, re: Value, im: Value) Value {
+    if (re == Value.unwind or im == Value.unwind) return Value.unwind;
+    const a = realArg(th, re) orelse return Value.unwind;
+    const b = realArg(th, im) orelse return Value.unwind;
+    if (kindOf2(a, b) == .exact and im == zero) return re;
+    const x = if (b == .double or (b == .single and isExact(a))) float(th, &.{ re, im }) else re;
+    const y = if (a == .double or (a == .single and isExact(b))) float(th, &.{ im, re }) else im;
+    if (x == Value.unwind or y == Value.unwind) return Value.unwind;
+    return th.rt.makeComplex(x, y) catch th.outOfMemory();
+}
+
+pub fn complex(th: *Thread, args: []const Value) Value {
+    return combine(th, args[0], if (args.len == 2) args[1] else zero);
+}
+
+pub fn realpart(th: *Thread, args: []const Value) Value {
+    if (!isNumber(args[0])) return th.typeError(args[0], th.rt.syms.number);
+    return split(args[0]).re;
+}
+
+pub fn imagpart(th: *Thread, args: []const Value) Value {
+    const v = args[0];
+    if (Runtime.kindOf(v) == .complex) return split(v).im;
+    const a = numArg(th, v) orelse return Value.unwind;
+    return if (isExact(a)) zero else floatResult(th, a == .double, 0);
+}
+
+pub fn conjugate(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[0]) != .complex) return realpart(th, args);
+    const z = split(args[0]);
+    return combine(th, z.re, negate(th, z.im));
+}
+
+fn complexEqual(th: *Thread, a: Value, b: Value) Value {
+    if (!isNumber(a)) return th.typeError(a, th.rt.syms.number);
+    if (!isNumber(b)) return th.typeError(b, th.rt.syms.number);
+    return th.rt.boolean(numEqual(th, a, b) orelse return Value.unwind);
+}
+
+const Binary = enum { add, sub, mul, div };
+fn complexOp(th: *Thread, comptime op: Binary, a: Value, b: Value) Value {
+    if (a == Value.unwind or b == Value.unwind) return Value.unwind;
+    if (!isNumber(a)) return th.typeError(a, th.rt.syms.number);
+    if (!isNumber(b)) return th.typeError(b, th.rt.syms.number);
+    const u = split(a);
+    const v = split(b);
+    const left = Runtime.kindOf(a) == .complex;
+    const right = Runtime.kindOf(b) == .complex;
+    switch (op) {
+        .add => return combine(th, add2(th, u.re, v.re), add2(th, u.im, v.im)),
+        .sub => return combine(th, sub2(th, u.re, v.re), sub2(th, u.im, v.im)),
+        .mul => {
+            if (!left) return combine(th, mul2(th, a, v.re), mul2(th, a, v.im));
+            if (!right) return combine(th, mul2(th, u.re, b), mul2(th, u.im, b));
+            return combine(th, sub2(th, mul2(th, u.re, v.re), mul2(th, u.im, v.im)), add2(th, mul2(th, u.re, v.im), mul2(th, u.im, v.re)));
+        },
+        .div => {
+            if (!right) {
+                if (sign(toNum(b).?) == 0) {
+                    if (kindOf2(toNum(u.re).?, toNum(b).?) != .exact and sign(toNum(u.re).?) == 0)
+                        return th.signal(.floating_point_invalid_operation, "0.0 を 0.0 で割りました", Value.unbound, Value.unbound);
+                    return divisionByZeroOp(th, "/", a, b);
+                }
+                return combine(th, div2(th, u.re, b), div2(th, u.im, b));
+            }
+            if (kindOf2(toNum(u.re).?, toNum(v.re).?) != .exact) {
+                const x = cart(th, a) orelse return Value.unwind;
+                const y = cart(th, b) orelse return Value.unwind;
+                if (y.x == 0 and y.y == 0) return th.signal(.floating_point_invalid_operation, "複素数の除数がゼロです", Value.unbound, Value.unbound);
+                return if (x.d or y.d) emit(th, true, x.quot(f64, y)) else emit(th, false, x.quot(f32, y));
+            }
+            const den = add2(th, mul2(th, v.re, v.re), mul2(th, v.im, v.im));
+            const re = add2(th, mul2(th, u.re, v.re), mul2(th, u.im, v.im));
+            const im = sub2(th, mul2(th, u.im, v.re), mul2(th, u.re, v.im));
+            return combine(th, div2(th, re, den), div2(th, im, den));
+        },
+    }
+}
+
+pub fn signum(th: *Thread, args: []const Value) Value {
+    const v = args[0];
+    if (toNum(v)) |r| {
+        const s = sign(r);
+        if (s == 0) return v;
+        return if (isExact(r)) Value.fromFixnum(s) else floatResult(th, r == .double, @floatFromInt(s));
+    }
+    const z = cart(th, v) orelse return Value.unwind;
+    if (z.x == 0 and z.y == 0) return v;
+    const h = z.mag();
+    if (h > (if (z.d) std.math.floatMax(f64) else @as(f64, std.math.floatMax(f32)))) {
+        const scale = @max(@abs(z.x), @abs(z.y));
+        const u = xy(z.x / scale, z.y / scale);
+        const m = u.mag();
+        return emit(th, z.d, xy(u.x / m, u.y / m));
+    }
+    return div2(th, v, floatResult(th, z.d, h));
+}
+
+pub fn phase(th: *Thread, args: []const Value) Value {
+    const z = cart(th, args[0]) orelse return Value.unwind;
+    return floatResult(th, z.d, z.angle());
+}
+
+pub fn cis(th: *Thread, args: []const Value) Value {
+    const r = realArg(th, args[0]) orelse return Value.unwind;
+    const f = toF64(th, r) orelse return Value.unwind;
+    return emit(th, r == .double, xy(@cos(f), @sin(f)));
+}
+
+const Cart = struct {
+    x: f64,
+    y: f64,
+    d: bool = false,
+
+    fn mag(z: Cart) f64 {
+        return std.math.hypot(z.x, z.y);
+    }
+    fn logMagnitude(z: Cart) f64 {
+        const m = @max(@abs(z.x), @abs(z.y));
+        if (m > std.math.floatMax(f64) / 2 or m < std.math.floatMin(f64)) {
+            const t = @min(@abs(z.x), @abs(z.y)) / m;
+            return @log(m) + 0.5 * std.math.log1p(t * t);
+        }
+        if (m >= 0.5 and m <= 1.25) {
+            const t = @min(@abs(z.x), @abs(z.y));
+            return 0.5 * std.math.log1p((m - 1) * (m + 1) + t * t);
+        }
+        return @log(z.mag());
+    }
+    fn angle(z: Cart) f64 {
+        return std.math.atan2(z.y, z.x);
+    }
+    fn quot(a: Cart, comptime F: type, b: Cart) Cart {
+        // Smith 法で比の絶対値を 1 以下に抑え、ゼロの符号を保つ。
+        const scale: f64 = if (@max(@abs(b.x), @abs(b.y), @abs(a.x), @abs(a.y)) > std.math.floatMax(F) / 2) 0.5 else 1;
+        const x: F = @floatCast(a.x * scale);
+        const y: F = @floatCast(a.y * scale);
+        const c: F = @floatCast(b.x * scale);
+        const d: F = @floatCast(b.y * scale);
+        if (@abs(c) > @abs(d)) {
+            const t = d / c;
+            const den = c + d * t;
+            return xy((x + y * t) / den, (y - x * t) / den);
+        }
+        const t = c / d;
+        const den = d + c * t;
+        return xy((x * t + y) / den, (y * t - x) / den);
+    }
+    fn root(z: Cart) Cart {
+        if (z.x == 0 and z.y == 0) return xy(0, z.y);
+        const scale = @max(@abs(z.x), @abs(z.y));
+        const u = @sqrt(scale) * @sqrt(0.5 * (std.math.hypot(z.x / scale, z.y / scale) + @abs(z.x) / scale));
+        return if (z.x < 0) xy(@abs(z.y) / (2 * u), signed(u, z.y)) else xy(u, z.y / (2 * u));
+    }
+    fn hyperTan(z: Cart) Cart {
+        const t = std.math.tanh(z.x);
+        const c = @cos(z.y);
+        const s = @sin(z.y);
+        const h = c * c + t * t * s * s;
+        const sech = 1 / std.math.cosh(z.x);
+        return xy(t / h, s * c * sech * sech / h);
+    }
+    fn invTanH(z: Cart) Cart {
+        const x = @abs(z.x);
+        const y = @abs(z.y);
+        if (x == 1 and y < 4 / @sqrt(std.math.floatMax(f64))) {
+            // 極では実部が発散する。逆数を二乗しても倍精度の範囲を超えないようにする。
+            const radius = 4 / @sqrt(std.math.floatMax(f64)) + y;
+            return xy(signed(0.5 * @log(2 / radius), z.x), signed(std.math.pi / 4.0, z.y));
+        }
+        const h = std.math.hypot(1 - x, y);
+        const r = if (h < 1e-150) 0.5 * (@log(std.math.hypot(1 + x, y)) - @log(h)) else 0.25 * std.math.log1p(4 * (x / h) / h);
+        return xy(signed(r, z.x), 0.5 * std.math.atan2(2 * z.y, (1 - x) * (1 + x) - y * y));
+    }
+    // +1 と -1 を焦点とする楕円座標。
+    fn inverse(z: Cart, op: Unary) Cart {
+        const x = if (op == .asinh) z.y else z.x;
+        const y = if (op == .asinh) -z.x else z.y;
+        // u と v の共役の積の虚部から双曲線正弦を、u と v の積の実部から倍率を掛けた正弦を求める。
+        const u = xy(1 + x, y).root();
+        const v = xy(1 - x, -y).root();
+        const sine = @abs(u.x * v.x - u.y * v.y);
+        const h = std.math.asinh(@abs(u.y * v.x - u.x * v.y));
+        const arc = std.math.atan2(x, sine);
+        const complement = std.math.atan2(sine, x);
+        const im = if (y == 0) -signed(h, x) else signed(h, y);
+        switch (op) {
+            .asin => return xy(arc, if (h == 0) 0 else im),
+            .acos => return xy(complement, if (h == 0) 0 else -im),
+            .asinh => return xy(if (h == 0) 0 else -im, arc),
+            .acosh => return xy(if (x < -1 and y == 0 and std.math.signbit(y)) -h else h, signed(complement, y)),
+            else => unreachable,
+        }
+    }
+};
+
+fn signed(x: f64, y: f64) f64 {
+    return if (std.math.signbit(y)) -@abs(x) else @abs(x);
+}
+fn xy(x: f64, y: f64) Cart {
+    return .{ .x = x, .y = y };
+}
+fn cart(th: *Thread, v: Value) ?Cart {
+    const z = split(v);
+    const r = numArg(th, z.re) orelse return null;
+    return .{ .x = toF64(th, r) orelse return null, .y = toF64(th, toNum(z.im).?) orelse return null, .d = r == .double };
+}
+fn emit(th: *Thread, d: bool, z: Cart) Value {
+    const re = floatResult(th, d, z.x);
+    if (re == Value.unwind) return re;
+    const im = floatResult(th, d, z.y);
+    if (im == Value.unwind) return im;
+    return th.rt.makeComplex(re, im) catch th.outOfMemory();
+}
+fn polar(r: f64, a: f64) Cart {
+    return xy(r * @cos(a), r * @sin(a));
+}
+
+fn power(th: *Thread, args: []const Value) Value {
+    if (Runtime.kindOf(args[1]) == .bignum and isExact(toNum(split(args[0]).re).?)) {
+        const z = split(args[0]);
+        if (z.re == zero and (z.im == one or z.im == Value.fromFixnum(-1))) {
+            const e: i64 = @intCast(Runtime.bignumConst(args[1]).limbs[0] & 3);
+            return exactPow(th, args[0], @intCast(if (intSign(args[1]) < 0) @mod(-e, 4) else e));
+        }
+        return th.signal(.storage_condition, "EXPT の結果が大きすぎます", args[1], Value.unbound);
+    }
+    if (args[1].isFixnum() and isExact(toNum(split(args[0]).re).?)) {
+        const e = args[1].asFixnum();
+        const p = exactPow(th, args[0], @abs(e));
+        return if (e < 0) div2(th, one, p) else p;
+    }
+    const a = cart(th, args[0]) orelse return Value.unwind;
+    const b = cart(th, args[1]) orelse return Value.unwind;
+    const r = a.mag();
+    if (b.x == 0 and b.y == 0) return emit(th, a.d or b.d, xy(1, 0));
+    if (r == 0 and b.x <= 0) return divisionByZeroOp(th, "EXPT", args[0], args[1]);
+    if (Runtime.kindOf(args[0]) == .complex and toNum(args[1]) != null and isExact(toNum(args[1]).?)) {
+        const magnitude = abs(th, args[0..1]);
+        if (magnitude == Value.unwind) return magnitude;
+        const radius = expt(th, &.{ magnitude, args[1] });
+        if (radius == Value.unwind) return radius;
+        const angle = mul2(th, phase(th, args[0..1]), args[1]);
+        if (angle == Value.unwind) return angle;
+        return mul2(th, radius, cis(th, &.{angle}));
+    }
+    if (r == 0) return mul2(th, args[0], args[1]);
+    if (Runtime.kindOf(args[0]) == .complex or Runtime.kindOf(args[1]) == .complex) {
+        const base = if (b.d and !a.d) emit(th, true, a) else args[0];
+        if (base == Value.unwind) return base;
+        const l = log(th, &.{base});
+        if (l == Value.unwind) return l;
+        const product = mul2(th, args[1], l);
+        if (product == Value.unwind) return product;
+        return exp(th, &.{product});
+    }
+    return emit(th, a.d or b.d, polar(std.math.pow(f64, r, b.x), b.x * a.angle()));
+}
+
+const Unary = enum { sqrt, exp, log, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh };
+
+// 各実数の因子は、対応する CL の演算と同じ精度で求める。
+fn circular(comptime F: type, op: Unary, a: F, b: F) Cart {
+    const hyper = op == .sinh or op == .cosh or op == .exp;
+    const t: f64 = if (hyper) b else a;
+    const h: f64 = if (hyper) a else b;
+    const c: F = @floatCast(@cos(t));
+    const s: F = @floatCast(@sin(t));
+    if (op == .exp) {
+        const radius: F = @floatCast(@exp(@as(f64, a)));
+        return xy(radius * c, radius * s);
+    }
+    const ch: F = @floatCast(std.math.cosh(h));
+    const sh: F = @floatCast(std.math.sinh(h));
+    return switch (op) {
+        .sin => xy(s * ch, c * sh),
+        .cos => xy(c * ch, -s * sh),
+        .sinh => xy(sh * c, ch * s),
+        .cosh => xy(ch * c, sh * s),
+        else => unreachable,
+    };
+}
+
+fn transcend(th: *Thread, v: Value, op: Unary) Value {
+    const z = cart(th, v) orelse return Value.unwind;
+    const x = z.x;
+    const y = z.y;
+    if (op == .log and x == 0 and y == 0) return divisionByZero(th);
+    if (op == .atanh and @abs(x) == 1 and Runtime.kindOf(v) != .complex) {
+        const inf = signed(std.math.inf(f64), x);
+        return if (z.d) th.rt.makeDouble(inf) catch th.outOfMemory() else Value.fromSingle(@floatCast(inf));
+    }
+    if (Runtime.kindOf(v) != .complex) {
+        const f: ?f64 = switch (op) {
+            .sinh => std.math.sinh(x),
+            .cosh => std.math.cosh(x),
+            .tanh => std.math.tanh(x),
+            .asinh => std.math.asinh(x),
+            .acosh => if (x >= 1) std.math.acosh(x) else null,
+            .atanh => if (@abs(x) < 1) std.math.atanh(x) else null,
+            else => null,
+        };
+        if (f) |a| return floatResult(th, z.d, a);
+    }
+    return emit(th, z.d, switch (op) {
+        .sqrt => z.root(),
+        .log => xy(z.logMagnitude(), z.angle()),
+        .exp, .sin, .cos, .sinh, .cosh => if (z.d) circular(f64, op, x, y) else circular(f32, op, @floatCast(x), @floatCast(y)),
+        .tanh => z.hyperTan(),
+        .atanh => z.invTanH(),
+        .tan, .atan => blk: {
+            const w = xy(-y, x);
+            const u = if (op == .tan) w.hyperTan() else w.invTanH();
+            break :blk xy(u.y, -u.x);
+        },
+        .asin, .acos, .asinh, .acosh => z.inverse(op),
+    });
+}
+pub fn sinh(th: *Thread, args: []const Value) Value {
+    return transcend(th, args[0], .sinh);
+}
+pub fn cosh(th: *Thread, args: []const Value) Value {
+    return transcend(th, args[0], .cosh);
+}
+pub fn tanh(th: *Thread, args: []const Value) Value {
+    return transcend(th, args[0], .tanh);
+}
+pub fn asinh(th: *Thread, args: []const Value) Value {
+    return transcend(th, args[0], .asinh);
+}
+pub fn acosh(th: *Thread, args: []const Value) Value {
+    return transcend(th, args[0], .acosh);
+}
+pub fn atanh(th: *Thread, args: []const Value) Value {
+    return transcend(th, args[0], .atanh);
+}
+
+// 丸めると元の値になる開区間 (2m-1, 2m+1) / 2^(1-e) の両端を連分数に展開する。
+pub fn rationalize(th: *Thread, args: []const Value) Value {
+    const a = realArg(th, args[0]) orelse return Value.unwind;
+    if (isExact(a)) return args[0];
+    const f = toF64(th, a) orelse return Value.unwind;
+    if (!std.math.isFinite(f)) return floatToRational(th, f);
+    if (f == 0) return zero;
+    const e = @max(std.math.frexp(@abs(f)).exponent - @as(i32, if (a == .double) 53 else 24), @as(i32, if (a == .double) -1074 else -149));
+    if (e >= 0) return floatToRational(th, f);
+    const m: i64 = @intFromFloat(std.math.ldexp(@abs(f), 1 - e));
+    const den = exactPow(th, Value.fromFixnum(2), @intCast(1 - e));
+    if (den == Value.unwind) return den;
+    var l = Parts{ .num = Value.fromFixnum(m - 1), .den = den };
+    var r = Parts{ .num = Value.fromFixnum(m + 1), .den = den };
+    var p0 = zero;
+    var p1 = one;
+    var q0 = one;
+    var q1 = zero;
+    while (true) {
+        const qr = intDivMod(th, l.num, l.den, .floor) orelse return Value.unwind;
+        const next = add2(th, qr.q, one);
+        const bound = mul2(th, next, r.den);
+        if (bound == Value.unwind) return Value.unwind;
+        const done = intOrder(bound, r.num) == .lt;
+        const k = if (done) next else qr.q;
+        const num = add2(th, mul2(th, k, p1), p0);
+        const den2 = add2(th, mul2(th, k, q1), q0);
+        if (num == Value.unwind or den2 == Value.unwind) return Value.unwind;
+        if (done) return div2(th, if (f < 0) negate(th, num) else num, den2);
+        p0 = p1;
+        p1 = num;
+        q0 = q1;
+        q1 = den2;
+        const rest = sub2(th, r.num, mul2(th, k, r.den));
+        if (rest == Value.unwind) return rest;
+        const old = l;
+        l = .{ .num = r.den, .den = rest };
+        r = .{ .num = old.den, .den = qr.r };
+    }
+}
+
+fn defaultState(th: *Thread) Value {
+    return th.rt.symbolPtr(cl(th, "*RANDOM-STATE*")).value;
+}
+pub fn randomStateP(th: *Thread, args: []const Value) Value {
+    return th.rt.boolean(Runtime.kindOf(args[0]) == .random_state);
+}
+pub fn makeRandomState(th: *Thread, args: []const Value) Value {
+    const v = if (args.len == 0 or args[0] == Value.nil) defaultState(th) else args[0];
+    var words: [4]u64 = undefined;
+    if (v == th.rt.t and args.len == 1 and args[0] == th.rt.t) {
+        const io = th.rt.io orelse return th.signal(.simple_error, "OS の乱数生成機能を利用できません", v, Value.unbound);
+        while (true) {
+            io.randomSecure(std.mem.asBytes(&words)) catch return th.signal(.simple_error, "OS から乱数を取得できませんでした", v, Value.unbound);
+            if (!std.mem.allEqual(u64, &words, 0)) break;
+        }
+    } else {
+        if (Runtime.kindOf(v) != .random_state) return th.typeError(v, cl(th, "RANDOM-STATE"));
+        words = Runtime.statePtr(v).words;
+    }
+    return th.rt.makeRandomState(words) catch th.outOfMemory();
+}
+
+fn randomFloat(comptime F: type, rng: std.Random, limit: F) F {
+    const U = if (F == f32) u32 else u64;
+    const f = rng.float(F) * limit;
+    return if (f < limit) f else @bitCast(@as(U, @bitCast(limit)) - 1);
+}
+
+pub fn random(th: *Thread, args: []const Value) Value {
+    const v = if (args.len == 2) args[1] else defaultState(th);
+    if (Runtime.kindOf(v) != .random_state) return th.typeError(v, cl(th, "RANDOM-STATE"));
+    const state = Runtime.statePtr(v);
+    var gen = std.Random.Xoshiro256{ .s = state.words };
+    defer state.words = gen.s;
+    const rng = gen.random();
+    const limit = args[0];
+    if (limit.isFixnum() and limit.asFixnum() > 0)
+        return Value.fromFixnum(@intCast(rng.uintLessThan(u64, @intCast(limit.asFixnum()))));
+    if (toNum(limit)) |a| {
+        if (sign(a) > 0) switch (a) {
+            .single => |f| return single(th, randomFloat(f32, rng, f)),
+            .double => |f| return double(th, randomFloat(f64, rng, f)),
+            .big => {
+                const upper = Runtime.bignumConst(limit);
+                const limbs = th.rt.gpa.alloc(usize, upper.limbs.len) catch return th.outOfMemory();
+                defer th.rt.gpa.free(limbs);
+                const mask = @as(usize, std.math.maxInt(usize)) >> @as(u6, @intCast(@clz(upper.limbs[limbs.len - 1])));
+                while (true) {
+                    rng.bytes(std.mem.sliceAsBytes(limbs));
+                    limbs[limbs.len - 1] &= mask;
+                    var len = limbs.len;
+                    while (len > 1 and limbs[len - 1] == 0) len -= 1;
+                    const c = big.Const{ .limbs = limbs[0..len], .positive = true };
+                    if (c.order(upper) == .lt) return th.rt.makeInteger(c) catch th.outOfMemory();
+                }
+            },
+            else => {},
+        };
+    }
+    const list = @import("lists.zig").list;
+    const low = list(th, &.{Value.fromSingle(0)});
+    const floats = list(th, &.{ cl(th, "FLOAT"), low });
+    const ints = list(th, &.{ cl(th, "INTEGER"), one });
+    return th.typeError(limit, list(th, &.{ cl(th, "OR"), floats, ints }));
 }

@@ -10,6 +10,11 @@
 - `exit` and `quit` (in the `zilisp` package; available without a prefix in `CL-USER`). They run `unwind-protect` cleanups and end
   with the given exit code. `:abort t` skips the cleanups. `*exit-hooks*` is not supported.
 - The special operators `locally`, `the` and `load-time-value`.
+- Complex numbers (`#C(1 2)`, `complex`, `realpart`, `imagpart`, `conjugate`, `phase`, `cis`, arithmetic and elementary functions,
+  `(complex type)`). `(sqrt -1)` and `(log -1)` return complex numbers.
+- `signum`, the hyperbolic functions `sinh`, `cosh`, `tanh`, `asinh`, `acosh` and `atanh`, and `rationalize`.
+- Random numbers: `random`, `*random-state*`, `make-random-state` and `random-state-p` (xoshiro256++; every run starts with the
+  same sequence).
 
 ### Changed
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during

@@ -1411,11 +1411,10 @@ test "numeric tower: bignums, ratios and floats like SBCL 2.6.7 (Phase 20)" {
     try expectError(&e, "(isqrt -1)", .type_error);
     try expectError(&e, "(ash 1 1.0)", .type_error);
     try expectError(&e, "(float (expt 10 400))", .floating_point_overflow);
-    // 複素数は未実装（明示的なエラー）
-    try expectError(&e, "(sqrt -1)", .unimplemented);
-    try expectError(&e, "(log -1)", .unimplemented);
-    try expectError(&e, "(expt -8 1/3)", .unimplemented);
-    try expectError(&e, "(asin 2)", .unimplemented);
+    try expectValue(&e, "(sqrt -1)", "#C(0.0 1.0)");
+    try expectValue(&e, "(log -1)", "#C(0.0 3.1415927)");
+    try expectValue(&e, "(expt -8 1/3)", "#C(1.0 1.7320508)");
+    try expectValue(&e, "(let ((z (asin 2))) (list (complexp z) (plusp (realpart z)) (minusp (imagpart z))))", "(T T T)");
     // Codex のレビュー（Phase 19・20）の回帰試験。期待値は SBCL 2.6.7
     try expectValue(&e, "(gcd -2305843009213693952 0)", "2305843009213693952");
     try expectError(&e, "(floor 1d308 1d-308)", .floating_point_overflow);
@@ -1627,8 +1626,8 @@ test "arrays, characters, strings, sequences, lists and equalp like SBCL 2.6.7 (
     try expectError(&e, "(some #'identity '(nil . 3))", .type_error);
     try expectError(&e, "(adjust-array (make-array 3) 4 :fill-pointer 2)", .type_error);
     try expectError(&e, "(adjust-array (make-array nil :initial-element 1) nil :fill-pointer t)", .type_error);
+    try expectValue(&e, "(coerce 1 'complex)", "1");
     // 未実装（明示的なエラー）
-    try expectError(&e, "(coerce 1 'complex)", .unimplemented);
     try expectError(&e, "(concatenate 'hash-table '(1))", .unimplemented);
 }
 

@@ -21,7 +21,7 @@
 //!
 //! Phase 04 の範囲：quote、文字列、リスト（ドット対を含む）、#'、#(、#\、#:、#b #o #x #nR、
 //! backquote（zl-sys:quasiquote / unquote / unquote-splicing / unquote-nsplicing）、#+ / #-（*read-suppress*）。
-//! #S は構造体（Phase 26。Builder.structure）。#C（Phase 20）は「未実装」の reader-error にする。
+//! #S は構造体と乱数状態、#C は複素数を読む。
 //!
 //! readtable（Phase 24）：Builder が charInfo・dispatchInfo を持てば、文字の構文とマクロをそれで引く（ユーザー定義の
 //! readtable）。持たないか null を返せば、標準の readtable の表（standardChar・standardSharp）を使う（速い経路）。
@@ -653,7 +653,9 @@ pub fn Reader(comptime Builder: type) type {
                         _ = try self.readRequired(loc, "# の後");
                         return try self.builder.nil(loc);
                     }
-                    return self.fail(loc, "#C（複素数）は未実装です（Phase 20 で実装予定）");
+                    const form = try self.readRequired(loc, "#C の後");
+                    if (comptime !@hasDecl(Builder, "complex")) return self.fail(loc, "#C はここでは使えません");
+                    return try self.builder.complex(&self.diagnostic, loc, form);
                 },
                 .sharp_dot => {
                     // #.：*read-eval* が真なら、続くフォームを評価した値（CLHS 2.4.8.6）
@@ -1062,6 +1064,10 @@ const TestBuilder = struct {
         try b.note(loc);
         return std.fmt.allocPrint(b.arena, "int:{s}{s}@{d}", .{ if (negative) "-" else "", digits, radix });
     }
+    pub fn complex(b: *TestBuilder, _: *Diagnostic, loc: SourceLoc, form: Datum) Error!Datum {
+        try b.note(loc);
+        return std.fmt.allocPrint(b.arena, "#C{s}", .{form});
+    }
     pub fn ratio(b: *TestBuilder, _: *Diagnostic, loc: SourceLoc, negative: bool, num: []const u8, den: []const u8, radix: u8) Error!Datum {
         try b.note(loc);
         return std.fmt.allocPrint(b.arena, "ratio:{s}{s}/{s}@{d}", .{ if (negative) "-" else "", num, den, radix });
@@ -1331,6 +1337,7 @@ test "quote, function, strings (SBCL 2.6.7)" {
 
 test "vectors and characters (SBCL 2.6.7)" {
     try expectRead(&.{
+        .{ .input = "#c(1 2)", .expect = "#C(int:1@10 int:2@10)" },
         .{ .input = "#(1 2 3)", .expect = "#(int:1@10 int:2@10 int:3@10)" },
         .{ .input = "#()", .expect = "#()" },
         .{ .input = "#3(a b)", .expect = "#(sym:A sym:B sym:B)" },
@@ -1436,7 +1443,6 @@ test "#P reads a pathname (Phase 23)" {
 test "unimplemented dispatch is an explicit error" {
     try expectRead(&.{
         .{ .input = "#s(point)", .expect = "ERROR" },
-        .{ .input = "#c(1 2)", .expect = "ERROR" },
         .{ .input = "#2a((1))", .expect = "ERROR" },
         .{ .input = "#.(+ 1 2)", .expect = "ERROR" },
         .{ .input = "#1=a", .expect = "ERROR" },

@@ -26,6 +26,8 @@ pub const ObjKind = enum(u8) {
     bignum,
     /// 比（Phase 20）
     ratio,
+    complex,
+    random_state,
     /// 単純でない配列（多次元・fill-pointer・adjustable。Phase 21）
     array,
     /// GC が中を走査しない数の配列（ハッシュ表のバケットの表・鎖・ハッシュ値。Phase 21.6）。Lisp からは見えない
@@ -141,6 +143,17 @@ pub const Bignum = extern struct {
     pub fn positive(b: *const Bignum) bool {
         return b.header.aux == 0;
     }
+};
+
+pub const Complex = extern struct {
+    header: ObjHeader,
+    real: Value,
+    imag: Value,
+};
+
+pub const RandomState = extern struct {
+    header: ObjHeader,
+    words: [4]u64,
 };
 
 /// 比（Phase 20）。分子と分母は整数（fixnum か bignum）。約分してあり、分母は 2 以上

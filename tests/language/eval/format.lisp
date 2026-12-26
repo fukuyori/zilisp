@@ -129,3 +129,10 @@
   (let ((*print-pretty* pretty))
     (format t "~A|~A|~A~%" (format nil "~@<a ~@:_~2@Tb ~@:_c~:@>")
             (format nil "~<a~5Tb~2@Tc~:>" nil) (format nil "a~5Tb~2@Tc"))))
+;; 幅つきの浮動小数書式に複素数や数以外の値を渡す。
+(dolist (x '(#C(1 2) "str" foo))
+  (format t "|~8,2F|~8,2E|~8,2G|~2,1,8$|~%" x x x x)
+  (format t "|~8,2,,,'_F|~8,2,,,,'_E|~8,2,,,,'_G|~2,1,8,'_$|~%" x x x x))
+(let ((*print-base* 16) (*print-radix* t))
+  (dolist (x '(#C(10 11) (10)))
+    (format t "|~14F|~14E|~14G|~,,14$|~%" x x x x)))

@@ -1234,6 +1234,23 @@ fn coerceImpl(th: *Thread, x: Value, raw: Value) Unwind!Value {
     if (spec == th.rt.t) return x;
     // すでにその型の値なら、そのまま返す（CLHS coerce。SBCL 2.6.7 と同じく同じオブジェクト）
     if (alreadyOfType(th, x, spec)) return x;
+    const types = @import("types.zig");
+    if (spec == cl(th, "COMPLEX") or (spec.isCons() and Runtime.consPtr(spec).car == cl(th, "COMPLEX"))) {
+        if (types.typep(th, x, spec) catch return error.Unwind) return x;
+        if (!numbers.isNumber(x)) return check(th.typeError(x, spec));
+        const tail = if (spec.isCons()) Runtime.consPtr(spec).cdr else Value.nil;
+        if (!tail.isCons() or types.isStar(th, Runtime.consPtr(tail).car)) return check(numbers.complex(th, &.{x}));
+        const part = types.upgradePart(th, Runtime.consPtr(tail).car) catch return error.Unwind;
+        if (numbers.toNum(x) != null and (part == th.rt.syms.real or part == cl(th, "RATIONAL") or
+            (part.isCons() and Runtime.consPtr(part).car == cl(th, "OR"))) and
+            (types.typep(th, x, part) catch return error.Unwind)) return check(numbers.complex(th, &.{x}));
+        if (part == cl(th, "FLOAT") or part == cl(th, "SINGLE-FLOAT") or part == cl(th, "DOUBLE-FLOAT")) {
+            const re = try coerceImpl(th, numbers.realpart(th, &.{x}), part);
+            const im = try coerceImpl(th, numbers.imagpart(th, &.{x}), part);
+            return check(numbers.complex(th, &.{ re, im }));
+        }
+        return check(th.typeError(x, spec));
+    }
     var size: Shape = .{};
     if (seqKind(th, spec, &size)) |kind| {
         if (size.invalid) return invalidSpec(th, spec);
@@ -1257,7 +1274,7 @@ fn coerceImpl(th: *Thread, x: Value, raw: Value) Unwind!Value {
     }
     const float_types = [_]struct { []const u8, ?bool }{ .{ "FLOAT", null }, .{ "SINGLE-FLOAT", false }, .{ "SHORT-FLOAT", false }, .{ "DOUBLE-FLOAT", true }, .{ "LONG-FLOAT", true } };
     for (float_types) |ft| if (spec == cl(th, ft[0])) {
-        if (!numbers.isNumber(x)) {
+        if (numbers.toNum(x) == null) {
             _ = th.typeError(x, spec);
             return error.Unwind;
         }
@@ -1284,9 +1301,9 @@ fn coerceImpl(th: *Thread, x: Value, raw: Value) Unwind!Value {
     const is_float = x.isSingleFloat() or (x.isOther() and Runtime.kindOf(x) == .double_float);
     const is_integer = x.isFixnum() or (x.isOther() and Runtime.kindOf(x) == .bignum);
     const num_types = [_]struct { []const u8, bool }{
-        .{ "NUMBER", numbers.isNumber(x) }, // 複素数は未実装なので、数はすべて実数
-        .{ "REAL", numbers.isNumber(x) },
-        .{ "RATIONAL", numbers.isNumber(x) and !is_float },
+        .{ "NUMBER", numbers.isNumber(x) },
+        .{ "REAL", numbers.toNum(x) != null },
+        .{ "RATIONAL", numbers.toNum(x) != null and !is_float },
         .{ "INTEGER", is_integer },
     };
     for (num_types) |n| if (spec == cl(th, n[0])) {

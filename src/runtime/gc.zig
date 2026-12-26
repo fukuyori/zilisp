@@ -120,6 +120,12 @@ const Marker = struct {
                     const a: *object.Array = @ptrFromInt(e);
                     m.markValue(a.data);
                 },
+                .complex => {
+                    const z: *object.Complex = @ptrFromInt(e);
+                    m.markValue(z.real);
+                    m.markValue(z.imag);
+                },
+                .random_state => {},
                 .ratio => {
                     const r: *object.Ratio = @ptrFromInt(e);
                     m.markValue(r.numerator);

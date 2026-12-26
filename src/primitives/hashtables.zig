@@ -53,6 +53,7 @@ fn hashEql(v: Value) u64 {
             for (b.limbs()) |l| h = mix(h ^ l);
             return h;
         },
+        .complex => return mix(hashEql(Runtime.complexPtr(v).real) *% 31 +% hashEql(Runtime.complexPtr(v).imag)),
         .ratio => return mix(hashEql(Runtime.ratioPtr(v).numerator) *% 31 +% hashEql(Runtime.ratioPtr(v).denominator)),
         else => {},
     };
@@ -96,6 +97,12 @@ fn hashEqualp(th: *Thread, v: Value, depth: u32) ?u64 {
         return mix(a *% 31 +% d);
     }
     if (v.isChar()) return mix(0x51ed270b ^ @as(u64, equalp_mod.foldChar(v.asChar())));
+    if (Runtime.kindOf(v) == .complex) {
+        const z = Runtime.complexPtr(v);
+        const h = hashEqualp(th, z.real, depth) orelse return null;
+        if (numbers.numEqual(th, z.imag, Value.fromFixnum(0)) orelse return null) return h;
+        return mix(h *% 31 +% (hashEqualp(th, z.imag, depth) orelse return null));
+    }
     if (numbers.isNumber(v)) {
         var f = numbers.hashF64(th, v) orelse return null;
         if (f == 0) f = 0; // -0.0 と 0.0
@@ -488,7 +495,7 @@ pub fn makeHashTable(th: *Thread, args: []const Value) Value {
     }
     var threshold: f32 = 1.0;
     if (kv[3]) |r| {
-        if (!numbers.isNumber(r)) return th.typeError(r, cl(th, "REAL"));
+        if (numbers.toNum(r) == null) return th.typeError(r, cl(th, "REAL"));
         const f = numbers.hashF64(th, r) orelse return Value.unwind;
         if (!(f >= 0 and f <= 1)) return th.typeError(r, cl(th, "REAL"));
         // SBCL と同じく、1/16 より小さければ 1/16 にする

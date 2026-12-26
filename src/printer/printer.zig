@@ -186,7 +186,7 @@ const P = struct {
         if (v.isCons() or v.isFunctionPointer()) return true;
         if (!v.isOther() or v == Value.nil) return false;
         return switch (Runtime.kindOf(v) orelse return false) {
-            .bignum, .ratio, .double_float => false,
+            .bignum, .ratio, .double_float, .complex => false,
             .symbol => p.rt.symbolPtr(v).package == Value.nil,
             else => true,
         };
@@ -296,6 +296,19 @@ const P = struct {
             .double_float => return p.float(f64, Runtime.doubleValue(v), v),
             .bignum => return p.integer(v),
             .ratio => return p.integer(v),
+            .complex => {
+                const z = Runtime.complexPtr(v);
+                try w.writeAll("#C(");
+                try p.body(z.real, depth);
+                try w.writeByte(' ');
+                try p.body(z.imag, depth);
+                return w.writeByte(')');
+            },
+            .random_state => {
+                try w.writeAll("#S(COMMON-LISP:RANDOM-STATE");
+                for (Runtime.statePtr(v).words) |word| try w.print(" #x{X}", .{word});
+                return w.writeByte(')');
+            },
             .simple_vector => {
                 if (!p.s.array) return w.print("#<(SIMPLE-VECTOR {d}) {{{X}}}>", .{ Runtime.vectorPtr(v).items().len, v.raw() & ~@as(u64, 7) });
                 if (p.levelExceeded(depth)) return w.writeByte('#');

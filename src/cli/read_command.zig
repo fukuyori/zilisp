@@ -45,6 +45,8 @@ pub fn run(gpa: std.mem.Allocator, io: Io, options: Options, path: []const u8, s
     defer if (options.gc_stats) printGcStats(rt, stderr) catch {};
 
     var src = reader.Source.init(text, 1);
+    const th = @import("../runtime/thread.zig").Thread.create(rt, stdout, .{}) catch return .failed;
+    defer th.destroy();
     var b: vb.ValueBuilder = .{ .rt = rt };
     var r = reader.Reader(vb.ValueBuilder).init(gpa, &src, &b, .{});
     defer r.deinit();

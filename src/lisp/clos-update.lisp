@@ -144,6 +144,8 @@
                (bignum (if (minusp object) 'bignum (list 'integer (1+ most-positive-fixnum))))
                (character (cond ((standard-char-p object) 'standard-char)
                                 ((typep object 'base-char) 'base-char) (t 'extended-char)))
+               (complex (list 'complex (let ((r (realpart object)))
+                                         (if (rationalp r) 'rational (type-of r)))))
                (function 'compiled-function)
                (otherwise kind))))))
 

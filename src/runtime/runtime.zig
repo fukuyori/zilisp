@@ -511,6 +511,8 @@ pub const Runtime = struct {
         };
         for (fixnums) |c| rt.symbolPtr((rt.findSymbol(rt.cl, c[0]) orelse unreachable).symbol).value = Value.fromFixnum(c[1]);
         // pi は long-float。Zilisp の long-float は double-float と同じ（CLHS 12.1.4.1.1 で許される）
+        rt.symbolPtr((rt.findSymbol(rt.cl, "*RANDOM-STATE*") orelse unreachable).symbol).value =
+            try rt.makeRandomState(std.Random.Xoshiro256.init(3937).s);
         rt.symbolPtr((rt.findSymbol(rt.cl, "PI") orelse unreachable).symbol).value = try rt.makeDouble(std.math.pi);
     }
 
@@ -568,6 +570,26 @@ pub const Runtime = struct {
     }
 
     pub fn arrayPtr(v: Value) *object.Array {
+        return @ptrCast(@alignCast(v.pointer()));
+    }
+
+    pub fn makeRandomState(rt: *Runtime, words: [4]u64) Error!Value {
+        const r = try rt.heap.create(object.RandomState, 0);
+        r.* = .{ .header = .{ .kind = .random_state }, .words = words };
+        return Value.fromPointer(r, .other);
+    }
+
+    pub fn statePtr(v: Value) *object.RandomState {
+        return @ptrCast(@alignCast(v.pointer()));
+    }
+
+    pub fn makeComplex(rt: *Runtime, real: Value, imag: Value) Error!Value {
+        const r = try rt.heap.create(object.Complex, 0);
+        r.* = .{ .header = .{ .kind = .complex }, .real = real, .imag = imag };
+        return Value.fromPointer(r, .other);
+    }
+
+    pub fn complexPtr(v: Value) *object.Complex {
         return @ptrCast(@alignCast(v.pointer()));
     }
 

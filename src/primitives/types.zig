@@ -168,7 +168,6 @@ fn legacyClassTypep(th: *Thread, v: Value, descriptor: Value) Fail!bool {
 const unimplemented_type_names = [_][]const u8{
     "BIT-VECTOR",
     "SIMPLE-BIT-VECTOR",
-    "RANDOM-STATE",
     "STRUCTURE-OBJECT",
     "STANDARD-OBJECT",
     "CLASS",
@@ -216,7 +215,7 @@ const atomic_type_names = [_][]const u8{
     "RATIONAL",      "FLOAT",             "SINGLE-FLOAT",  "SHORT-FLOAT",   "DOUBLE-FLOAT",       "LONG-FLOAT",
     "ARRAY",         "SIMPLE-ARRAY",      "VECTOR",        "SIMPLE-VECTOR", "SEQUENCE",           "HASH-TABLE",
     "FUNCTION",      "COMPILED-FUNCTION", "PATHNAME",      "STREAM",        "PACKAGE",            "READTABLE",
-    "EXTENDED-CHAR",
+    "EXTENDED-CHAR", "RANDOM-STATE",
 };
 
 fn inNames(name: []const u8, names: []const []const u8) bool {
@@ -274,7 +273,7 @@ fn validBounds(th: *Thread, name: []const u8, args: Value, n: usize) bool {
         else if (inNames(name, &.{ "DOUBLE-FLOAT", "LONG-FLOAT" }))
             kindOf(b) == .double_float
         else
-            numbers.isNumber(b); // float・real（SBCL 2.6.7 は (float 1 3) も受け付ける）
+            numbers.toNum(b) != null; // float・real（SBCL 2.6.7 は (float 1 3) も受け付ける）
         if (!valid) return false;
     }
     return true;
@@ -303,7 +302,7 @@ fn completeType(th: *Thread, spec: Value) bool {
 }
 
 /// 構造体のスロットの :type の検査に使える型指定子か（Phase 26）：typep が、どの値に対してもエラーなしで判定できるもの。
-/// まだ定義していない型（後で定義する構造体など）や、判定が未実装の型（特殊化した配列・complex の合成の型）は偽
+/// まだ定義していない型（後で定義する構造体など）や、判定が未実装の型（特殊化した配列）は偽
 /// （その間はスロットの型を検査しない）
 pub fn slotCheckable(th: *Thread, spec: Value) bool {
     // 再帰型を先にたどらず、値を検査するときにだけ展開する。
@@ -334,7 +333,6 @@ pub fn slotCheckable(th: *Thread, spec: Value) bool {
         const en = asciiName(th.rt, etype, &buf) orelse return false;
         return th.rt.symbolPtr(etype).package == th.rt.cl.obj and std.mem.eql(u8, en, "CHARACTER");
     }
-    if (std.mem.eql(u8, name, "COMPLEX")) return args == Value.nil;
     return true;
 }
 
@@ -480,7 +478,7 @@ fn inRange(th: *Thread, v: Value, args: Value) Fail!bool {
             exclusive = true;
             bound = Runtime.consPtr(bound).car;
         }
-        if (!numbers.isNumber(bound)) return unknown(th, args);
+        if (numbers.toNum(bound) == null) return unknown(th, args);
         const r = if (i == 0)
             (if (exclusive) numbers.compare2(th, .gt, v, bound) else numbers.compare2(th, .ge, v, bound))
         else
@@ -566,7 +564,8 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         if (spec == y.null) return v == Value.nil;
         if (spec == y.symbol) return isSymbol(v);
         if (spec == y.integer) return isInteger(v);
-        if (spec == y.number or spec == y.real) return numbers.isNumber(v);
+        if (spec == y.real) return numbers.toNum(v) != null;
+        if (spec == y.number) return numbers.isNumber(v);
         if (spec == y.@"simple-vector") return kindOf(v) == .simple_vector;
         if (spec == y.function) return v.isFunctionPointer();
         if (classOf(rt, spec)) |descriptor| {
@@ -612,7 +611,8 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         if (Is.eq(name, "BASE-CHAR")) return v.isChar() and v.asChar() < 128;
         if (Is.eq(name, "EXTENDED-CHAR")) return v.isChar() and v.asChar() >= 128;
         if (Is.eq(name, "STANDARD-CHAR")) return v.isChar() and (v.asChar() == '\n' or (v.asChar() >= ' ' and v.asChar() <= '~'));
-        if (Is.eq(name, "COMPLEX")) return false;
+        if (Is.eq(name, "COMPLEX")) return kind == .complex;
+        if (Is.eq(name, "RANDOM-STATE")) return kind == .random_state;
         if (Is.eq(name, "FIXNUM")) return v.isFixnum();
         if (Is.eq(name, "BIGNUM")) return kind == .bignum;
         if (Is.eq(name, "BIT")) return v.isFixnum() and (v.asFixnum() == 0 or v.asFixnum() == 1);
@@ -694,7 +694,7 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
     }
     if (Is.eq(hn, "INTEGER")) return isInteger(v) and try inRange(th, v, args);
     if (Is.eq(hn, "RATIONAL")) return isRational(v) and try inRange(th, v, args);
-    if (Is.eq(hn, "REAL")) return numbers.isNumber(v) and try inRange(th, v, args);
+    if (Is.eq(hn, "REAL")) return numbers.toNum(v) != null and try inRange(th, v, args);
     if (Is.eq(hn, "FLOAT")) return isFloat(v) and try inRange(th, v, args);
     if (Is.eq(hn, "SINGLE-FLOAT") or Is.eq(hn, "SHORT-FLOAT")) return v.isSingleFloat() and try inRange(th, v, args);
     if (Is.eq(hn, "DOUBLE-FLOAT") or Is.eq(hn, "LONG-FLOAT")) return kindOf(v) == .double_float and try inRange(th, v, args);
@@ -771,9 +771,19 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
         }
         return true;
     }
-    // base-string（Zilisp にはない）と complex（複素数はない）は、形が正しければ偽（Codex のレビュー P25 5回目 #5）。
-    // complex の引数が実数の下位か言い切れなければ未実装（8回目）
-    if (Is.eq(hn, "BASE-STRING") or Is.eq(hn, "SIMPLE-BASE-STRING") or Is.eq(hn, "COMPLEX")) {
+    if (Is.eq(hn, "COMPLEX")) {
+        switch (validate(th, spec)) {
+            .invalid => return unknown(th, spec),
+            .unimplemented => return unimplemented(th, spec),
+            .ok => {},
+        }
+        if (kindOf(v) != .complex) return false;
+        if (first == null or isStar(th, first.?)) return true;
+        const part = try upgradePart(th, first.?);
+        const z = Runtime.complexPtr(v);
+        return try typep(th, z.real, part) and try typep(th, z.imag, part);
+    }
+    if (Is.eq(hn, "BASE-STRING") or Is.eq(hn, "SIMPLE-BASE-STRING")) {
         return switch (validate(th, spec)) {
             .ok => false,
             .unimplemented => unimplemented(th, spec),
@@ -797,4 +807,37 @@ pub fn typepFn(th: *Thread, args: []const Value) Value {
     const r = typep(th, args[0], args[1]) catch return Value.unwind;
     th.mv_count = 1;
     return th.rt.boolean(r);
+}
+
+pub fn upgradePart(th: *Thread, spec: Value) Fail!Value {
+    const subtype = @import("subtypes.zig").subtype;
+    if (try subtype(th, spec, Value.nil, true) == .yes) return Value.nil;
+    const rt = th.rt;
+    const only_zero = lists.list(th, &.{ rt.findSymbol(rt.cl, "EQL").?.symbol, Value.fromFixnum(0) });
+    if (only_zero == Value.unwind) return error.Lisp;
+    if (try subtype(th, spec, only_zero, true) == .yes) {
+        const z = Value.fromFixnum(0);
+        const empty = lists.list(th, &.{ rt.syms.integer, z, z });
+        if (empty == Value.unwind) return error.Lisp;
+        return empty;
+    }
+    for ([_][]const u8{ "RATIONAL", "SINGLE-FLOAT", "DOUBLE-FLOAT", "FLOAT", "REAL" }) |name| {
+        const t = rt.findSymbol(rt.cl, name).?.symbol;
+        if (try subtype(th, spec, t, true) != .yes) continue;
+        if (t != rt.syms.real) return t;
+        const rational = rt.findSymbol(rt.cl, "RATIONAL").?.symbol;
+        for ([_][]const u8{ "SINGLE-FLOAT", "DOUBLE-FLOAT" }) |f| {
+            const union_type = lists.list(th, &.{ rt.findSymbol(rt.cl, "OR").?.symbol, rt.findSymbol(rt.cl, f).?.symbol, rational });
+            if (union_type == Value.unwind) return error.Lisp;
+            if (try subtype(th, spec, union_type, true) == .yes) return union_type;
+        }
+        return t;
+    }
+    return spec;
+}
+
+pub fn upgradedComplexPartType(th: *Thread, args: []const Value) Value {
+    const spec = resultType(th, args[0]) catch return Value.unwind;
+    if (isStar(th, spec) or validComplexPart(th, spec) != .ok) return th.signal(.simple_error, "複素数の部分型は実数の下位型に限ります", spec, Value.unbound);
+    return upgradePart(th, spec) catch Value.unwind;
 }

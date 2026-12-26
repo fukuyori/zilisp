@@ -1311,7 +1311,7 @@ pub fn pprintIndent(th: *Thread, args: []const Value) Value {
     const k = args[0];
     const kind: pretty.IndentKind = if (kwIs(th, k, "BLOCK")) .block else if (kwIs(th, k, "CURRENT")) .current else return th.typeError(k, sym(th, "SYMBOL"));
     const n = args[1];
-    if (!numbers.isNumber(n)) return th.typeError(n, sym(th, "REAL"));
+    if (numbers.toNum(n) == null) return th.typeError(n, sym(th, "REAL"));
     const amount: i64 = if (n.isFixnum()) n.asFixnum() else blk: {
         const t = numbers.truncate(th, &.{n});
         if (t == Value.unwind) return t;
@@ -1523,7 +1523,7 @@ pub fn setPprintDispatch(th: *Thread, args: []const Value) Value {
     const spec = args[0];
     const f = args[1];
     const priority = optArg(args, 2) orelse Value.fromFixnum(0);
-    if (!numbers.isNumber(priority)) return th.typeError(priority, sym(th, "REAL"));
+    if (numbers.toNum(priority) == null) return th.typeError(priority, sym(th, "REAL"));
     const t = tableArg(th, optArg(args, 3)) orelse return Value.unwind;
     const std_sym = (rt.findSymbol(rt.sys, "*STANDARD-PPRINT-DISPATCH-TABLE*") orelse unreachable).symbol;
     if (t == rt.symbolPtr(std_sym).value) return th.signal(.simple_error, "標準の pprint-dispatch の表は変えられません", t, Value.unbound);

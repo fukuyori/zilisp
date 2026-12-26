@@ -127,6 +127,8 @@ pub fn sysBuiltinName(th: *Thread, args: []const Value) Value {
         .simple_vector => "SIMPLE-VECTOR",
         .double_float => "DOUBLE-FLOAT",
         .bignum => "BIGNUM",
+        .complex => "COMPLEX",
+        .random_state => "RANDOM-STATE",
         .ratio => "RATIO",
         .array => if (arrays.isStringLike(v)) "STRING" else if (arrays.vectorView(v) != null) "VECTOR" else "ARRAY",
         .hash_table => "HASH-TABLE",

@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記37） | 2026-12-26 | Phase 30 の 3 段目：複素数、`rationalize`、乱数（§2.4） |
 | 0.2（追記36） | 2026-12-26 | Phase 30 の 2 段目：関数の中の誤ったフォームを実行時のエラーにする、`locally`・`load-time-value`（§5.2）、`the`（§5.3） |
 | 0.2（追記35） | 2026-12-26 | Phase 30 の 1 段目：`declaim`・`proclaim`（§5.3）、`exit`・`quit`（§6.4・§8.3・§15.3）、`loop` の `and` による並列の束縛（§11.2） |
 | 0.2（追記34） | 2026-12-19 | 基本設計 v0.4（第一目標をエミュレーターの作成に変更、Phase 41〜46 の追加）に合わせた：上位文書の版、特殊化配列を行う Phase（§2.4）、速度のための変換を行う Phase（§7A.3）、GC の停止時間の基準（§13.2）。Phase 41〜46 の詳細は、各 Phase の着手時に本書に書く |
@@ -266,7 +267,9 @@ pub const ObjHeader = packed struct(u64) {
 - **混在の規則**（CLHS 12.1.4）：整数と比どうしの演算は正確。浮動小数が混ざれば浮動小数（double-float が混ざれば double-float、そうでなければ single-float）。比較は正確（浮動小数を正確な有理数に直して比べる。fixnum は高速経路）。
 - **有理数から浮動小数への変換**：分子・分母が仮数のビット数に収まれば、浮動小数の割り算1回（丸めは1回で正しい）。そうでなければ、64 ビット以上の商を求め、余りがあれば最下位のビットを立ててから（sticky）丸めるので、丸めは1回で正しい。浮動小数から有理数への変換（`rational`）は正確。
 - **関数**：`floor`・`ceiling`・`truncate`・`round`（商と余りの2つの値。round は半分なら偶数）、`mod`・`rem`、`gcd`・`lcm`、`numerator`・`denominator`、`rational`・`float`、`expt`（正確な数の整数乗は正確。指数が比・浮動小数なら浮動小数）、`sqrt`・`isqrt`、`exp`・`log`・`sin`・`cos`・`tan`・`asin`・`acos`・`atan`、`logand`・`logior`・`logxor`・`lognot`・`ash`・`integer-length`・`logcount`（2の補数の意味）、型の述語（`integerp`・`rationalp`・`floatp`・`realp`・`complexp`）。Reader は fixnum を超える整数と比（`1/2`、`#x…`、`#b-101/11`）を読み、印字は10進で書く（`*print-base*` は Phase 24）。
-- **複素数は未実装**（2026-11-02 決定。後の Phase で実装する）：結果が複素数になる演算（負の数の `sqrt`・`log`、負の底の分数乗、範囲外の `asin`・`acos`）は明示的なエラー。`complexp` はいつも NIL。
+- **複素数**（Phase 30、tque #3937）：`object.Complex` に実部と虚部の Value を置く。両方とも有理数か、両方とも同じ浮動小数の型。有理数で虚部が 0 なら実数にする（CLHS 12.1.5.3）。四則・比較・累乗・初等関数・双曲線関数・`#C(…)` の読み書き・`eql`・`equalp` とハッシュ・型（`(complex 型)` は `upgraded-complex-part-type` の結果で比べる）に対応する。複素数の判定は、実数の経路が外れた後に行うので、fixnum と浮動小数の経路は遅くならない。関数は double で計算してから丸めるので、single の最下位の桁が SBCL と違う場合がある。
+- **`rationalize`**（Phase 30）：その浮動小数に丸められる区間（端を含まない）の中で、分母が最も小さい有理数を、連分数の展開で求める。
+- **乱数**（Phase 30、tque #3937）：`object.RandomState` に xoshiro256++ の状態 256 ビットを置く。起動時の `*random-state*` は決まった種で、起動するたびに同じ列になる（SBCL と同じ方針。列の値は違う）。`(make-random-state t)` は OS の乱数から作る。整数は偏りのない方法で作り、浮動小数は必ず引数より小さい。書くときは `#S(COMMON-LISP:RANDOM-STATE …)`（状態の 4 語）で、Zilisp で読み戻せる。
 - **SBCL 2.6.7 との違い**：fixnum は 62 ビット（SBCL は 63 ビット。`most-positive-fixnum` が違う）。超越関数は Zig の実装（`@exp` など）を使うので、double-float で最後の 1 ビットが違うことがある（例：`(exp 1d0)` は SBCL が `2.718281828459045d0`、Zilisp が `2.7182818284590455d0`。どちらも誤差は 1 ulp 未満。※CLHS には超越関数の浮動小数の結果の精度の規定がないと推測されます。原文での確認はしていません）。`tests/differential/impl-dependent.toml` に記録した。
 - 試験：SBCL 2.6.7 の結果と比べる192通り（GC stress でも実行。ネイティブでも実行：`number-cases.lisp`）、fixnum の境界、読み・印字の往復、`eql`・ハッシュ表、エラーの種類。言語試験 `numbers.lisp`（と gc-stress 版）。
 
@@ -1271,7 +1274,7 @@ instance                      rack
   - オプション：`:conc-name`・`:constructor`（複数可、`nil` でなし）・`:copier`・`:predicate`・`:include`（スロットの既定値・型・read-only の書き換え）・`:print-function`・`:print-object`（引数なしは `#S(…)` の形に戻す）。文書の文字列は読み飛ばす。
   - **`(:type list)`・`(:type vector)`・`:named`・`:initial-offset` は `zilisp:unimplemented`**（教材で使われていない。別のタスク）。`print-object` のメソッドは Phase 28。
 - **Zig の側**（`src/primitives/structures.zig`）：`zl-sys::%make-structure`・`%structure-ref`・`%structure-set`（名前の構造体か、それを `:include` した構造体でなければ type-error。同じ名前で定義し直した構造体の古いインスタンスは、スロットの数の範囲の外なら type-error）・`%structure-p`・`%structure-class-of`・`%check-slot-type`・`%print-depth`・`%print-descend`、CL の `copy-structure`。GC は class とスロットを走査する。
-- **スロットの `:type`**：構築子と `setf` で `typep` により検査し、合わなければ type-error（SBCL 2.6.7 と同じ動作）。`typep` がどの値にもエラーなしで判定できる型だけを検査する（`types.slotCheckable`）：まだ定義していない型（後で定義する構造体など）、特殊化した配列の要素の型、`(complex 型)`、`satisfies` を含む型は検査しない（定義した後は検査する）。type-error の expected-type は書いた型指定子そのまま（SBCL は `(integer 0 10)` を `(MOD 11)` のように正規化する）。ネイティブバックエンドの型推論には、まだ使っていない。
+- **スロットの `:type`**：構築子と `setf` で `typep` により検査し、合わなければ type-error（SBCL 2.6.7 と同じ動作）。`typep` がどの値にもエラーなしで判定できる型だけを検査する（`types.slotCheckable`）：まだ定義していない型（後で定義する構造体など）、特殊化した配列の要素の型、`satisfies` を含む型は検査しない（定義した後は検査する）。type-error の expected-type は書いた型指定子そのまま（SBCL は `(integer 0 10)` を `(MOD 11)` のように正規化する）。ネイティブバックエンドの型推論には、まだ使っていない。
 - **型**：`typep` は、構造体の名前（`:include` した構造体の名前も真）と `structure-object` を判定する（クラスの CPL。condition と同じ `types.recordTypep`）。
 - **`equalp`**：クラスが同じで、スロットがすべて `equalp` なら真（`equal` は `eq`）。`equalp` のハッシュ表のハッシュ値は、クラスの名前とスロット（先頭の 16 個、深さ 4 まで）から求める。
 - **印字**：SBCL 2.6.7 の `default-structure-print` と同じ形 `#S(名前 :スロット 値 …)`（`zl-sys::%print-structure`・`%default-structure-print`。pretty のときは `pprint-logical-block` で、`:linear`・`:miser` の改行の位置も同じ。`*print-level*`・`*print-length*`・`*print-circle*`・`*print-readably*` に従う。スロットのない構造体は `#S(名前)` で、深さに数えない）。`:print-function` の 3 つ目の引数は今の印字の深さ。

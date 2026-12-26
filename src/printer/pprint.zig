@@ -1286,6 +1286,11 @@ fn prettyOnStream(th: *Thread, s: Value) ?*pretty.State {
     return prettyState(s);
 }
 
+pub fn sysPrettyOnStream(th: *Thread, args: []const Value) Value {
+    const s = outStream(th, args[0]) orelse return Value.unwind;
+    return th.rt.boolean(prettyOnStream(th, s) != null);
+}
+
 fn wrap(th: *Thread, r: Fail!void) Value {
     r catch return Value.unwind;
     th.mv_count = 1;

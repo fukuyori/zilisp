@@ -1677,18 +1677,40 @@
           (t (let ((*package* (find-package "COMMON-LISP")))
                (format stream "Condition ~S was signalled." (zl-sys::%condition-type c)))))))
 
-;; #<…> の形（SBCL 2.6.7 と同じ形。アドレスは Zilisp のもの）
+;; 既に pretty stream に書いているときだけ #<…> 自体を深さに数える。
+(defun zl-sys::%print-unreadable-object (object stream type identity body)
+  (when *print-readably* (error 'print-not-readable :object object))
+  (flet ((contents ()
+           (when type
+             (write (if (zl-sys::%record-p object)
+                        (zl-sys::%condition-type object)
+                        (class-name (class-of object)))
+                    :stream stream :circle nil :level nil :length nil)
+             (write-char #\Space stream))
+           (when body (funcall body))
+           (when identity
+             (when (or body (not type)) (write-char #\Space stream))
+             (format stream "{~X}" (zl-sys::%object-address object)))))
+    (if (zl-sys::%pretty-on-stream-p stream)
+        (pprint-logical-block (stream nil :prefix "#<" :suffix ">") (contents))
+        (progn (write-string "#<" stream) (contents) (write-char #\> stream))))
+  nil)
+
 (defun zl-sys::%print-condition-unreadably (c stream)
-  (let ((name (zl-sys::%condition-type c))
-        (address (zl-sys::%object-address c)))
-    (cond ((typep c 'type-error)
-           (format stream "#<~S expected-type: ~S datum: ~S>" name
-                   (zl-sys::%slot-or c 'expected-type nil) (zl-sys::%slot-or c 'datum nil)))
-          ((typep c 'simple-condition)
-           (format stream "#<~S ~S {~X}>" name (zl-sys::%slot-or c 'format-control nil) address))
-          ((typep c 'cell-error)
-           (format stream "#<~S ~S {~X}>" name (zl-sys::%slot-or c 'name nil) address))
-          (t (format stream "#<~S {~X}>" name address)))))
+  (when (typep c 'type-error)
+    (let* ((type (zl-sys::%condition-field-string c 'expected-type))
+           (datum (and type (zl-sys::%condition-field-string c 'datum))))
+      (when datum
+        (return-from zl-sys::%print-condition-unreadably
+          (zl-sys::%print-unreadable-object c stream t nil
+            (lambda () (format stream "~@<expected-type: ~A ~_datum: ~A~:@>" type datum)))))))
+  (let ((name (zl-sys::%slot-or c 'name 'zl-sys::%unbound-slot))
+        (control (zl-sys::%slot-or c 'format-control nil)))
+    (zl-sys::%print-unreadable-object c stream t t
+      (cond ((and (typep c 'cell-error) (not (eq name 'zl-sys::%unbound-slot)))
+             (lambda () (princ name stream)))
+            ((and control (typep c 'simple-condition))
+             (lambda () (write control :stream stream :lines 1)))))))
 
 ;; record（condition・restart）と構造体（Phase 26）の印字（Zig の印字の入口が呼ぶ：src/printer/pprint.zig の outputUgly）
 (defun zl-sys::%print-record (object stream)
@@ -1696,7 +1718,8 @@
         (*print-readably* (error 'print-not-readable :object object))
         ((typep object 'restart)
          (if *print-escape*
-             (format stream "#<RESTART ~S {~X}>" (restart-name object) (zl-sys::%object-address object))
+             (zl-sys::%print-unreadable-object object stream t t
+               (lambda () (prin1 (restart-name object) stream)))
              (zl-sys::%report-restart object stream)))
         (*print-escape* (zl-sys::%print-condition-unreadably object stream))
         (t (zl-sys::%report-condition object stream))))
@@ -1909,6 +1932,12 @@
   (let ((c (gensym "CONDITION")))
     `(handler-case (progn ,@forms)
        (error (,c) (values nil ,c)))))
+
+;; エラー報告中にスロットの印字が失敗した場合は、型とアドレスだけを示す。
+(defun zl-sys::%condition-field-string (c slot)
+  (let ((value (zl-sys::%slot-or c slot 'zl-sys::%unbound-slot)))
+    (unless (eq value 'zl-sys::%unbound-slot)
+      (ignore-errors (write-to-string value :lines 1 :readably nil :array nil :pretty t)))))
 
 ;;; 通知（CLHS 9.1.4）
 

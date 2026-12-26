@@ -913,6 +913,7 @@ fn dirT(c: *Ctx, o: *Out, d: Dir, a: *Args) Fail!void {
     }
     // pretty stream の上では pprint-tab の :line・:line-relative（SBCL の format-absolute-tab・format-relative-tab）
     if (o.stream) |s| if (streams.prettyStateOf(s)) |ps| {
+        if (!prettyOn(c.th)) return;
         try c.flush(o);
         ps.enqueueTab(if (d.at) .line_relative else .line, try c.int(p[0], 1), try c.int(p[1], 1)) catch return error.Lisp;
         return;

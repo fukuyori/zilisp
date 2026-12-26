@@ -172,3 +172,22 @@ Operation was (/ 10 0)."
    "a"
  is not of type
    NUMBER]
+The value 1 is not of type STRING
+(#<TYPE-ERROR #>)
+#<TYPE-ERROR #>
+(#<TYPE-ERROR #>)
+#<TYPE-ERROR expected-type:
+             STRING
+
+             datum:
+             1>
+#<TYPE-ERROR expected-type:
+             (OR STRING ..)
+
+             datum:
+             1>
+(# # # # # # #)
+(#1=#<P25-CUSTOM #> #1#)
+(#<P25-CUSTOM (A ...)>)
+T
+RETURNED

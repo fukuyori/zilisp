@@ -531,6 +531,7 @@ pub const State = struct {
     pub fn forceOutput(s: *State) Fail!void {
         if (s.abbreviated) return;
         _ = try s.maybeOutput(false);
+        if (s.abbreviated) return; // 最後の改行判定で行数制限に達した
         try s.expandTabs(null);
         try s.writeTarget(s.buffer.items);
         s.buffer_offset += @intCast(s.buffer.items.len);

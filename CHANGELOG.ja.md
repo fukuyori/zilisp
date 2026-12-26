@@ -10,6 +10,10 @@
   なるよう修正した。循環する datum を含むエラーも元のエラーのまま表示する。`zilisp` のスタックを 16 MiB から 64 MiB に変更。
 - 自分を指すリストどうしの `equal`（`equal` のハッシュ表と、`:test` が `equal` の列の関数を含む）と、入れ子が極端に深い
   テキストの読み取りでも、プロセスが落ちずに `storage-condition` になるよう修正した。
+- `*print-pretty*` が NIL のとき、論理ブロックの中の `~T`・`~@T` が空白を出さないよう修正した（SBCL と同じ。type-error の説明が
+  `The value   1 is not of type   STRING` のように余分な空白を含んでいた）。
+- condition・restart・標準クラスのインスタンス・`print-unreadable-object` の `#<…>` を、pretty printing のときは論理ブロックとして書き、
+  `*print-level*` の深さに数えるよう修正した（SBCL と同じ）。`*print-lines*` で省略した後に同じ内容が重ねて出る誤りも直した。
 - Linux・Windows の push 前試験の job で日本語出力と STEP 集計行を UTF-8 で正しく扱い、終了時に文字コード設定を元へ戻すよう修正した。
 
 ### Added

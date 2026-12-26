@@ -123,3 +123,9 @@
 (print (with-output-to-string (s) (pprint-logical-block (s nil) (fresh-line s) (write-string "x" s) (fresh-line s) (terpri s) (fresh-line s) (write-string "y" s))))
 (print (with-output-to-string (s) (format s "~&a") (pprint-logical-block (s nil) (format s "~&b"))))
 (terpri)
+
+;; pretty stream の ~T と ~@T は *print-pretty* が偽なら空白を入れない。
+(dolist (pretty '(nil t))
+  (let ((*print-pretty* pretty))
+    (format t "~A|~A|~A~%" (format nil "~@<a ~@:_~2@Tb ~@:_c~:@>")
+            (format nil "~<a~5Tb~2@Tc~:>" nil) (format nil "a~5Tb~2@Tc"))))

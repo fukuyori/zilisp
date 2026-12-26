@@ -142,8 +142,8 @@
   - #379 `type-of`・`subtypep`・`deftype`（`deftype` は呼ぶと `zilisp:unimplemented`）。
   - #533 backquote のコンマを専用のオブジェクトで表す（Codex P26 15 回目。backquote の展開・印字・ネイティブの定数の読み込みに及ぶ見込みで、範囲は未調査。設計の検討から始める）。
 - **見つけた違い（2026-12-01 に tque #1581・#1597 として登録した）**：
-  - `*print-pretty*` が NIL のとき、type-error を `princ` すると `The value   1 is not of type   STRING` と空白が余分に入る（SBCL 2.6.7 は空白 1 つ。report の `~2@T` の扱いと推測される。※推測です。Phase 26 の変更の前から同じ）。
-  - condition を `*print-level*` の限界の深さで印字すると形が違う（`*print-level*` 2 の `((condition))`：SBCL は pretty で `((#))`、pretty でないと `((#<TYPE-ERROR #>))`。Zilisp はどちらも `((#<TYPE-ERROR expected-type: STRING datum: #>))`。Phase 25 の範囲。再現は `r6.lisp`）。
+  - #1581・#1597（2026-12-26 に修正）：`~T` は pretty stream でも `*print-pretty*` が NIL なら何も書かない（`format.zig` の `dirT`）。`#<…>` は `boot.lisp` の `zl-sys::%print-unreadable-object` にまとめ、pretty printing のときは論理ブロックとして書く。SBCL と 377 行＋19 行を比べて一致。
+  - 残った違い（2026-12-26 に Codex が調べた。tque には未登録）：関数・パッケージ・ハッシュ表・ストリーム・クラスの `#<…>` は、pretty printing で `*print-level*` の限界の深さにあるとき SBCL は `#`、Zilisp は全部書く。ストリームとクラスは表記も違う。
   - エラーの handler の中の recursive な `read` が外側のラベルを参照できない（§2 の `recursive-read-in-handler`）。
   - `(:type list)`・`(:type vector)`・`:named`・`:initial-offset` の `defstruct`、`get-internal-real-time`・`get-internal-run-time`・`internal-time-units-per-second`・`sleep`（どれも未実装）。
 

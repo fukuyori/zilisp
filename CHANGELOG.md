@@ -11,6 +11,11 @@
   keep the original error. The stack of `zilisp` grew from 16 MiB to 64 MiB.
 - `equal` on lists that contain themselves (including `equal` hash tables and sequence functions with `:test` `equal`) and
   reading extremely deeply nested text also end in a `storage-condition` instead of crashing the process.
+- `~T` and `~@T` inside a logical block no longer write spaces when `*print-pretty*` is NIL (as in SBCL; type-error reports
+  contained extra spaces, as in `The value   1 is not of type   STRING`).
+- The `#<...>` form of conditions, restarts, instances of standard classes and `print-unreadable-object` is written as a logical
+  block when pretty printing and counts toward `*print-level*` (as in SBCL). Also fixed output repeated after a
+  `*print-lines*` abbreviation.
 - Preserve UTF-8 Japanese output and STEP summary lines in Linux and Windows pre-push test jobs, restoring encoding settings on exit.
 
 ### Added

@@ -354,8 +354,7 @@
   (cond ((or (zl-sys::%record-p object) (zl-sys::%structure-p object))
          (funcall zl-sys::*legacy-print-record* object stream))
         ((zl-sys::%instance-p object)
-        (when *print-readably* (error 'print-not-readable :object object))
-        (format stream "#<~S {~X}>" (class-name (class-of object)) (zl-sys::%object-address object)))
+         (zl-sys::%print-unreadable-object object stream t t nil))
         ((typep object 'standard-object) (zl-sys::%builtin-print-object object stream))
         (t (write object :stream stream)))
   object)
@@ -373,12 +372,5 @@
   (destructuring-bind (object stream &key type identity) spec
     (let ((o (gensym)) (s (gensym)) (ty (gensym)) (id (gensym)))
       `(let ((,o ,object) (,s ,stream) (,ty ,type) (,id ,identity))
-         (when *print-readably* (error 'print-not-readable :object ,o))
-         (write-string "#<" ,s)
-         (when ,ty (prin1 (class-name (class-of ,o)) ,s))
-         ,@(when body `((when ,ty (write-char #\Space ,s)) ,@body))
-         (when ,id
-           (when ,(if body t ty) (write-char #\Space ,s))
-           (format ,s "{~X}" (zl-sys::%object-address ,o)))
-         (write-char #\> ,s)
-         nil))))
+         (zl-sys::%print-unreadable-object ,o ,s ,ty ,id
+           ,(when body `(lambda () (progn ,@body))))))))

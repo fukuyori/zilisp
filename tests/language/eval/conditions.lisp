@@ -447,3 +447,32 @@
 (print (princ-to-string (make-condition 'file-error :pathname "x.txt")))
 (print (handler-case (/ 10 0) (division-by-zero (c) (format nil "~A" c))))
 (format t "~&[~A]~%" (handler-case (error 'type-error :datum "a" :expected-type 'number) (error (c) c)))
+
+;;; #<…> と内側の論理ブロックの深さ
+(defclass p25-plain () ())
+(defclass p25-custom () ())
+(defmethod print-object ((x p25-custom) s)
+  (print-unreadable-object (x s :type t) (write '(a b) :stream s)))
+(let ((c (make-condition 'type-error :datum 1 :expected-type 'string))
+      (x (make-instance 'p25-custom)))
+  (format t "~A~%" (let ((*print-pretty* nil)) (princ-to-string c)))
+  (format t "~A~%" (write-to-string (list c) :pretty nil :level 1))
+  (format t "~A~%" (write-to-string c :pretty t :level 0))
+  (format t "~A~%" (write-to-string (list c) :pretty t :level 2))
+  (format t "~A~%" (write-to-string c :pretty t :right-margin 18))
+  (format t "~A~%" (write-to-string (make-condition 'type-error :datum 1 :expected-type '(or string integer))
+                                   :pretty t :right-margin 18))
+  (restart-case
+      (format t "~A~%" (write-to-string
+                        (list c (make-condition 'error) (make-condition 'unbound-variable :name :a)
+                              (make-condition 'simple-error :format-control "oops")
+                              (find-restart 'p25-again) (make-instance 'p25-plain) x)
+                        :pretty t :level 1))
+    (p25-again () nil))
+  (format t "~A~%" (write-to-string (list x x) :pretty t :level 2 :circle t))
+  (format t "~A~%" (write-to-string (list x) :pretty t :length 1))
+  (format t "~A~%" (handler-case (write-to-string x :readably t)
+                     (print-not-readable (e) (eq x (print-not-readable-object e)))))
+  (format t "~A~%" (block done
+                     (with-output-to-string (s)
+                       (print-unreadable-object (x s) (return-from done :returned))))))

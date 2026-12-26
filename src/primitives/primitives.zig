@@ -501,6 +501,7 @@ pub const sys_table = [_]Entry{
     .{ .name = "%DEFPACKAGE", .impl = packages.sysDefpackage, .min = 10, .max = 10 },
     .{ .name = "%FORMAT-REST", .impl = format_mod.formatRest, .min = 3, .max = 3 },
     .{ .name = "%SET-READTABLE-CASE", .impl = readtable_mod.setReadtableCase, .min = 2, .max = 2 },
+    .{ .name = "%PRETTY-ON-STREAM-P", .impl = pprint_mod.sysPrettyOnStream, .min = 1, .max = 1 },
     .{ .name = "%PPRINT-LOGICAL-BLOCK", .impl = pprint_mod.sysLogicalBlock, .min = 7, .max = 7 },
     .{ .name = "%PPRINT-LENGTH-CHECK", .impl = pprint_mod.sysLengthCheck, .min = 2, .max = 2 },
     .{ .name = "%PPRINT-LENGTH-CHECK*", .impl = pprint_mod.sysLengthCheckStar, .min = 1, .max = 1 },

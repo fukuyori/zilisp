@@ -5,6 +5,8 @@
 ## Unreleased
 
 ### Fixed
+- On macOS the stack limit came from `ulimit -s` (about 8 MiB by default), so deep recursion ended in a `storage-condition` too early.
+  The size reported by the OS (64 MiB) is used now.
 - Unbounded recursion in the printer and `equalp` (printing a circular list; `equalp` on structures, arrays and hash tables
   that refer to themselves; recursion through a report, `:print-function`, `~/name/`, `pprint-logical-block` or a
   pprint-dispatch function) now ends in a `storage-condition` instead of crashing the process. Errors with a circular datum

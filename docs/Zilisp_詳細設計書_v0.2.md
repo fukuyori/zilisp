@@ -803,7 +803,7 @@ pub const Error = error{ LispUnwind, OutOfMemory, VmInternal };
 - ネイティブのスタックの大きさは 64 MiB とし、リンク時に指定する（`src/runtime/stack.zig` の `stack_size`。`zilisp`・単体試験・生成した実行ファイルで同じ。2026-12-26 に `zilisp` を 16 MiB から変更。tque #1595）。
 - スタックが溢れそうになったら `storage-condition` にする（handler には通知せず、トップレベルまで戻る。Phase 25 の制限）。残り量の検査は、ネイティブコードの関数の入口、`Thread.call`、`vm.run`、印字の再帰（`printer.zig`・`pprint.zig`）、`equal`・`equalp` の再帰、reader の入れ子で行う（ページを保護する方式は後で検討する）。
   - 段数の上限（`max_native_depth` = 1000）だけでは足りない。1 段の使用量は種類と最適化で大きく違い（report の中の `~A` は Debug で 56,680 バイト、ReleaseFast で 5,825 バイト）、循環リストの印字と循環する構造体の `equalp` は `Thread.call` も `vm.run` も通らない。
-  - 境界は「OS のスタックの下端 ＋ 余裕 1 MiB」。下端は、Windows では `VirtualQuery` の予約領域の先頭、Linux では `/proc/self/maps` の上端から ELF の `GNU_STACK` と `RLIMIT_STACK` の小さいほうを引いた位置、macOS では pthread の関数と `RLIMIT_STACK` から求める。求められなければ検査しない。
+  - 境界は「OS のスタックの下端 ＋ 余裕 1 MiB」。下端は、Windows では `VirtualQuery` の予約領域の先頭、Linux では `/proc/self/maps` の上端から ELF の `GNU_STACK` と `RLIMIT_STACK` の小さいほうを引いた位置、macOS では `pthread_get_stackaddr_np` から `pthread_get_stacksize_np` を引いた位置とする（実機の測定で、実行ファイルが要求した 64 MiB は `RLIMIT_STACK` の値によらず使えた）。求められなければ検査しない。
   - 境界は `Thread.stack_limit` に持ち、比較 1 回で検査する。`threadlocal` の変数を毎回読む形は、ネイティブの `(fib 40)` が約 7% 遅くなったので採らなかった（Windows・ReleaseFast）。`Thread` を受け取らない印字の経路だけは `threadlocal` の値を読む。
   - 処理系の内部の印字（エラーの説明に datum を書くときなど）は、循環を `#<cycle>`、スタックの不足を `#<...>` と書き、元のエラーを残す。
   - `equal` の比較（`lists.equal2`）は、溢れを「等しくない」と区別するため、エラーを記録して `null` を返す。ハッシュ表と列の関数もこれを伝える。reader は `error.StackExhausted` を返し、入口ごとに `storage-condition` にする（tque #3904）。

@@ -30,11 +30,13 @@ fn bottom() ?usize {
             const linux = std.os.linux;
             // ワーカースレッドのスタックはメインと違い、自動拡張されない。
             const reserved = if (linux.gettid() == linux.getpid()) linuxStackSize() else mapping.hi - mapping.lo;
-            return posixBottom(mapping.hi, reserved);
+            return linuxBottom(mapping.hi, reserved);
         },
         .macos => {
             const self = std.c.pthread_self();
-            return posixBottom(@intFromPtr(pthread_get_stackaddr_np(self)), pthread_get_stacksize_np(self));
+            // 実機では -stack_size で 64 MiB を指定すると、RLIMIT_STACK が 1 MiB でも
+            // pthread_get_stacksize_np は 64 MiB を返し、実際に 65400 KiB まで使えた。
+            return @intFromPtr(pthread_get_stackaddr_np(self)) - pthread_get_stacksize_np(self);
         },
         else => return null,
     }
@@ -54,7 +56,7 @@ fn linuxStackSize() usize {
     return stack_size;
 }
 
-fn posixBottom(top: usize, reserved: usize) ?usize {
+fn linuxBottom(top: usize, reserved: usize) ?usize {
     const limits = std.posix.getrlimit(.STACK) catch return null;
     return top -| @as(usize, @intCast(@min(reserved, limits.cur)));
 }

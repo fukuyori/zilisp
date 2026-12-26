@@ -5,6 +5,8 @@
 ## Unreleased
 
 ### Fixed
+- macOS で、スタックの上限を `ulimit -s`（既定 約 8 MiB）で決めていたため、深い再帰が早く `storage-condition` になる誤りを修正した。
+  OS が返す実際の大きさ（64 MiB）を使う。
 - 印字と `equalp` の際限のない再帰（循環リストの印字、自分を指す構造体・配列・ハッシュ表の `equalp`、report・
   `:print-function`・`~/名前/`・`pprint-logical-block`・pprint-dispatch の再帰）で、プロセスが落ちずに `storage-condition` に
   なるよう修正した。循環する datum を含むエラーも元のエラーのまま表示する。`zilisp` のスタックを 16 MiB から 64 MiB に変更。

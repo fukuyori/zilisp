@@ -9,6 +9,12 @@
   clauses of `loop`.
 - `exit` and `quit` (in the `zilisp` package; available without a prefix in `CL-USER`). They run `unwind-protect` cleanups and end
   with the given exit code. `:abort t` skips the cleanups. `*exit-hooks*` is not supported.
+- The special operators `locally`, `the` and `load-time-value`.
+
+### Changed
+- A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during
+  macro expansion) is now defined, and running that form signals a `program-error` (the same as SBCL). The position and the
+  description are written to standard error at definition time.
 
 ## 0.4.0 - 2026-12-26
 

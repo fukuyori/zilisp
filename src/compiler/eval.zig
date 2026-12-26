@@ -16,19 +16,44 @@ const builtin = @import("builtin");
 /// （CLHS 3.2.3.1 のトップレベルのフォームの処理の順序。SBCL 2.6.7 の eval と同じ）。
 /// これにより、(progn (defsetf f g) (setf (f x) 1)) の2つ目のフォームは、1つ目を実行した後で展開される
 pub fn eval(th: *Thread, form: Value) Value {
+    return evalIn(th, form, null);
+}
+
+// トップレベルの locally は宣言を引き継いで本体を順に展開・実行する。
+const Local = struct { declarations: Value, end: Value, parent: ?*const Local };
+
+fn evalIn(th: *Thread, form: Value, local: ?*const Local) Value {
     const rt = th.rt;
     const root = rt.roots.register(form) catch return th.outOfMemory();
     defer _ = rt.roots.unregister(root);
     var f = form;
     while (f.isCons()) {
         const head = Runtime.consPtr(f).car;
+        if (head == rt.syms.locally) {
+            const declarations = Runtime.consPtr(f).cdr;
+            var body = declarations;
+            while (body.isCons()) {
+                const d = Runtime.consPtr(body).car;
+                if (!d.isCons() or Runtime.consPtr(d).car != rt.syms.declare) break;
+                body = Runtime.consPtr(body).cdr;
+            }
+            if (!body.isCons()) break;
+            const inner: Local = .{ .declarations = declarations, .end = body, .parent = local };
+            var result = Value.nil;
+            while (body.isCons()) : (body = Runtime.consPtr(body).cdr) {
+                result = evalIn(th, Runtime.consPtr(body).car, &inner);
+                if (result == Value.unwind) return result;
+            }
+            if (body != Value.nil) return th.signal(.program_error, "LOCALLY の本体がドット対です", f, Value.unbound);
+            return result;
+        }
         if (head == rt.syms.progn) {
             // 本体が空なら NIL 1 つ（前の多値を残さない。Codex のレビュー P25 14回目）
             th.mv_count = 1;
             var result = Value.nil;
             var x = Runtime.consPtr(f).cdr;
             while (x.isCons()) : (x = Runtime.consPtr(x).cdr) {
-                result = eval(th, Runtime.consPtr(x).car);
+                result = evalIn(th, Runtime.consPtr(x).car, local);
                 if (result == Value.unwind) return result;
             }
             return result;
@@ -41,7 +66,7 @@ pub fn eval(th: *Thread, form: Value) Value {
             var result = Value.nil;
             var x = Runtime.consPtr(rest).cdr;
             while (x.isCons()) : (x = Runtime.consPtr(x).cdr) {
-                result = eval(th, Runtime.consPtr(x).car);
+                result = evalIn(th, Runtime.consPtr(x).car, local);
                 if (result == Value.unwind) return result;
             }
             return result;
@@ -57,7 +82,7 @@ pub fn eval(th: *Thread, form: Value) Value {
         _ = rt.roots.set(root, expansion);
         f = expansion;
     }
-    const closure = compile(th, f);
+    const closure = compileIn(th, f, local);
     if (closure == Value.unwind) return closure;
     return vm.run(th, closure, &.{});
 }
@@ -76,6 +101,10 @@ fn hasExecute(th: *Thread, sits: Value) bool {
 
 /// フォームを、引数のない closure にコンパイルする。エラーなら Value.unwind
 pub fn compile(th: *Thread, form: Value) Value {
+    return compileIn(th, form, null);
+}
+
+fn compileIn(th: *Thread, form: Value, local: ?*const Local) Value {
     const rt = th.rt;
     // コンパイルの間、フォームを GC のルートにする（IR が持つ定数はフォームから届く：§5.4）
     const root = rt.roots.register(form) catch return th.outOfMemory();
@@ -86,7 +115,19 @@ pub fn compile(th: *Thread, form: Value) Value {
     defer arena.deinit();
 
     var r = resolver_mod.Resolver.init(th, arena.allocator(), &pins);
-    const lambda = r.toplevel(form) catch |err| return switch (err) {
+    var wrapped = form;
+    var env = local;
+    const b: @import("macros.zig").Builder = .{ .r = &r };
+    while (env) |ctx| : (env = ctx.parent) {
+        var forms: std.ArrayList(Value) = .empty;
+        forms.append(r.arena, rt.syms.locally) catch return th.outOfMemory();
+        var x = ctx.declarations;
+        while (x != ctx.end) : (x = Runtime.consPtr(x).cdr)
+            forms.append(r.arena, Runtime.consPtr(x).car) catch return th.outOfMemory();
+        forms.append(r.arena, wrapped) catch return th.outOfMemory();
+        wrapped = b.list(forms.items) catch return th.outOfMemory();
+    }
+    const lambda = r.toplevel(wrapped) catch |err| return switch (err) {
         error.LispError => Value.unwind,
         error.OutOfMemory => th.outOfMemory(),
     };

@@ -8,6 +8,11 @@
 - `declaim`・`proclaim`、`rotatef`・`shiftf`、`logbitp`・`logtest`、`loop` の `for`・`with` の `and` による並列の束縛。
 - `exit`・`quit`（`zilisp` パッケージ。`CL-USER` からは修飾なしで使える）。`unwind-protect` の後始末を実行してから、
   指定した終了コードで終わる。`:abort t` は後始末をしない。`*exit-hooks*` は未対応。
+- 特殊演算子 `locally`・`the`・`load-time-value`。
+
+### Changed
+- 関数の中の誤ったフォーム（形の誤り、見えない `return-from`・`go`、マクロの展開中のエラー）があっても関数を定義し、
+  そのフォームを実行したときに `program-error` にするようにした（SBCL と同じ）。定義の時点で標準エラー出力に位置と内容を知らせる。
 
 ## 0.4.0 - 2026-12-26
 

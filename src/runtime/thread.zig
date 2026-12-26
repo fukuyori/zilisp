@@ -169,6 +169,25 @@ pub const LispError = struct {
 pub const max_signal_depth = 32;
 
 pub const Thread = struct {
+    pub const CompilerSource = struct {
+        const Loc = @import("../reader/source.zig").SourceLoc;
+        path: []const u8 = "<eval>",
+        loc: Loc = .{ .line = 1, .col = 1 },
+        locations: std.AutoHashMapUnmanaged(Value, Loc) = .empty,
+        reported: std.AutoHashMapUnmanaged(Value, void) = .empty,
+
+        pub fn reset(s: *CompilerSource) void {
+            s.locations.clearRetainingCapacity();
+            s.reported.clearRetainingCapacity();
+        }
+
+        pub fn deinit(s: *CompilerSource, gpa: std.mem.Allocator) void {
+            s.locations.deinit(gpa);
+            s.reported.deinit(gpa);
+        }
+    };
+    compiler_source: ?*CompilerSource = null,
+
     // 頻繁に参照する rt とスタック境界を同じ 16 バイトに収める。
     rt: *Runtime align(16),
     stack_limit: usize = 0,

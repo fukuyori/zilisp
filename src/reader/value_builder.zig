@@ -21,6 +21,7 @@ pub const ValueBuilder = struct {
     create_packages: bool = false,
     /// reader macro・#. を呼ぶスレッド（なければ使えない。Phase 24）
     th: ?*Thread = null,
+    source: ?*Thread.CompilerSource = null,
     /// ユーザーの reader macro を呼んでいる間の、外側の Reader の backquote の深さ（recursive な read が引き継ぐ）
     bq_depth: usize = 0,
     /// 今の *readtable*（標準の構文なら NIL：Reader は標準の表で読む）
@@ -52,7 +53,7 @@ pub const ValueBuilder = struct {
 
     pub const Datum = Value;
     /// 組み立て中のリスト（先頭と最後の cons）
-    pub const List = struct { head: Value = Value.nil, last: Value = Value.nil, count: usize = 0 };
+    pub const List = struct { start: SourceLoc, head: Value = Value.nil, last: Value = Value.nil, count: usize = 0 };
 
     fn fail(diag: *Diagnostic, loc: SourceLoc, message: []const u8) Error {
         diag.* = .{ .loc = loc, .message = message };
@@ -618,8 +619,8 @@ pub const ValueBuilder = struct {
     }
 
     pub fn listBegin(b: *ValueBuilder, loc: SourceLoc) Error!List {
-        _ = .{ b, loc };
-        return .{};
+        _ = b;
+        return .{ .start = loc };
     }
 
     pub fn listPush(b: *ValueBuilder, list: *List, item: Value) Error!void {
@@ -634,7 +635,9 @@ pub const ValueBuilder = struct {
     }
 
     pub fn listEnd(b: *ValueBuilder, list: *List, tail: ?Value) Error!Value {
-        _ = b;
+        if (b.source) |s| {
+            if (list.head != Value.nil) try s.locations.put(b.rt.gpa, list.head, list.start);
+        }
         if (tail) |t| {
             std.debug.assert(list.head != Value.nil);
             Runtime.consPtr(list.last).cdr = t;

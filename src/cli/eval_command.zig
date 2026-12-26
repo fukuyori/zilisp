@@ -60,11 +60,18 @@ fn evalText(
 ) Io.Writer.Error!LoadResult {
     var src = reader.Source.init(text, 1);
     var b: vb.ValueBuilder = .{ .rt = s.rt, .th = s.th };
+    var source: @import("../runtime/thread.zig").Thread.CompilerSource = .{ .path = name };
+    defer source.deinit(s.th.rt.gpa);
+    const previous_source = s.th.compiler_source;
+    s.th.compiler_source = &source;
+    defer s.th.compiler_source = previous_source;
+    b.source = &source;
     var r = reader.Reader(vb.ValueBuilder).init(gpa, &src, &b, .{});
     defer r.deinit();
     var failed = false;
     while (true) {
         const start = src.pos;
+        source.reset();
         const form = r.read() catch |err| {
             s.th.finishExitIfPending();
             if (err == error.EndOfFile and interactive) {
@@ -95,6 +102,7 @@ fn evalText(
             consumed.* = text.len;
             return .failed;
         } orelse break;
+        source.loc = r.start_loc orelse src.loc();
         const loc = r.start_loc orelse src.loc();
         const value = eval_mod.eval(s.th, form);
         if (value == Value.unwind and s.script and @import("../primitives/streams.zig").isQuietScriptExit(s.th)) {

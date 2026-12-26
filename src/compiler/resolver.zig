@@ -95,6 +95,20 @@ pub const Resolver = struct {
     /// ファイル全体を先にコンパイルする（compile-file の意味。ネイティブバックエンド）。偽なら eval の意味（VM）。
     /// eval-when の扱いが変わる（CLHS 3.2.3.1）
     compile_file: bool = false,
+    in_function: bool = false,
+    // 外側の変数・脱出先・中間の lambda に加えた変更も、フォームを捨てるときに戻す。
+    undo: std.ArrayList(Undo) = .empty,
+    load_values: std.ArrayList(LoadValue) = .empty,
+    load_initializer: ?*Lambda = null,
+
+    const Undo = union(enum) { flag: *bool, capture: *Lambda };
+    const LoadValue = struct { variable: *Var, init: *Node };
+
+    fn mark(r: *Resolver, flag: *bool) Error!void {
+        if (flag.*) return;
+        try r.undo.append(r.arena, .{ .flag = flag });
+        flag.* = true;
+    }
 
     pub fn init(th: *Thread, arena: std.mem.Allocator, pins: *codegen.Pins) Resolver {
         return .{ .th = th, .rt = th.rt, .arena = arena, .pins = pins };
@@ -106,7 +120,11 @@ pub const Resolver = struct {
     }
 
     fn fail(r: *Resolver, kind: ErrorKind, message: []const u8, datum: Value) Error {
-        _ = r.th.signal(kind, message, datum, Value.unbound);
+        if (r.in_function and kind != .unimplemented and kind != .storage_condition) {
+            // 実行時の handler にコンパイル中の構文エラーを渡さない。
+            r.th.fault = .lisp_error;
+            r.th.err = .{ .kind = kind, .message = message, .datum = datum };
+        } else _ = r.th.signal(kind, message, datum, Value.unbound);
         return error.LispError;
     }
 
@@ -126,6 +144,22 @@ pub const Resolver = struct {
         r.at_toplevel = false;
         assignBlockTokens(l);
         return l;
+    }
+
+    // トップレベルの各フォームの直前に初期値を計算し、closure から共有する。
+    // 同じ progn・locally の中で、それより前の定義を参照できるようにする。
+    fn withLoadValues(r: *Resolver, l: *Lambda, body: *Node, start: usize) Error!*Node {
+        var result = body;
+        while (r.load_values.items.len > start) {
+            const item = r.load_values.pop().?;
+            item.variable.slot = l.newSlotAtEnd();
+            const vars = try r.arena.alloc(*Var, 1);
+            const inits = try r.arena.alloc(*Node, 1);
+            vars[0] = item.variable;
+            inits[0] = item.init;
+            result = try r.node(.{ .let_ = .{ .vars = vars, .inits = inits, .body = result } });
+        }
+        return result;
     }
 
     /// 脱出先のエントリが要る block の識別子に、局所変数の番号を割り当てる（本体を解決した後。
@@ -187,11 +221,14 @@ pub const Resolver = struct {
     /// 変数 v を、lambda `from` の中から参照する。外側の lambda の変数なら、途中の lambda すべてに捕捉を登録する
     fn reference(r: *Resolver, v: *Var, from: *Lambda) Error!void {
         if (v.owner == from) return;
-        v.captured = true;
+        try r.mark(&v.captured);
         var l: ?*Lambda = from;
         while (l) |lam| : (l = lam.parent) {
             if (lam == v.owner) break;
-            if (lam.captureIndex(v) == null) try lam.captures.append(r.arena, v);
+            if (lam.captureIndex(v) == null) {
+                try lam.captures.append(r.arena, v);
+                try r.undo.append(r.arena, .{ .capture = lam });
+            }
         }
     }
 
@@ -279,10 +316,116 @@ pub const Resolver = struct {
     // 解決
 
     fn resolve(r: *Resolver, form: Value, scope: *const Scope) Error!*Node {
-        if (form.isCons()) return r.resolveCompound(form, scope);
+        if (form.isCons()) {
+            const l = scope.lambda;
+            const outer = r.in_function;
+            r.in_function = l.parent != null;
+            defer r.in_function = outer;
+            const source = r.th.compiler_source;
+            const old_loc = if (source) |s| s.loc else null;
+            if (source) |s| s.loc = s.locations.get(form) orelse s.loc;
+            defer if (source) |s| {
+                s.loc = old_loc.?;
+            };
+            if (r.at_toplevel and r.compile_file) {
+                const start = r.load_values.items.len;
+                const body = try r.resolveCompound(form, scope);
+                return r.withLoadValues(l, body, start);
+            }
+            if (!r.in_function or l == r.load_initializer) return r.resolveCompound(form, scope);
+
+            const undo = r.undo.items.len;
+            const loads = r.load_values.items.len;
+            const blocks = l.blocks.items.len;
+            const tags = l.tagbodies.items.len;
+            const next = l.next_slot;
+            const locals = l.nlocals;
+            const pins = r.rt.roots.get(r.pins.handle).?;
+            const top = r.at_toplevel;
+            return r.resolveCompound(form, scope) catch |err| {
+                if (err != error.LispError or !r.canDefer()) return err;
+                while (r.undo.items.len > undo) switch (r.undo.pop().?) {
+                    .flag => |flag| flag.* = false,
+                    .capture => |lam| _ = lam.captures.pop(),
+                };
+                r.load_values.items.len = loads;
+                l.blocks.items.len = blocks;
+                l.tagbodies.items.len = tags;
+                l.next_slot = next;
+                l.nlocals = locals;
+                r.at_toplevel = top;
+                _ = r.rt.roots.set(r.pins.handle, pins);
+                return r.compiledError(form);
+            };
+        }
         if (isSymbol(form)) return r.resolveSymbol(form, scope);
         // 自己評価するオブジェクト（数、文字、文字列、ベクタなど）
         return r.node(.{ .constant = form });
+    }
+
+    fn canDefer(r: *Resolver) bool {
+        const th = r.th;
+        if (th.fault != .lisp_error or th.exit_code != null) return false;
+        const e = th.err;
+        return switch (e.kind) {
+            .storage_condition, .unimplemented => false,
+            .condition => @import("../primitives/types.zig").recordTypep(e.datum, r.rt.findSymbol(r.rt.cl, "ERROR").?.symbol),
+            .undefined_function, .unbound_variable => !(e.datum.isOther() and Runtime.kindOf(e.datum) == .symbol and
+                r.rt.symbolPtr(e.datum).package == r.rt.cl.obj and
+                r.rt.symbolPtr(e.datum).hasFlag(if (e.kind == .undefined_function) SymbolFlags.unimplemented else SymbolFlags.special)),
+            else => true,
+        };
+    }
+
+    fn compiledError(r: *Resolver, form: Value) Error!*Node {
+        var buf: std.Io.Writer.Allocating = .init(r.arena);
+        const w = &buf.writer;
+        @import("../printer/printer.zig").prin1(r.rt, w, form) catch return error.OutOfMemory;
+        w.writeAll(": ") catch return error.OutOfMemory;
+        r.th.writeError(w) catch return error.OutOfMemory;
+        // clearError はトップレベル専用。eval の呼び出し元の脱出先や cleanup は残す。
+        r.th.fault = .none;
+        r.th.err = .{};
+        r.th.backtrace_len = 0;
+        r.th.backtrace_depth = 0;
+        var fallback: Thread.CompilerSource = .{};
+        const s = r.th.compiler_source orelse &fallback;
+        if (r.th.compiler_source == null or !(try s.reported.getOrPut(r.rt.gpa, form)).found_existing)
+            std.debug.print("{s}:{d}:{d}: caught ERROR: {s}\n", .{ s.path, s.loc.line, s.loc.col, buf.written() });
+        const report = try r.rt.makeString(buf.written());
+        try r.pins.pin(report);
+        const args = try r.arena.alloc(*Node, 1);
+        args[0] = try r.node(.{ .constant = report });
+        return r.node(.{ .call_global = .{ .sym = try r.rt.intern(r.rt.sys, "%COMPILED-ERROR"), .args = args } });
+    }
+
+    fn loadTimeValue(r: *Resolver, expr: Value, scope: *const Scope) Error!*Node {
+        if (!r.compile_file) {
+            const depth = r.th.binding_depth;
+            try r.bindCompilerHandlers();
+            defer r.th.unbindTo(depth);
+            const value = @import("eval.zig").eval(r.th, expr);
+            if (value == Value.unwind) return error.LispError;
+            try r.pins.pin(value);
+            return r.node(.{ .constant = value });
+        }
+        // 字句環境は空。入れ子の load-time-value も先に登録する。
+        var top = scope.lambda;
+        while (top.parent) |parent| top = parent;
+        const initializer = try r.arena.create(Lambda);
+        initializer.* = .{ .parent = top };
+        const empty: Scope = .{ .lambda = initializer, .parent = null, .vars = &.{} };
+        const previous = r.load_initializer;
+        r.load_initializer = initializer;
+        defer r.load_initializer = previous;
+        initializer.body = try r.resolve(expr, &empty);
+        assignBlockTokens(initializer);
+        const call = try r.node(.{ .call = .{ .callee = try r.node(.{ .lambda = initializer }), .args = &.{} } });
+        const variable = try r.arena.create(Var);
+        variable.* = .{ .name = Value.unbound, .owner = top, .slot = ir.no_slot };
+        try r.load_values.append(r.arena, .{ .variable = variable, .init = call });
+        try r.reference(variable, scope.lambda);
+        return r.node(.{ .lex_ref = variable });
     }
 
     fn resolveSymbol(r: *Resolver, sym: Value, scope: *const Scope) Error!*Node {
@@ -330,14 +473,28 @@ pub const Resolver = struct {
                     .else_ = if (args.len == 3) try r.resolve(args[2], scope) else try r.node(.{ .constant = Value.nil }),
                 } });
             }
-            if (head == y.progn) {
-                if (args.len == 0) return r.node(.{ .constant = Value.nil });
-                if (!toplevel_form) return r.resolveBody(args, scope);
-                // トップレベルの progn の中のフォームもトップレベル
-                const nodes = try r.arena.alloc(*Node, args.len);
-                for (args, 0..) |f, i| {
+            if (head == y.the) {
+                if (args.len != 2) return r.failForm("THE の引数は型と式です", form);
+                const call_args = try r.arena.alloc(*Node, 2);
+                call_args[0] = try r.node(.{ .constant = args[0] });
+                call_args[1] = try r.node(.{ .mv_list = try r.resolve(args[1], scope) });
+                return r.node(.{ .call_global = .{ .sym = try r.rt.intern(r.rt.sys, "%THE"), .args = call_args } });
+            }
+            if (head == y.@"load-time-value") {
+                if (args.len < 1 or args.len > 2) return r.failForm("LOAD-TIME-VALUE の引数は1つか2つです", form);
+                return r.loadTimeValue(args[0], scope);
+            }
+            if (head == y.progn or head == y.locally) {
+                var decls: Decls = .{};
+                const body = if (head == y.locally) try r.parseBody(args, false, &decls) else args;
+                const inner: Scope = .{ .parent = scope, .lambda = scope.lambda, .vars = try r.scopeVars(&.{}, &decls, scope.lambda), .inline_decls = decls.inlines.items };
+                const env = if (head == y.locally) &inner else scope;
+                if (body.len == 0) return r.node(.{ .constant = Value.nil });
+                if (!toplevel_form) return r.resolveBody(body, env);
+                const nodes = try r.arena.alloc(*Node, body.len);
+                for (body, 0..) |f, i| {
                     r.at_toplevel = true;
-                    nodes[i] = try r.resolve(f, scope);
+                    nodes[i] = try r.resolve(f, env);
                     r.at_toplevel = false;
                 }
                 return if (nodes.len == 1) nodes[0] else r.node(.{ .progn = nodes });
@@ -593,7 +750,7 @@ pub const Resolver = struct {
         const t = found orelse return r.failForm("GO のタグが見えません", name);
         const nonlocal = crosses_barrier or t.tb.lambda != scope.lambda;
         if (nonlocal) {
-            t.tb.needs_entry = true;
+            try r.mark(&t.tb.needs_entry);
             try r.reference(t.tb.token, scope.lambda);
         }
         return r.node(.{ .go_ = .{ .tb = t.tb, .index = t.index, .nonlocal = nonlocal } });
@@ -621,10 +778,10 @@ pub const Resolver = struct {
         const value = if (args.len == 2) try r.resolve(args[1], scope) else try r.node(.{ .constant = Value.nil });
         const nonlocal = crosses_barrier or blk.lambda != scope.lambda;
         if (nonlocal) {
-            blk.needs_entry = true;
+            try r.mark(&blk.needs_entry);
             try r.reference(blk.token, scope.lambda);
         } else {
-            blk.has_local = true;
+            try r.mark(&blk.has_local);
         }
         return r.node(.{ .return_from = .{ .blk = blk, .value = value, .nonlocal = nonlocal } });
     }
@@ -870,8 +1027,20 @@ pub const Resolver = struct {
         return r.node(.{ .let_ = .{ .vars = vars, .inits = inits, .body = try r.node(.{ .progn = forms }) } });
     }
 
+    fn bindCompilerHandlers(r: *Resolver) Error!void {
+        // 展開の内側の handler を優先し、外側には未実装や警告などをそのまま伝える。
+        const handlers = r.rt.symbolPtr(r.rt.sys_handler_clusters).value;
+        if (r.in_function and handlers.isCons()) {
+            const boundary = try r.rt.intern(r.rt.sys, "*COMPILER-HANDLERS*");
+            if (r.th.bind(boundary, handlers) == Value.unwind) return error.LispError;
+        }
+    }
+
     /// マクロ関数を (form env) で呼んで展開する。展開の結果は Pins に積む
     fn macroexpand(r: *Resolver, form: Value, macro_fn: Value) Error!Value {
+        const depth = r.th.binding_depth;
+        try r.bindCompilerHandlers();
+        defer r.th.unbindTo(depth);
         const argv = [_]Value{ form, Value.nil };
         const expansion = r.th.call(macro_fn, &argv);
         if (expansion == Value.unwind) return error.LispError;
@@ -889,7 +1058,9 @@ pub const Resolver = struct {
         if (!isSymbol(name) or name == Value.nil) return r.failForm("マクロの名前はシンボルでなければなりません", name);
         const setter = if (is_type) r.rt.sys_deftype else r.rt.sys_defmacro;
         const lam_form = try macros.macroLambda(r, args[1], args[2..], name, is_type);
-        if (toplevel_form) {
+        // eval はトップレベルを一つずつ実行する。二重に解決すると
+        // load-time-value の副作用も二度起きる。
+        if (toplevel_form and r.compile_file) {
             const b: macros.Builder = .{ .r = r };
             const def_form = try b.list(&.{ setter, try b.quote(name), lam_form, try b.quote(args[1]) });
             const eval_mod = @import("eval.zig");
@@ -1091,7 +1262,7 @@ pub const Resolver = struct {
                 if (lookup(scope, name)) |v| {
                     if (!v.special) {
                         try r.reference(v, scope.lambda);
-                        v.assigned = true;
+                        try r.mark(&v.assigned);
                         sets[i / 2] = try r.node(.{ .lex_set = .{ .v = v, .value = value } });
                         continue;
                     }

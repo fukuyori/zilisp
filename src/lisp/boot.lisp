@@ -1464,6 +1464,7 @@
 ;;; 標準の condition の report の文面は SBCL 2.6.7 に合わせる。
 
 (defvar zl-sys::*handler-clusters* nil)
+(defvar zl-sys::*compiler-handlers* nil)
 (defvar zl-sys::*restart-clusters* nil)
 (defvar *debugger-hook* nil)
 (defvar *break-on-signals* nil)
@@ -1746,6 +1747,7 @@
                (format stream "~S cannot be printed readably." (print-not-readable-object condition))))))
 
 ;; Zilisp の condition 型（Zig で見つけたエラーの説明の文を持つもの。SBCL の SB-INT:SIMPLE-PROGRAM-ERROR などに当たる）
+(define-condition zl-sys::compiled-program-error (simple-condition program-error) ())
 (define-condition zl-sys::simple-program-error (simple-condition program-error) ())
 (define-condition zl-sys::simple-control-error (simple-condition control-error) ())
 (define-condition zl-sys::simple-parse-error (simple-condition parse-error) ())
@@ -2067,6 +2069,9 @@
 (defun zl-sys::%signal (condition)
   (let ((clusters zl-sys::*handler-clusters*))
     (do () ((null clusters))
+      ;; マクロ展開のエラーは Resolver が処理する。未実装・資源不足は error の下位でない。
+      (when (and (eq clusters zl-sys::*compiler-handlers*) (typep condition 'error))
+        (return))
       (let ((cluster (car clusters)))
         (setq clusters (cdr clusters))
         (dolist (h cluster)
@@ -2833,3 +2838,30 @@
 (defmacro declaim (&rest specs)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      ,@(mapcar (lambda (spec) `(zl-sys::%proclaim ',spec)) specs)))
+
+(defun zl-sys::%compiled-error (report)
+  (error 'zl-sys::compiled-program-error
+         :format-control "~A" :format-arguments (list report)))
+
+;; 検査のために主値だけを取り出しても、返すときは元の個数を保つ。
+(defun zl-sys::%the (type results)
+  (flet ((check (value spec)
+           (unless (typep value spec) (zl-sys::%type-error value spec))))
+    (if (and (consp type) (eq (car type) 'values))
+        (let ((types (cdr type)) (tail results) (optional nil))
+          (loop while types do
+            (let ((spec (pop types)))
+              (cond ((eq spec '&optional) (setq optional t))
+                    ((eq spec '&rest)
+                     (dolist (v tail) (check v (car types)))
+                     (setq types nil tail nil))
+                    ((or tail (not optional)) (check (pop tail) spec)))))
+          (when (and optional tail) (zl-sys::%type-error results type)))
+        (check (car results) type)))
+  (values-list results))
+
+(define-setf-expander the (type place)
+  (multiple-value-bind (temps vals stores writer reader) (get-setf-expansion place)
+    (values temps vals stores
+            `(progn (the ,type (values ,@stores)) ,writer)
+            `(the ,type ,reader))))

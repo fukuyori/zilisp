@@ -43,9 +43,16 @@ pub fn run(gpa: std.mem.Allocator, io: Io, options: Options, path: []const u8, o
 
     var src = reader.Source.init(text, 1);
     var b: vb.ValueBuilder = .{ .rt = rt, .th = s.th };
+    var source: @import("../runtime/thread.zig").Thread.CompilerSource = .{ .path = path };
+    defer source.deinit(s.th.rt.gpa);
+    const previous_source = s.th.compiler_source;
+    s.th.compiler_source = &source;
+    defer s.th.compiler_source = previous_source;
+    b.source = &source;
     var r = reader.Reader(vb.ValueBuilder).init(gpa, &src, &b, .{});
     defer r.deinit();
     while (true) {
+        source.reset();
         const form = r.read() catch |err| {
             const d = r.diagnostic;
             if (err == error.StackExhausted) _ = s.th.stackExhausted(d.message);
@@ -58,6 +65,7 @@ pub fn run(gpa: std.mem.Allocator, io: Io, options: Options, path: []const u8, o
             try stderr.print("{s}:{d}:{d}: {s}: {s}\n", .{ path, d.loc.line, d.loc.col, @errorName(err), d.message });
             return .failed;
         } orelse break;
+        source.loc = r.start_loc orelse src.loc();
         const loc = r.start_loc orelse src.loc();
         const list = rt.cons(form, rt.roots.get(root).?) catch return oom(stderr);
         _ = rt.roots.set(root, list);

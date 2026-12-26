@@ -58,9 +58,16 @@ pub fn load(th: *Thread, args: []const Value) Value {
 
     var src = reader.Source.init(text, 0);
     var b: vb.ValueBuilder = .{ .rt = rt, .th = th };
+    var source: @import("../runtime/thread.zig").Thread.CompilerSource = .{ .path = path };
+    defer source.deinit(th.rt.gpa);
+    const previous_source = th.compiler_source;
+    th.compiler_source = &source;
+    defer th.compiler_source = previous_source;
+    b.source = &source;
     var r = reader.Reader(vb.ValueBuilder).init(rt.gpa, &src, &b, .{});
     defer r.deinit();
     while (true) {
+        source.reset();
         const form = r.read() catch |err| switch (err) {
             error.OutOfMemory => return th.outOfMemory(),
             error.EndOfFile => return th.signal(.end_of_file, "ファイルの途中でフォームが終わっています", spec, Value.unbound),
@@ -68,6 +75,7 @@ pub fn load(th: *Thread, args: []const Value) Value {
             error.StackExhausted => return th.stackExhausted(r.diagnostic.message),
             error.LispError => return Value.unwind,
         } orelse break;
+        source.loc = r.start_loc orelse src.loc();
         if (eval_mod.eval(th, form) == Value.unwind) return Value.unwind;
     }
     th.mv_count = 1;

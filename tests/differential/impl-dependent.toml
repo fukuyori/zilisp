@@ -4,7 +4,7 @@
 [[items]]
 id = "char-case-titlecase"
 description = "大文字でも小文字でもないのに、大文字と小文字の対応を持つ4文字（U+01C5 ǅ、U+01C8 ǈ、U+01CB ǋ、U+01F2 ǲ。タイトルケース）の both-case-p・char-upcase・char-downcase・char-equal"
-sbcl = "大文字・小文字のある文字とする（both-case-p は T、(char-upcase ǅ) は Ǆ、(char-downcase ǅ) は ǆ。upper-case-p と lower-case-p は NIL。(char-equal ǅ ǆ) は T だが (char-equal ǆ ǅ) は NIL。(equalp #\ǅ #\ǆ) は T）"
+sbcl = "大文字・小文字のある文字とする（both-case-p は T、(char-upcase ǅ) は Ǆ、(char-downcase ǅ) は ǆ。upper-case-p と lower-case-p は NIL。(char-equal ǅ ǆ) は T だが (char-equal ǆ ǅ) は NIL。(equalp #\\ǅ #\\ǆ) は T）"
 zilisp = "大文字・小文字のない文字とする（both-case-p は NIL、char-upcase・char-downcase はそのまま返す。Phase 21.5）。ほかの文字（全符号位置）は SBCL 2.6.7 と同じ（src/unicode/unicode.zig の試験）"
 clhs = "13.1.4.3 Characters With Case（大文字・小文字のある文字は大文字か小文字のどちらかで、反対の文字と1対1に対応する）、char-upcase（小文字でなければそのまま返す）"
 since = "Phase 21.5"
@@ -584,3 +584,19 @@ sbcl = "警告して後の定義を使う（実測）"
 zilisp = "警告を出さず後の定義を使う"
 clhs = "未確認"
 since = "tque #1580"
+
+[[items]]
+id = "compiled-program-error"
+description = "関数内の誤ったフォームの定義時の通知と実行時の condition"
+sbcl = "定義時は COMPILER-ERROR を condition で捕捉できる。warning ではない。実行時は SB-INT:COMPILED-PROGRAM-ERROR（実測）"
+zilisp = "定義時は標準エラー出力だけ。実行時は ZILISP-SYSTEM::COMPILED-PROGRAM-ERROR。どちらも program-error の下位で、report の文面は異なる"
+clhs = "未確認"
+since = "tque #3936"
+
+[[items]]
+id = "the-type-diagnostics"
+description = "型の宣言と THE の検査（既定の safety）"
+sbcl = "引数の (declare (type integer x)) に :x を渡すと type-error。(the integer :x) は warning の後で type-error（実測）"
+zilisp = "declare の型は保存せず :x を返す。THE は実行時に type-error を通知し、型推論による事前の警告は出さない"
+clhs = "未確認"
+since = "tque #3936"

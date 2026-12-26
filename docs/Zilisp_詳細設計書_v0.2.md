@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記36） | 2026-12-26 | Phase 30 の 2 段目：関数の中の誤ったフォームを実行時のエラーにする、`locally`・`load-time-value`（§5.2）、`the`（§5.3） |
 | 0.2（追記35） | 2026-12-26 | Phase 30 の 1 段目：`declaim`・`proclaim`（§5.3）、`exit`・`quit`（§6.4・§8.3・§15.3）、`loop` の `and` による並列の束縛（§11.2） |
 | 0.2（追記34） | 2026-12-19 | 基本設計 v0.4（第一目標をエミュレーターの作成に変更、Phase 41〜46 の追加）に合わせた：上位文書の版、特殊化配列を行う Phase（§2.4）、速度のための変換を行う Phase（§7A.3）、GC の停止時間の基準（§13.2）。Phase 41〜46 の詳細は、各 Phase の着手時に本書に書く |
 | 0.2（追記33） | 2026-11-10 | Phase 26：`defstruct`（§9.1・§10.5・§11.2。構造体の専用のオブジェクト、クラスの記述、`defstruct` マクロの展開、スロットの `:type` の検査、`#S(…)` の印字と読み取り、`equalp`、リストの中の condition・構造体の印字の経路）と、時刻の関数（§11.2。`get-universal-time`・`decode-universal-time`・`encode-universal-time`・`get-decoded-time`） |
@@ -532,6 +533,8 @@ pub const Node = union(enum) {
 - `Var` と `Node` は推論した型（`TypeId`：fixnum、double-float、cons、simple-vector、`t` など）を持つ。ネイティブバックエンドは型に応じてボックス化と型検査を省く（§7A.3）。
 - `BlockInfo` / `TagbodyInfo` は `nonlocal`（内側のクロージャから脱出される）を持つ。偽の場合はジャンプにする。
 - CL の 25 個の特殊演算子は Resolver が直接解釈する。
+- **関数の中の誤ったフォーム**（Phase 30、tque #3936）：lambda の内側のフォームの解決が program-error などの `error` で失敗したら、そのフォームだけを `(zl-sys::%compiled-error 説明)` の呼び出しに置き換え、残りのコンパイルを続ける（SBCL と同じ）。形の誤り、見えない `return-from`・`go`、マクロの展開中のエラーが対象。関数は定義でき、そのフォームを実行したときに `zl-sys::compiled-program-error`（`program-error` の下位）になる。置き換えるときは、外側に付けた印（捕捉・代入・脱出のエントリ）を記録（`undo`）に従って元に戻す。定義の時点では、標準エラー出力に `ファイル:行:列: caught ERROR: …` を 1 回だけ出す（SBCL と違い condition としては通知しない）。`zilisp:unimplemented`、メモリとスタックの不足、展開の中の非局所脱出と `exit` は置き換えずに伝える。lambda の外の誤りは、今までどおりその場でエラーにする。
+- **`locally`・`load-time-value`**（Phase 30）：トップレベルの `locally` の本体はトップレベルのフォーム。VM は宣言を引き継いで 1 つずつ実行する。`load-time-value` は、VM ではコンパイルの時点に 1 回評価して定数にする。ネイティブでは、それを含むトップレベルのフォームの直前に 1 回計算し、見えない変数で共有する。
 - `prim`（インライン化）の対象は CL パッケージの関数に限り、`flet` / `labels` で局所的に隠されていない場合だけ行う（CL パッケージの関数の再定義は未定義の動作：CLHS 11.1.2.1.2）。
 - **CL パッケージの関数の直接呼び出し**（agy #11）：インライン化しない CL パッケージの関数（`format`、`mapcar`、`sort` など）も、同じ理由で、関数セルを経由せずにネイティブの入口を直接呼ぶ（`flet` / `labels` で局所的に隠されている場合を除く）。
 - **`&environment` と `define-symbol-macro`**（agy #15）：`defmacro` の `&whole` は Phase 15 で実装した。`&environment` の値（§2.4 の `environment` オブジェクト。今は NIL）、`define-symbol-macro`（シンボルのフラグ `global_symbol_macro`）と `symbol-macrolet` は、当初は Phase 15 の予定だったが、Phase 30 で行う（上の「Phase 15 で実装しなかったもの」。tque #341）。
@@ -547,6 +550,8 @@ pub const Node = union(enum) {
 | `dynamic-extent` | 1.0 では、ネイティブバックエンドで closure と `&rest` リストのスタック確保に使う（実装は後期） |
 
 **`declaim`・`proclaim`**（Phase 30、tque #3935）：`declaim` は `(eval-when (:compile-toplevel :load-toplevel :execute) …)` に展開する。VM はトップレベルの `progn` 全体を実行の前に解決するので、トップレベルの `declaim` の `special`・`inline`・`notinline` の印は Resolver が先に付ける。大域の `notinline` はシンボルのフラグに置き、局所の宣言を優先する。`(declaration 名前)` はシンボルの属性 `zl-sys::%declaration`。`type`・`ftype`・`optimize` は形だけを調べ、情報は残さない（`declare` と同じ。コード生成には使わない）。このため、型を変えて宣言し直したときの SBCL の警告は出ない。
+
+**`the`**（Phase 30）：今は `zl-sys::%the` の呼び出しにし、値（`(values …)` 型ならすべての値）を `typep` で検査して type-error にする。値をリストに集めるので速くない。`declare` の型はまだ検査も利用もしない（上の表は完成時の方針）。型を信用したコード生成と、検査の命令化は §7A.3 の速度のための変換（Phase 41〜43）で行う。
 
 **`safety` ≥ 1 では、型の誤りは必ず `type-error` などの condition になる**（基本設計 §3.1：黙って別の値を返さない）。
 

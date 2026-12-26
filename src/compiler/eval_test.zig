@@ -978,7 +978,9 @@ test "block, return-from, catch, throw and unwind-protect like SBCL 2.6.7 (Phase
     try expectValue(&e, "(progn (defmacro p18-dm (&body body) (declare (ignore body)) (return-from p18-dm ''declared)) (p18-dm 1))", "DECLARED");
     try expectValue(&e, "(progn (defun p18-kw (&key (a 1)) (declare (ignorable a)) (return-from p18-kw (list 'kw a))) (p18-kw :a 2))", "(KW 2)");
     try expectValue(&e, "(labels ((p18-lb (n &aux (m (* n 2))) (if (> m 4) (return-from p18-lb m) (p18-lb (+ n 1))))) (p18-lb 0))", "6");
-    try expectError(&e, "(defun p18-badinit (&optional (x (return-from p18-badinit 1))) x)", .program_error);
+    try expectValue(&e, "(defun p18-badinit (&optional (x (return-from p18-badinit 1))) x)", "P18-BADINIT");
+    try expectValue(&e, "(p18-badinit 9)", "9");
+    try expectValue(&e, "(handler-case (p18-badinit) (program-error () :bad))", ":BAD");
     // cleanup の中で起きて受け止められたエラーは、止めていた元のエラーの内容を上書きしない
     try expectError(&e, "(unwind-protect (car 1) (catch 'recovered (unwind-protect (/ 1 0) (throw 'recovered nil))))", .type_error);
     try expectClean(&e, "saved error");
@@ -2005,7 +2007,7 @@ test "documentation strings and declarations in bodies (CLHS 3.4.11)" {
     try expectValue(&e, "((lambda () \"a\" \"b\"))", "\"b\"");
     try expectValue(&e, "((lambda () \"a\"))", "\"a\"");
     // 2 つ目の文字列は本体のフォームなので、その後の declare は宣言の位置ではない
-    try expectError(&e, "((lambda () \"doc\" \"body\" (declare (ignore x)) 42))", .program_error);
+    try expectValue(&e, "(handler-case ((lambda () \"doc\" \"body\" (declare (ignore x)) 42)) (program-error () :bad))", ":BAD");
     // let の本体には説明文字列を書けない
     try expectError(&e, "(let () \"s\" (declare) 1)", .program_error);
 }
@@ -2053,6 +2055,31 @@ test "notinline declarations disable the fast path instructions (§5.3)" {
     try testing.expect(try compiledHas(&e, "(let () (declare (inline car)) (car '(1)))", .car));
     try expectValue(&e, "(proclaim '(inline car))", "NIL");
     try testing.expect(try compiledHas(&e, "(car '(1))", .car));
+}
+
+test "P30 compiled program errors and type diagnostics" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(let ((w nil) (seen nil))
+        \\  (handler-bind ((warning (lambda (c) (declare (ignore c)) (setq w t)))
+        \\                 (condition (lambda (c) (declare (ignore c)) (setq seen t))))
+        \\    (eval '(defun p30-handler (x) (if x (return-from unknown 1) :ok))))
+        \\  (list w seen (p30-handler nil)
+        \\        (handler-case (p30-handler t)
+        \\          (program-error (c)
+        \\            (list (type-of c) (not (null (search "RETURN-FROM UNKNOWN" (princ-to-string c)))))))))
+    , "(NIL NIL :OK (ZILISP-SYSTEM::COMPILED-PROGRAM-ERROR T))");
+    try expectValue(&e,
+        \\(let ((w nil))
+        \\  (list (handler-bind ((warning (lambda (c) (declare (ignore c)) (setq w t))))
+        \\          (handler-case (eval '(the integer :x)) (type-error () :bad))) w))
+    , "(:BAD NIL)");
+    try expectValue(&e, "(progn (defun p30-d (x) (declare (type integer x)) x) (handler-case (p30-d :x) (type-error () :bad)))", ":X");
+    try expectValue(&e, "(progn (defmacro p30-out () (throw 'done 42)) (catch 'done (eval '(defun p30-aborted () (p30-out)))))", "42");
+    try expectValue(&e, "(progn (defmacro p30-missing () (describe 1)) (handler-case (eval '(defun p30-aborted () (p30-missing))) (zilisp:unimplemented () :caught)))", ":CAUGHT");
+    try expectError(&e, "(defun p30-unimplemented () (macrolet () nil))", .unimplemented);
 }
 
 test "P30 proclamation diagnostics and implementation-specific condition names" {

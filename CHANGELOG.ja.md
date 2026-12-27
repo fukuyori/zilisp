@@ -27,11 +27,18 @@
 - REPL での restart の選択。エラーが起きるとその場で止まり、番号か名前で restart を選べる。止まっている間も式を評価できる。
   `--script`・`--eval`・`--load` の動作は変わらない。
 - REPL の変数 `*`・`**`・`***`・`+`・`++`・`+++`・`/`・`//`・`///`・`-`。
+- ビットの欄 `byte`・`ldb`・`dpb`・`ldb-test`・`mask-field`・`deposit-field`（`ldb`・`mask-field` は `setf` でも使える）。
+- `logandc1`・`logandc2`・`logeqv`・`lognand`・`lognor`・`logorc1`・`logorc2`・`boole` と、その定数。
+- `decode-float`・`integer-decode-float`・`scale-float`・`float-digits`・`float-precision`・`float-radix`・`float-sign`・
+  `ffloor`・`fceiling`・`ftruncate`・`fround`、浮動小数の最大・最小・`epsilon` の定数、配列の上限の定数。
 - 教材を章ごとに続けて実行し、フォームごとに SBCL と比べる道具 `zig build chain-check`。
 
 ### Changed
 - 関数の中の誤ったフォーム（形の誤り、見えない `return-from`・`go`、マクロの展開中のエラー）があっても関数を定義し、
   そのフォームを実行したときに `program-error` にするようにした（SBCL と同じ）。定義の時点で標準エラー出力に位置と内容を知らせる。
+
+### Fixed
+- 式を 40 個ほど並べた大きなフォームを `--emit-zig` で変換すると、生成した Zig がコンパイルできない誤りを修正した。
 
 ## 0.4.0 - 2026-12-26
 

@@ -195,11 +195,15 @@ fn parseDims(th: *Thread, spec: Value, out: *std.ArrayList(usize)) bool {
 }
 
 fn totalOf(th: *Thread, dims: []const usize) ?usize {
+    if (dims.len >= Runtime.array_limit) {
+        _ = th.signal(.storage_condition, "配列の次元が多すぎます", Value.unbound, Value.unbound);
+        return null;
+    }
     var n: usize = 1;
     for (dims) |d| {
         const m = @mulWithOverflow(n, d);
         // 要素の数はヘッダの u32 に入る範囲まで（Codex のレビュー 0.3 #2）
-        if (m[1] != 0 or m[0] > std.math.maxInt(u32)) {
+        if (m[1] != 0 or d >= Runtime.array_limit or m[0] >= Runtime.array_limit) {
             _ = th.signal(.storage_condition, "配列が大きすぎます", Value.unbound, Value.unbound);
             return null;
         }

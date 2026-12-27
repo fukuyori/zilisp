@@ -994,6 +994,87 @@ fn roundEven(comptime F: type, t: F) F {
     return r;
 }
 
+pub fn makeFloatDivision(comptime mode: DivMode) fn (*Thread, []const Value) Value {
+    return struct {
+        fn f(th: *Thread, args: []const Value) Value {
+            const y = if (args.len == 2) args[1] else Value.fromFixnum(1);
+            const qr = quotient(th, args[0], y, mode) orelse return Value.unwind;
+            const wide = Runtime.kindOf(qr.r) == .double_float;
+            const neg = negativeSign(toNum(args[0]).?) != negativeSign(toNum(y).?);
+            const q = if (qr.q == Value.fromFixnum(0) and neg)
+                floatResult(th, wide, -0.0)
+            else if (wide)
+                double(th, intToFloat(f64, qr.q))
+            else
+                single(th, intToFloat(f32, qr.q));
+            if (q == Value.unwind) return q;
+            th.mv[1] = qr.r;
+            th.mv_count = 2;
+            return q;
+        }
+    }.f;
+}
+
+fn negativeSign(n: Num) bool {
+    return switch (n) {
+        .single => |v| std.math.signbit(v),
+        .double => |v| std.math.signbit(v),
+        else => sign(n) < 0,
+    };
+}
+
+const FloatOp = enum { decode_float, integer_decode_float, float_radix, float_digits, float_precision, float_sign, scale_float };
+
+fn floatArg(th: *Thread, v: Value) ?Num {
+    if (toNum(v)) |n| if (n == .single or n == .double) return n;
+    _ = th.typeError(v, cl(th, "FLOAT"));
+    return null;
+}
+
+pub fn makeFloatOp(comptime op: FloatOp) fn (*Thread, []const Value) Value {
+    return struct {
+        fn f(th: *Thread, args: []const Value) Value {
+            const a = floatArg(th, args[0]) orelse return Value.unwind;
+            const wide = a == .double;
+            const x: f64 = if (wide) a.double else a.single;
+            const digits: i32 = if (wide) 53 else 24;
+            switch (op) {
+                .float_radix => return Value.fromFixnum(2),
+                .float_digits => return Value.fromFixnum(digits),
+                .float_sign => {
+                    const b = if (args.len == 2) floatArg(th, args[1]) orelse return Value.unwind else a;
+                    const mag: f64 = if (args.len == 1) 1 else if (b == .double) @abs(b.double) else @abs(b.single);
+                    return floatResult(th, wide or b == .double, if (negativeSign(a)) -mag else mag);
+                },
+                .scale_float => {
+                    _ = integerArg(th, args[1]) orelse return Value.unwind;
+                    if (x == 0) return args[0];
+                    // double の最大値と最小の非正規化数の指数差も 4096 未満。
+                    const k: i32 = if (args[1].isFixnum())
+                        @intCast(std.math.clamp(args[1].asFixnum(), -4096, 4096))
+                    else if (intSign(args[1]) < 0) -4096 else 4096;
+                    return floatResult(th, wide, std.math.ldexp(x, k));
+                },
+                else => {},
+            }
+            const fr = std.math.frexp(@abs(x));
+            const e = if (x == 0) 0 else fr.exponent;
+            const precision = if (x == 0) 0 else @min(digits, e + @as(i32, if (wide) 1074 else 149));
+            if (op == .float_precision) return Value.fromFixnum(precision);
+            const s: i64 = if (negativeSign(a)) -1 else 1;
+            const integer = op == .integer_decode_float;
+            const m = if (integer) Value.fromFixnum(@intFromFloat(std.math.ldexp(fr.significand, precision))) else floatResult(th, wide, fr.significand);
+            if (m == Value.unwind) return m;
+            const sv = if (integer) Value.fromFixnum(s) else floatResult(th, wide, @floatFromInt(s));
+            if (sv == Value.unwind) return sv;
+            th.mv[1] = Value.fromFixnum(if (integer) e - precision else e);
+            th.mv[2] = sv;
+            th.mv_count = 3;
+            return m;
+        }
+    }.f;
+}
+
 fn divisionFn(th: *Thread, args: []const Value, mode: DivMode) Value {
     const y = if (args.len > 1) args[1] else Value.fromFixnum(1);
     const qr = quotient(th, args[0], y, mode) orelse return Value.unwind;
@@ -1417,6 +1498,159 @@ pub fn logior(th: *Thread, args: []const Value) Value {
 }
 pub fn logxor(th: *Thread, args: []const Value) Value {
     return bitFold(th, .xor, args);
+}
+
+// 幅と位置をそれぞれ制限し、途中のマスクも最大 2 MiB に抑える。
+const field_limit = 1 << 23;
+const Spec = struct { size: i64, pos: i64 };
+
+fn byteParts(th: *Thread, size: Value, pos: Value) ?Spec {
+    for ([_]Value{ size, pos }) |v| {
+        if (!v.isFixnum() or v.asFixnum() < 0 or v.asFixnum() > field_limit) {
+            _ = th.typeError(v, cl(th, "UNSIGNED-BYTE"));
+            return null;
+        }
+    }
+    return .{ .size = size.asFixnum(), .pos = pos.asFixnum() };
+}
+
+fn byteSpec(th: *Thread, v: Value) ?Spec {
+    if (!v.isCons()) {
+        _ = th.typeError(v, cl(th, "CONS"));
+        return null;
+    }
+    const pair = Runtime.consPtr(v);
+    return byteParts(th, pair.car, pair.cdr);
+}
+
+pub fn byte(th: *Thread, args: []const Value) Value {
+    _ = byteParts(th, args[0], args[1]) orelse return Value.unwind;
+    return th.rt.cons(args[0], args[1]) catch th.outOfMemory();
+}
+
+pub fn checkByte(th: *Thread, args: []const Value) Value {
+    _ = byteParts(th, args[0], args[1]) orelse return Value.unwind;
+    return args[1];
+}
+
+pub fn byteSize(th: *Thread, args: []const Value) Value {
+    return Value.fromFixnum((byteSpec(th, args[0]) orelse return Value.unwind).size);
+}
+
+pub fn bytePosition(th: *Thread, args: []const Value) Value {
+    return Value.fromFixnum((byteSpec(th, args[0]) orelse return Value.unwind).pos);
+}
+
+const Field = enum { ldb, ldb_test, mask_field, dpb, deposit_field };
+
+pub fn makeField(comptime op: Field, comptime raw: bool) fn (*Thread, []const Value) Value {
+    return struct {
+        fn f(th: *Thread, args: []const Value) Value {
+            const write = op == .dpb or op == .deposit_field;
+            const i: usize = @intFromBool(write);
+            const spec = (if (raw) byteParts(th, args[i], args[i + 1]) else byteSpec(th, args[i])) orelse return Value.unwind;
+            const x = args[args.len - 1];
+            const y = if (write) args[0] else Value.fromFixnum(0);
+            _ = integerArg(th, x) orelse return Value.unwind;
+            if (write) _ = integerArg(th, y) orelse return Value.unwind;
+            const n = spec.size;
+            const p = spec.pos;
+            if (n == 0) return if (write) x else if (op == .ldb_test) Value.nil else Value.fromFixnum(0);
+            if (x.isFixnum() and y.isFixnum()) {
+                // 読み出しでは符号拡張、書き込みでは上位の符号ビットが変わらない場合も確保不要。
+                const a = x.asFixnum();
+                const b = y.asFixnum();
+                const shift: u6 = @intCast(@min(p, 63));
+                const mask = (@as(i64, 1) << @as(u6, @intCast(@min(n, 63)))) -% 1;
+                const low = (a >> shift) & mask;
+                if (op == .ldb_test) return th.rt.boolean(low != 0);
+                if (op == .ldb and Value.fixnumFits(low)) return Value.fromFixnum(low);
+                const max_fixnum = @import("../values/value.zig").most_positive_fixnum;
+                if (op == .mask_field and low <= max_fixnum >> shift) return Value.fromFixnum(low << shift);
+                if (write) {
+                    const source = if (op == .dpb) b else b >> shift;
+                    // 61 ビット目以上に書く部分は、すべて元の符号と一致する必要がある。
+                    const skip: u6 = @intCast(@max(61 - p, 0));
+                    if ((((source ^ (a >> 63)) & mask) >> skip) == 0)
+                        return Value.fromFixnum(a ^ ((((a >> shift) ^ source) & mask) << shift));
+                }
+            }
+            const top_bit = ash(th, &.{ Value.fromFixnum(1), Value.fromFixnum(n) });
+            if (top_bit == Value.unwind) return top_bit;
+            const ones = intArith(th, .sub, top_bit, Value.fromFixnum(1));
+            if (ones == Value.unwind) return ones;
+            const mask = ash(th, &.{ ones, Value.fromFixnum(p) });
+            if (mask == Value.unwind) return mask;
+            if (write) {
+                const src = if (op == .dpb) ash(th, &.{ y, Value.fromFixnum(p) }) else y;
+                if (src == Value.unwind) return src;
+                const changed = bitOp2(th, .xor, src, x);
+                if (changed == Value.unwind) return changed;
+                const bits = bitOp2(th, .@"and", changed, mask);
+                if (bits == Value.unwind) return bits;
+                return bitOp2(th, .xor, x, bits);
+            }
+            const bits = bitOp2(th, .@"and", x, mask);
+            if (bits == Value.unwind or op == .mask_field) return bits;
+            if (op == .ldb_test) return th.rt.boolean(bits != Value.fromFixnum(0));
+            // マスク後は非負なので、ASH の負数用の除算を避けられる。
+            if (p == 0 or bits == Value.fromFixnum(0)) return bits;
+            if (bits.isFixnum()) return Value.fromFixnum(bits.asFixnum() >> @intCast(p));
+            var m = toManaged(th, bits) orelse return Value.unwind;
+            m.shiftRight(&m, @intCast(p)) catch {
+                m.deinit();
+                return th.outOfMemory();
+            };
+            return finish(th, &m);
+        }
+    }.f;
+}
+
+pub fn logeqv(th: *Thread, args: []const Value) Value {
+    const x = bitFold(th, .xor, args);
+    return if (x == Value.unwind or args.len % 2 == 1) x else lognot(th, &.{x});
+}
+
+pub fn boole(th: *Thread, args: []const Value) Value {
+    const op = args[0];
+    if (!op.isFixnum() or op.asFixnum() < 0 or op.asFixnum() >= 16)
+        return th.typeError(op, cl(th, "UNSIGNED-BYTE"));
+    const a = args[1];
+    const b = args[2];
+    _ = integerArg(th, a) orelse return Value.unwind;
+    _ = integerArg(th, b) orelse return Value.unwind;
+    const code: Runtime.Boole = @fromBackingInt(@intCast(op.asFixnum()));
+    return switch (code) {
+        .CLR => Value.fromFixnum(0),
+        .SET => Value.fromFixnum(-1),
+        .@"1" => a,
+        .@"2" => b,
+        .C1 => lognot(th, &.{a}),
+        .C2 => lognot(th, &.{b}),
+        .AND => bitOp2(th, .@"and", a, b),
+        .IOR => bitOp2(th, .@"or", a, b),
+        .XOR => bitOp2(th, .xor, a, b),
+        .EQV => logeqv(th, args[1..]),
+        inline else => |c| makeLogical(c)(th, args[1..]),
+    };
+}
+
+pub fn makeLogical(comptime code: Runtime.Boole) fn (*Thread, []const Value) Value {
+    return struct {
+        fn f(th: *Thread, args: []const Value) Value {
+            var a = args[0];
+            var b = args[1];
+            _ = integerArg(th, a) orelse return Value.unwind;
+            _ = integerArg(th, b) orelse return Value.unwind;
+            if (code == .ANDC1 or code == .ORC1) a = lognot(th, &.{a});
+            if (code == .ANDC2 or code == .ORC2) b = lognot(th, &.{b});
+            if (a == Value.unwind or b == Value.unwind) return Value.unwind;
+            const and_op = code == .NAND or code == .ANDC1 or code == .ANDC2;
+            const x = bitOp2(th, if (and_op) .@"and" else .@"or", a, b);
+            if (x == Value.unwind) return x;
+            return if (code == .NAND or code == .NOR) lognot(th, &.{x}) else x;
+        }
+    }.f;
 }
 
 pub fn logbitp(th: *Thread, args: []const Value) Value {

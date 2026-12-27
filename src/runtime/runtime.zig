@@ -518,6 +518,12 @@ pub const Runtime = struct {
         return rt.heap.cons(car, cdr);
     }
 
+    // BOOLE の番号は SBCL 2.6.11 と同じ順。
+    pub const Boole = enum(u4) { CLR, SET, @"1", @"2", C1, C2, AND, IOR, XOR, EQV, NAND, NOR, ANDC1, ANDC2, ORC1, ORC2 };
+
+    // 配列とベクタの header.len は u32。上限はその次の値。
+    pub const array_limit = 1 << 32;
+
     /// 値の表現で決まる CL の定数に値を置く（他の定数・変数は、その機能を実装する Phase で設定する）。
     /// 値は処理系依存（tests/differential/impl-dependent.toml に SBCL との違いを記録）
     fn setStandardConstants(rt: *Runtime) Error!void {
@@ -528,10 +534,35 @@ pub const Runtime = struct {
             .{ "CALL-ARGUMENTS-LIMIT", thread_mod2.call_arguments_limit },
             .{ "LAMBDA-PARAMETERS-LIMIT", 1024 },
             .{ "MULTIPLE-VALUES-LIMIT", thread_mod2.mv_limit },
+            .{ "ARRAY-DIMENSION-LIMIT", array_limit },
+            .{ "ARRAY-RANK-LIMIT", array_limit },
+            .{ "ARRAY-TOTAL-SIZE-LIMIT", array_limit },
             .{ "CHAR-CODE-LIMIT", 0x110000 },
             .{ "INTERNAL-TIME-UNITS-PER-SECOND", 1_000_000 },
         };
         for (fixnums) |c| rt.symbolPtr((rt.findSymbol(rt.cl, c[0]) orelse unreachable).symbol).value = Value.fromFixnum(c[1]);
+        inline for (@typeInfo(Boole).@"enum".field_names, 0..) |name, i| {
+            rt.symbolPtr(rt.findSymbol(rt.cl, "BOOLE-" ++ name).?.symbol).value = Value.fromFixnum(i);
+        }
+        inline for (.{ "SHORT", "SINGLE", "DOUBLE", "LONG" }, 0..) |kind, i| {
+            const F = if (i < 2) f32 else f64;
+            // 半 ULP では偶数丸めで 1 に戻るので、その次の浮動小数を使う。
+            const eps = std.math.floatEps(F);
+            inline for (.{
+                .{ "MOST-POSITIVE-", "", std.math.floatMax(F) },
+                .{ "MOST-NEGATIVE-", "", -std.math.floatMax(F) },
+                .{ "LEAST-POSITIVE-", "", std.math.floatTrueMin(F) },
+                .{ "LEAST-NEGATIVE-", "", -std.math.floatTrueMin(F) },
+                .{ "LEAST-POSITIVE-NORMALIZED-", "", std.math.floatMin(F) },
+                .{ "LEAST-NEGATIVE-NORMALIZED-", "", -std.math.floatMin(F) },
+                .{ "", "-EPSILON", (1 + eps) * (eps / 2) },
+                .{ "", "-NEGATIVE-EPSILON", (1 + eps) * (eps / 4) },
+            }) |c| {
+                const name = c[0] ++ kind ++ "-FLOAT" ++ c[1];
+                const v = if (F == f32) Value.fromSingle(c[2]) else try rt.makeDouble(c[2]);
+                rt.symbolPtr(rt.findSymbol(rt.cl, name).?.symbol).value = v;
+            }
+        }
         // pi は long-float。Zilisp の long-float は double-float と同じ（CLHS 12.1.4.1.1 で許される）
         rt.symbolPtr((rt.findSymbol(rt.cl, "*RANDOM-STATE*") orelse unreachable).symbol).value =
             try rt.makeRandomState(std.Random.Xoshiro256.init(3937).s);

@@ -29,12 +29,20 @@
 - Choosing restarts in the REPL. An error stops right where it happened, and a restart can be chosen by number or name.
   Expressions can be evaluated while stopped. The behavior of `--script`, `--eval` and `--load` is unchanged.
 - The REPL variables `*`, `**`, `***`, `+`, `++`, `+++`, `/`, `//`, `///` and `-`.
+- Byte fields: `byte`, `ldb`, `dpb`, `ldb-test`, `mask-field` and `deposit-field` (`ldb` and `mask-field` also work with `setf`).
+- `logandc1`, `logandc2`, `logeqv`, `lognand`, `lognor`, `logorc1`, `logorc2`, and `boole` with its constants.
+- `decode-float`, `integer-decode-float`, `scale-float`, `float-digits`, `float-precision`, `float-radix`, `float-sign`,
+  `ffloor`, `fceiling`, `ftruncate` and `fround`, the constants for the largest and smallest floats and the epsilons, and the
+  array limit constants.
 - `zig build chain-check`, a tool that runs each chapter of the curriculum in sequence and compares every form with SBCL.
 
 ### Changed
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during
   macro expansion) is now defined, and running that form signals a `program-error` (the same as SBCL). The position and the
   description are written to standard error at definition time.
+
+### Fixed
+- A large form with about 40 expressions, converted with `--emit-zig`, produced Zig code that did not compile.
 
 ## 0.4.0 - 2026-12-26
 

@@ -2988,6 +2988,50 @@
   (setf (compiler-macro-function name) function)
   name)
 
+;; (byte 幅 位置) が直接書かれていれば、対を作らず幅と位置を渡す。
+;; 位置まで評価したところで検査し、エラー時に後続のフォームを実行しない。
+(defun zl-sys::%inline-byte-p (spec)
+  (and (consp spec) (eq (car spec) 'byte)
+       (consp (cdr spec)) (consp (cddr spec)) (null (cdddr spec))))
+
+(defun zl-sys::%field-call (form args op write)
+  (let ((spec (if write (second args) (first args))))
+    (if (and (= (length args) (if write 3 2)) (zl-sys::%inline-byte-p spec))
+        (let ((size (gensym)) (new (gensym)))
+          `(let* (,@(when write `((,new ,(first args)))) (,size ,(second spec)))
+             (,op ,@(when write (list new)) ,size
+                  (zl-sys::%check-byte ,size ,(third spec)) ,(car (last args)))))
+        form)))
+
+(define-compiler-macro ldb (&whole form &rest args)
+  (zl-sys::%field-call form args 'zl-sys::%ldb nil))
+(define-compiler-macro ldb-test (&whole form &rest args)
+  (zl-sys::%field-call form args 'zl-sys::%ldb-test nil))
+(define-compiler-macro mask-field (&whole form &rest args)
+  (zl-sys::%field-call form args 'zl-sys::%mask-field nil))
+(define-compiler-macro dpb (&whole form &rest args)
+  (zl-sys::%field-call form args 'zl-sys::%dpb t))
+(define-compiler-macro deposit-field (&whole form &rest args)
+  (zl-sys::%field-call form args 'zl-sys::%deposit-field t))
+
+(defun zl-sys::%field-place (op update spec place env)
+  (destructuring-bind (temps vals stores writer reader) (zl-sys::%setf-expansion place env)
+    (let* ((inline (zl-sys::%inline-byte-p spec))
+           (a (gensym)) (b (gensym)) (store (gensym))
+           (arg (if inline `(byte ,a ,b) a)))
+      (list (append (if inline (list a b) (list a)) temps)
+            (append (if inline (list (second spec) `(zl-sys::%check-byte ,a ,(third spec)))
+                        (list spec)) vals)
+            (list store)
+            (zl-sys::%bind-stores nil nil stores `(,update ,store ,arg ,reader)
+                                  (list writer store))
+            `(,op ,arg ,reader)))))
+
+(define-setf-expander ldb (&environment env spec place)
+  (values-list (zl-sys::%field-place 'ldb 'dpb spec place env)))
+(define-setf-expander mask-field (&environment env spec place)
+  (values-list (zl-sys::%field-place 'mask-field 'deposit-field spec place env)))
+
 (defun compile (name &optional (definition (fdefinition name)))
   (let ((fn (if (functionp definition) definition (eval (list 'function definition)))))
     (when name (setf (fdefinition name) fn))

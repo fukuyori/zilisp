@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記43） | 2026-12-27 | Phase 30 の残り：ビットの欄、論理演算、浮動小数の分解と定数、配列の上限（§2.4）、大きな関数のネイティブ化（§7A.8） |
 | 0.2（追記42） | 2026-12-27 | 教材を章ごとに続けて実行する比較（`zig build chain-check`）と、Phase 30 の受け入れの結果（§13.1） |
 | 0.2（追記41） | 2026-12-27 | メモリ管理の今後の方針：外部メモリ、世代別 GC の試作の手順と仮の基準、GC の実行の制御（§3.8 を新設、§13.2） |
 | 0.2（追記40） | 2026-12-27 | Phase 30 の 6 段目：REPL での restart の選択、REPL の変数、GC の時間の計測結果（§9.2〜§9.4・§13.2） |
@@ -273,6 +274,9 @@ pub const ObjHeader = packed struct(u64) {
 - **有理数から浮動小数への変換**：分子・分母が仮数のビット数に収まれば、浮動小数の割り算1回（丸めは1回で正しい）。そうでなければ、64 ビット以上の商を求め、余りがあれば最下位のビットを立ててから（sticky）丸めるので、丸めは1回で正しい。浮動小数から有理数への変換（`rational`）は正確。
 - **関数**：`floor`・`ceiling`・`truncate`・`round`（商と余りの2つの値。round は半分なら偶数）、`mod`・`rem`、`gcd`・`lcm`、`numerator`・`denominator`、`rational`・`float`、`expt`（正確な数の整数乗は正確。指数が比・浮動小数なら浮動小数）、`sqrt`・`isqrt`、`exp`・`log`・`sin`・`cos`・`tan`・`asin`・`acos`・`atan`、`logand`・`logior`・`logxor`・`lognot`・`ash`・`integer-length`・`logcount`（2の補数の意味）、型の述語（`integerp`・`rationalp`・`floatp`・`realp`・`complexp`）。Reader は fixnum を超える整数と比（`1/2`、`#x…`、`#b-101/11`）を読み、印字は10進で書く（`*print-base*` は Phase 24）。
 - **複素数**（Phase 30、tque #3937）：`object.Complex` に実部と虚部の Value を置く。両方とも有理数か、両方とも同じ浮動小数の型。有理数で虚部が 0 なら実数にする（CLHS 12.1.5.3）。四則・比較・累乗・初等関数・双曲線関数・`#C(…)` の読み書き・`eql`・`equalp` とハッシュ・型（`(complex 型)` は `upgraded-complex-part-type` の結果で比べる）に対応する。複素数の判定は、実数の経路が外れた後に行うので、fixnum と浮動小数の経路は遅くならない。関数は double で計算してから丸めるので、single の最下位の桁が SBCL と違う場合がある。
+- **ビットの欄**（Phase 30）：`byte` は幅と位置の cons（SBCL と同じ）。幅と位置はそれぞれ 2²³ まで（途中のマスクでメモリを使い切らないため。超えれば `type-error`）。`ldb`・`dpb`・`ldb-test`・`mask-field`・`deposit-field` に `(byte 幅 位置)` を直接書くと、コンパイラマクロが cons を作らない内部の関数に変える。引数と結果が fixnum なら、ヒープを使わない。`(setf ldb)`・`(setf mask-field)` は、場所の部分式を 1 回だけ、左から評価する。
+- **浮動小数の分解と定数**（Phase 30）：`decode-float`・`integer-decode-float`・`scale-float`・`float-sign` などと、最大・最小・`epsilon` の定数。short は single、long は double と同じ。`scale-float` は、大きすぎれば `floating-point-overflow`、小さすぎれば非正規化数か 0。`constantp` は、`(+ 1 2)` のような定数の計算を定数とみなさない（SBCL はみなす。規格は求めていない）。
+- **配列の上限**：`array-dimension-limit`・`array-rank-limit`・`array-total-size-limit` は 2³²（ヘッダの長さが `u32`）。
 - **`rationalize`**（Phase 30）：その浮動小数に丸められる区間（端を含まない）の中で、分母が最も小さい有理数を、連分数の展開で求める。
 - **乱数**（Phase 30、tque #3937）：`object.RandomState` に xoshiro256++ の状態 256 ビットを置く。起動時の `*random-state*` は決まった種で、起動するたびに同じ列になる（SBCL と同じ方針。列の値は違う）。`(make-random-state t)` は OS の乱数から作る。整数は偏りのない方法で作り、浮動小数は必ず引数より小さい。書くときは `#S(COMMON-LISP:RANDOM-STATE …)`（状態の 4 語）で、Zilisp で読み戻せる。
 - **SBCL 2.6.7 との違い**：fixnum は 62 ビット（SBCL は 63 ビット。`most-positive-fixnum` が違う）。超越関数は Zig の実装（`@exp` など）を使うので、double-float で最後の 1 ビットが違うことがある（例：`(exp 1d0)` は SBCL が `2.718281828459045d0`、Zilisp が `2.7182818284590455d0`。どちらも誤差は 1 ulp 未満。※CLHS には超越関数の浮動小数の結果の精度の規定がないと推測されます。原文での確認はしていません）。`tests/differential/impl-dependent.toml` に記録した。
@@ -1062,6 +1066,7 @@ fn add1_fast(th: *Thread, x: Value) Value {
 - 式の値は Zig の局所定数に入れ、関数の呼び出しのたびに `Value.unwind` かを確かめて、そうなら返す（§6.4 の方式1）。fixnum の高速経路（`car`・`+`・`<` など）は `src/native/rt.zig` の inline 関数で、生成したコードに展開される。
 - 定数（quote したデータ・シンボルなど）は `prin1` で印字したテキストとして埋め込み、起動時に Reader で読み直す。その後ろに、各 lambda の Code（印字用の名前と引数の個数）と、捕捉のない lambda の closure を置く（定数表。GC のルートに登録する）。uninterned のシンボルは、定数ごとに別のシンボルになる（定数をまたぐと、同じファイルの中での同一性を保たない）。Phase 24 から、定数を `*print-circle*` で書くので、1つの定数の中で共有・循環する構造（共有する uninterned のシンボルも）は保たれる（`#n=` と `#n#`）。
 - 生成したコードは局所変数の Lisp の値を GC に登録しない（§7A.4）。関数の入口で、ネイティブのスタックの残りを確かめる（§6.7。生成した実行ファイルのスタックは 64 MiB）。
+- 生成する関数の先頭に `@setEvalBranchQuota` を置く。inline 関数の呼び出しも Zig のコンパイル時の評価の回数に数えられ、既定の 1,000 回では、40 個ほどの式を並べたフォームで失敗するため（Phase 30）。
 - まだ行わないこと（§7A.3）：同じファイル内の直接呼び出し、高速入口、末尾呼び出しの変換、型推論。呼び出しは常に関数セルを経由する。
 - 開発用のコマンド `zilisp --emit-zig FILE OUT.zig` と、`zig build native-test`（`tests/language/eval/*.lisp` を生成・コンパイル・実行して、VM と同じ期待値と比べる。`-Doptimize` で最適化を指定）。単一の実行ファイルを作る `zilisp build`（Phase 36）は、この仕組みの上に作る。
 - **計測**（fib(30)、ReleaseFast、x86_64-windows、7回の中央値、起動時間を除く）：VM 約 34.9 ms、ネイティブ約 9.7 ms（約3.6倍）。起動時間は VM 6.1 ms、ネイティブ 5.7 ms（CL の 978 シンボルの準備を含む）。

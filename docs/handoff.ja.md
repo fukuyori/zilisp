@@ -33,7 +33,7 @@
   - Windows（`497ce66` と同じソース）：fmt・test 176/176（269 秒）・lang-test 103/103（351 秒）・native-test 60/60（1,580 秒）がすべて成功（2026-12-27）。test のログには `failed command` の行が出るが、試験が警告を標準エラーに出すために Zig が添える表示で、失敗ではない。
   - Linux（`32751f5`。6 段目まで）：test 163/164（1 件はスキップ。278 秒）・lang-test 101/101（590 秒）・native-test 58/58（3,497 秒）がすべて成功。
   - macOS（`32751f5`。Apple M5）：test 171 成功・1 スキップ（849 秒）・lang-test（707 秒）・native-test（4,030 秒）がすべて終了コード 0。
-  - 8 段目（`5df5aeb`・`497ce66`）の Linux・macOS での試験は、まだ行っていない。0.5 のリリース前の全段の試験で行う案をレモンに示した。
+  - 8 段目（`5df5aeb`・`497ce66`）の Linux・macOS での試験は、まだ行っていない。0.5 の変更がそろってから行う（#4048）。
 - **教材（Level 1〜21）を章ごとに続けて実行した比較**：Zilisp だけがエラーになる式は 67（1 段目の前）→ 51（2 段目）→ 29（3・4 段目）→ 2（5・6 段目）。残る 2 つは `sb-mop` を使う対象外の 00581・00589。ブロックごとの比較（`eval-check`）では、Zilisp だけのエラーは 0。時刻を表示する式は、秒の境目で SBCL と 1 秒ずれることがある。
   - この比較で確かめていないもの：教材のデータファイルがない箇所と、両方の処理系が途中で終わる一部のブロック（00489・00496・00497・00499・00529・00536〜00538・00562・00563・00565）。
 - **GC の時間は基準の 20% を超えた**（詳細設計書 §13.2 に表）：残るデータ 5 万件で 24.9%、REPL で定義と評価を続けて 35.8%、最長の停止 236 ms。計測は `.work/p30/gcbench.lisp`。
@@ -47,12 +47,17 @@
 
 ## 2. 次の作業
 
-0.5 の残り（`tque ls --root 322 --tree` で確かめる）：
+**最初にすること**：#4044 を 0.5 に含めてすぐ始めてよいか、レモンの返事を確かめる（2026-12-27 に尋ね、返事はまだない）。推奨は「含める」。0.6 に回すなら、既知の制限として CHANGELOG（英日）に書く。
 
-- #4044 — Git Bash のパイプへ 64 KiB を超えて出力すると、途中で切れる。原因は分かっている（備考）。0.5 に含めるかをレモンに尋ねている。
+0.5 の残り（`tque ls --root 322 --tree` で確かめる）。推奨の順に並べた。この順もレモンに示したところで、決まってはいない：
+
+- #4044 — Git Bash のパイプへ 64 KiB を超えて出力すると、途中で切れる。最小の Zig のプログラムでも再現した（`.work/p30/pw.zig`。cmd・Python のパイプと比べる `pw.py`、出力の多い `pipe.lisp`）。
+  - 原因：Git Bash のパイプは書き込みがすぐに終わらない（`PENDING`）ことがあり、Zig 0.17.1 の標準ライブラリは、`File.flags.nonblocking` が false のときにこれを扱えない。
+  - 直し方の案（効果はまだ試していない）：起動時に標準入出力のハンドルの動作モードを調べ、非同期なら `flags.nonblocking` を true にする。対象は `src/main.zig`・`src/native/rt.zig`・`src/primitives/streams.zig`。標準入力も同じかを確かめる。
 - #324（P31）— FFI・OS の抽象化・ロードシステムと、外部メモリ。大きな機能なので、設計の検討から始める。
 - #356（D5）— デバッガの段階 1（#1585〜#1593）。設計書への反映（#1585）から始める。
 - #541・#1583・#1584 — CLOS の深い再帰、handler の中の recursive な `read`、backquote のコンマの表し方。
+- #4048 — 0.5 の変更がそろったら、Linux・macOS の全段の試験をする。
 
 ### 1 段の進め方
 
@@ -64,7 +69,7 @@
 4. Windows の全段の試験を 3 つ同時に実行する。試験の間はソースを変えない（続けて直すときは別の worktree を使う）。
    `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test`、`… -Steps lang-test`、`… -Steps native-test`（native-test は約 25 分）
 5. 成功したらコミット・プッシュし、tque を完了にする。CI は待たない。
-6. Linux は `./scripts/test-prepush.ps1 -SkipWindows -AllowDirty`（コミット済みの HEAD を試験。約 75 分）。macOS は、レモンが起動した Mac の Claude に Remote Control で頼む（約 70 分。コミット・作業場所・報告の内容を書いて送る）。接続先は環境変数 `ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO` をコマンドの中で設定する。
+6. Linux は `./scripts/test-prepush.ps1 -SkipWindows -AllowDirty`（コミット済みの HEAD を試験。約 75 分）。先に `. .\.work\linux-env.ps1` で接続先の環境変数（`ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO`）を設定する。macOS は、レモンが起動した Mac の Claude に Remote Control で頼む（約 70 分。最初に `RING` と通信のルールを送り、`CONNECT` を受けてから、コミット・作業場所・報告の内容を書いて頼む。相手が見えなければ、レモンに `/remote-control` を頼む）。
 
 ### 道具と記録（`.work/p30/`。git の対象外で、この Windows 機だけにある）
 

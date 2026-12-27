@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記40） | 2026-12-27 | Phase 30 の 6 段目：REPL での restart の選択、REPL の変数、GC の時間の計測結果（§9.2〜§9.4・§13.2） |
 | 0.2（追記39） | 2026-12-27 | Phase 30 の 5 段目：`time`・`sleep` などの時間、説明文字列、`describe`・`inspect`・`apropos`・`room`・`disassemble`、`trace`、`defconstant`・`constantp`（§2.4・§11.2） |
 | 0.2（追記38） | 2026-12-27 | Phase 30 の 4 段目：`macrolet`・`symbol-macrolet`・`define-symbol-macro`、環境のオブジェクト、compiler-macro、`with-slots`・`with-accessors`（§5.2・§8.1） |
 | 0.2（追記37） | 2026-12-26 | Phase 30 の 3 段目：複素数、`rationalize`、乱数（§2.4） |
@@ -1142,7 +1143,7 @@ pub const Package = struct {
 - `signal` は新しい順に cluster を走査し、`typep` が真の handler を呼ぶ。呼ぶ間は `*handler-clusters*` を、その cluster より外側の cluster のリストに束縛する（CLHS 9.1.4.1）。
 - handler は通知した場所の動的環境で実行する（巻き戻さない）。
 - `handler-case`（`:no-error` も）と `ignore-errors` は、`handler-bind` ＋ `block`／`tagbody`／`go` のマクロとして boot.lisp に書く。
-- **Zig で見つけたエラー**（§6.6 の `th.signal`）：handler か restart が1つでもあるか、`*debugger-hook*` があれば、`zl-sys::%signal-zig-error` を呼んで condition を作り、handler に通知する（受け止められなければ `*debugger-hook*` も呼ぶ）。受け止められなければ、使える restart の説明を返し、Zig の側でエラーを記録する。どれもなければ Lisp を呼ばない（確保もしない。今までと同じ速さ）。
+- **Zig で見つけたエラー**（§6.6 の `th.signal`）：handler か restart が1つでもあるか、`*debugger-hook*` があれば、`zl-sys::%signal-zig-error` を呼んで condition を作り、handler に通知する（受け止められなければ `*debugger-hook*` も呼ぶ）。受け止められなければ、Zig の側で報告と使える restart の説明を作ってエラーを記録し、対話の REPL ならその場で止まる（§9.4）。対話の REPL でなく、どれもなければ Lisp を呼ばない（確保もしない。今までと同じ速さ）。
   - VM の命令の途中のエラー（未束縛の変数の `load_special` など）では、`vm.sp` を書き戻していないことがある。handler の実行が今のフレームの計算の途中の値を上書きしないように、一番上のフレームが使いうる深さ（`base + nlocals + max_stack`）まで `vm.sp` を上げてから呼び、後で戻す。その間の古い値も GC のルートとして走査されるが、`findObject` で確保済みのオブジェクトかを確かめてからマークするので安全（余分に残すことがあるだけ）。
   - handler は Lisp のコードなので、`th.signal` の中で GC が起きる。Zig のローカル変数の値は、ネイティブのスタックの保守的な走査で守られる。`th.signal` を呼んだ後で処理を続ける箇所（`return th.signal(…)` の形でない約 30 か所）は、どれもすぐに失敗を返すことを確かめた。印字・読み取りの途中の状態（`pp_circle`・`pp_level`・`read_builder`）は handler に引き継がない。handler を呼ぶ入れ子は 32 段まで（`max_signal_depth`。処理系の誤りで同じエラーが起き続けないように）。
   - **スタックの溢れは handler に通知しない**（`th.stackExhausted`。VM の値スタックとフレーム、ネイティブのスタック、Zig の関数の入れ子、動的束縛と制御スタック）。handler を動かす予備の領域がないため（Phase 25 の制限。SBCL は予備の領域を持つ）。
@@ -1152,16 +1153,23 @@ pub const Package = struct {
 - restart のスタックは特殊変数 `zl-sys::*restart-clusters*`（restart のリストのリスト。新しい順）で、`restart-bind` が動的に束縛する。restart は record で、スロットは {名前、関数、report の関数、interactive の関数、test の関数、関連付けた condition}。
 - `restart-case` は `restart-bind` ＋ `block`／`tagbody`／`go` のマクロ。フォームが `error`・`cerror`・`signal`・`warn` の呼び出しなら、通知する condition を先に作り、`with-condition-restarts` でその condition に restart を関連付ける（CLHS restart-case）。関連付けた restart は、その condition を指定したときだけ見える（CLHS 9.1.4.2.4）。
 - 関数とマクロ：`restart-bind`・`restart-case`・`with-simple-restart`・`with-condition-restarts`・`compute-restarts`・`find-restart`・`invoke-restart`・`invoke-restart-interactively`・`restart-name`、標準の restart の関数 `abort`・`muffle-warning`（restart がなければ control-error）・`continue`・`store-value`・`use-value`（なければ NIL）。
-- toplevel の restart は作らない（SBCL の `--script` には RETRY・CONTINUE・ABORT がある。`compute-restarts` の結果はそれだけ違う）。
+- 対話の REPL は、フォームごとに toplevel の restart `abort` を作る（Phase 30）。`--script` などの対話でない実行では作らない（SBCL の `--script` には RETRY・CONTINUE・ABORT がある。`compute-restarts` の結果はそれだけ違う）。
 
 ### 9.4 デバッガ（D-4）
 
 | 実行形態 | 処理されなかった `error` への動作 |
 |---|---|
-| REPL | condition の型・report・発生位置、使える restart の一覧（番号・名前・report）、呼び出しの履歴（新しい順、16 件まで）を表示する（Phase 25 から。それまでは型・説明・発生位置と呼び出しの履歴）。番号の入力で `invoke-restart` を実行する操作は後の Phase で加える（2026-11-05 決定） |
+| REPL | condition の型・report・発生位置、使える restart の一覧（番号・名前・report）、呼び出しの履歴（新しい順、16 件まで）を表示する（Phase 25 から。それまでは型・説明・発生位置と呼び出しの履歴）。その後、巻き戻さずに入力を待ち、番号か名前で restart を選べる（Phase 30。下） |
 | `--script` / ソース実行 / ビルドした実行ファイル | 標準エラー出力に condition と restart の一覧（あれば）と呼び出しの履歴を出力し、**終了コード 1** で終了する |
 
 - `invoke-debugger` は `*debugger-hook*` を（それを NIL に束縛して）呼び、戻ってきたらトップレベルへ戻る（`zl-sys::%unhandled-condition`）。Zig で見つけたエラーでも、受け止められなければ `*debugger-hook*` を呼ぶ（§9.2）。呼び出しの履歴からは、`error`・`invoke-debugger` など condition を通知する標準ライブラリの関数のフレームを除く。
+- **REPL の中で止まる動作**（Phase 30、tque #3940。`src/cli/eval_command.zig` の `DebugLoop`、`Thread.stopBeforeUnwind`、`boot.lisp` の `zl-sys::%repl-eval`）：
+  - 対話の REPL（`zilisp` だけで起動したとき。`--load` の後の REPL は除く）で処理されなかったエラーは、スタックを巻き戻す前に止まり、プロンプト `0] `（2 段目からは `0[2] `）で次の入力を待つ。止まっている間に書いた式は、止まった場所の動的束縛の中で評価する。そこでのエラーは次の段になる。
+  - 番号か名前（一意に決まれば省略形も可）を入力すると `invoke-restart-interactively` を呼ぶ。`abort` は段ごとにあり、最後の `abort` でトップレベルに戻る。入力の終わりは `abort` と同じで、1 段ずつ戻る。
+  - 未束縛の変数には `continue`（読み直す）・`use-value`・`store-value` を出す。未定義関数・読み戻せない値の印字・余分な閉じ括弧で SBCL が出す独自の restart はない。
+  - 止まっている間は、印字と読み取りの変数を SBCL 2.6.11 と同じ値に束縛する（基数 10、`*print-length*` 12、`*print-level*` 6、標準の readtable など）。`*package*`・`*print-pretty*`・利用者の変数は止まった場所の値のまま。restart で処理を続けると、元の束縛に戻る。
+  - スタックの溢れとヒープの不足では止まらず、報告してトップレベルに戻る（SBCL は止まる）。
+  - 変数 `-`・`+`・`++`・`+++`・`*`・`**`・`***`・`/`・`//`・`///` を CLHS 25.1.1 のとおりに更新する。
 - 処理されなかった `warning` は `*error-output*` に `WARNING: report` と書いて続行する（SBCL と同じ）。`muffle-warning` の restart で止められる。
 
 ---
@@ -1606,6 +1614,18 @@ VM だけ・ネイティブだけで同じ試験を通しても、方式の境�
 - 同じベンチマークを SBCL でも実行し、比較の参考値とする（最適化の設定を明記する）。
 - **性能が下がる変更を入れる場合は、計測値と理由を記録する**（基本設計 §17）。
 - **GC の方式の再判断**（レビュー #21）：1.0 は非移動型の mark-and-sweep とするが、Phase 30 で、寿命の長いデータと寿命の短い cons が混ざる処理（教材のデータ処理、REPL の長時間の利用を想定）で、GC の時間の割合と停止時間を計測する。**GC の時間が実行時間の一定の割合（初期案 20%）を超える場合は、1.0 の前に世代別 GC の導入を再検討する。**
+  - **計測の結果**（2026-12-27、Phase 30、ReleaseFast、x86_64-windows）：基準の 20% を超える処理がある。最長の停止は 236 ms。
+
+    | 処理 | GC の割合 | 平均の停止時間 |
+    |---|---|---|
+    | データ処理、残るデータ 1,000 件 | 5.3% | 0.52 ms |
+    | 同 1 万件 | 14.4% | 1.51 ms |
+    | 同 5 万件 | 24.9% | 6.56 ms |
+    | 同 20 万件 | 26.3% | 27.18 ms |
+    | REPL で定義と評価を続け、結果を残す | 35.8% | 61.68 ms |
+    | 寿命の短い cons だけ | 9.7% | 0.82 ms |
+
+  - GC を始めるしきい値を、生きている量の 2 倍から 4 倍にすると、上の 5 万件・20 万件・REPL は 15.3%・16.5%・21.2% に下がるが、停止時間は短くならず、メモリの最大使用量は 1,092 MB から 2,817 MB に増える。実装は変えていない。
 - **GC の停止時間の基準**（基本設計 v0.4 §5.2）：実時間の処理（エミュレーターは 1 フレーム約 16 ミリ秒ごとに画面と音を出す）のために、Phase 44 で 1 回の停止時間を計測し、基準値を決める。
 
 ---

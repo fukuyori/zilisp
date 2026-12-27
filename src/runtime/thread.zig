@@ -169,6 +169,14 @@ pub const LispError = struct {
 pub const max_signal_depth = 32;
 
 pub const Thread = struct {
+    pub const Debugger = struct {
+        context: *anyopaque,
+        frame_base: usize,
+        reader: *anyopaque,
+        read: ?*const fn (*anyopaque, *Thread) Value,
+        stop: *const fn (*anyopaque, Value) Value,
+    };
+
     pub const CompilerSource = struct {
         const Loc = @import("../reader/source.zig").SourceLoc;
         path: []const u8 = "<eval>",
@@ -186,6 +194,7 @@ pub const Thread = struct {
             s.reported.deinit(gpa);
         }
     };
+    debugger: ?Debugger = null,
     compiler_source: ?*CompilerSource = null,
 
     // 頻繁に参照する rt とスタック境界を同じ 16 バイトに収める。
@@ -341,7 +350,8 @@ pub const Thread = struct {
     /// signal と同じ。detail は説明の Lisp の文字列（message の代わり。なければ unbound）
     pub noinline fn signalDetail(th: *Thread, kind: ErrorKind, message: []const u8, datum: Value, expected: Value, detail: Value) Value {
         var restarts = Value.nil;
-        if (th.signalHookActive()) {
+        // ヒープ不足のときは、対話のための condition や一覧を追加で確保しない。
+        if (!(th.debugger != null and kind == .storage_condition) and th.signalHookActive()) {
             const r = th.callSignalHook(kind, message, datum, expected, detail);
             // handler が脱出した、または handler を呼ぶ処理の中で別のエラーが起きた
             if (r == Value.unwind) return r;
@@ -364,11 +374,11 @@ pub const Thread = struct {
                 return v != Value.nil and v != Value.unbound;
             }
         }.f;
-        return set(rt, rt.sys_handler_clusters) or set(rt, rt.sys_restart_clusters) or set(rt, rt.debugger_hook);
+        return th.debugger != null or set(rt, rt.sys_handler_clusters) or set(rt, rt.sys_restart_clusters) or set(rt, rt.debugger_hook);
     }
 
     /// zl-sys::%signal-zig-error を呼ぶ：エラーの種類から condition を作って handler に通知する（boot.lisp）。
-    /// 受け止められなければ、使える restart の説明のリストを返す
+    /// 受け止められなければ、停止点で報告と一覧を作る
     fn callSignalHook(th: *Thread, kind: ErrorKind, message: []const u8, datum: Value, expected: Value, detail: Value) Value {
         const rt = th.rt;
         const f = rt.symbolPtr(rt.sys_signal_hook).function;
@@ -420,13 +430,22 @@ pub const Thread = struct {
         for (tag, 0..) |c, i| name_buf[i] = if (c == '_') '-' else std.ascii.toUpper(c);
         const kw = rt.internKeyword(name_buf[0..tag.len]) catch return th.signalFailed();
         const text = if (detail != Value.unbound) detail else (rt.makeString(message) catch return th.signalFailed());
+        const retry_read = th.debugger != null and kind == .unbound_variable and vm.fp > 0 and
+            function.closurePtr(vm.frames[vm.fp - 1].closure).codePtr().name == rt.findSymbol(rt.sys, "%REPL-UNBOUND").?.symbol;
         var args = [_]Value{
             kw,
             text,
             if (datum == Value.unbound) rt.sys_missing else datum,
             if (expected == Value.unbound) rt.sys_missing else expected,
+            rt.boolean(retry_read),
         };
-        return th.call(f, &args);
+        const condition = th.call(f, &args);
+        if (condition == Value.unwind) return condition;
+        if (th.debugger == null) {
+            const menu = th.call(rt.findSymbol(rt.sys, "%RESTART-MENU").?.symbol, &.{condition});
+            return if (menu.isCons()) Runtime.consPtr(menu).car else menu;
+        }
+        return th.stopBeforeUnwind(condition, .{ .kind = kind, .message = message, .datum = datum, .expected = expected, .detail = detail }, @intFromBool(retry_read));
     }
 
     /// handler を呼ぶ前の確保に失敗した：handler を呼ばずに、元のエラーを記録する（呼び出し側が続ける）
@@ -436,23 +455,76 @@ pub const Thread = struct {
     }
 
     /// handler が受け止めなかった Lisp の condition を記録する（zl-sys::%unhandled-condition。invoke-debugger の最後）。
-    /// report は condition を princ した文字列、restarts は使える restart の説明のリスト
-    pub fn unhandledCondition(th: *Thread, c: Value, report: Value, restarts: Value) Value {
+    pub fn unhandledCondition(th: *Thread, c: Value) Value {
         const object = @import("../values/object.zig");
         const r: *object.Record = @ptrCast(@alignCast(c.pointer()));
-        th.fault = .lisp_error;
-        th.err = .{
+        const err: LispError = .{
             .kind = .condition,
             .datum = c,
             .expected = Runtime.vectorPtr(r.class).items()[object.record_class_name],
-            .detail = report,
-            .restarts = restarts,
         };
         // 呼び出しの履歴から、error・invoke-debugger など、condition を通知する標準ライブラリの関数を除く
         var skip: u32 = 0;
         const n = th.vm.fp;
         while (skip < n and th.isSignalingFrame(th.vm.frames[n - 1 - skip].closure)) skip += 1;
+        return th.stopBeforeUnwind(c, err, skip);
+    }
+
+    /// SBCL 2.6.11 の停止時の値。パッケージと pretty は値を引き継ぎ、停止中の代入は局所化する。
+    /// 標準ストリームは式の中ではそのまま使う。プロンプトと評価結果は REPL が直接入出力する。
+    fn bindDebuggerIO(th: *Thread) bool {
+        const rt = th.rt;
+        const y = &rt.syms;
+        const bindings = .{
+            .{ rt.package_sym, rt.symbolPtr(rt.package_sym).value },
+            .{ y.@"*print-pretty*", rt.symbolPtr(y.@"*print-pretty*").value },
+            .{ y.@"*print-array*", rt.t },
+            .{ y.@"*print-base*", Value.fromFixnum(10) },
+            .{ y.@"*print-case*", rt.findSymbol(rt.keyword, "UPCASE").?.symbol },
+            .{ y.@"*print-circle*", Value.nil },
+            .{ y.@"*print-escape*", rt.t },
+            .{ y.@"*print-gensym*", rt.t },
+            .{ y.@"*print-length*", Value.fromFixnum(12) },
+            .{ y.@"*print-level*", Value.fromFixnum(6) },
+            .{ y.@"*print-lines*", Value.nil },
+            .{ y.@"*print-miser-width*", Value.nil },
+            .{ y.@"*print-pprint-dispatch*", rt.symbolPtr(rt.findSymbol(rt.sys, "*STANDARD-PPRINT-DISPATCH-TABLE*").?.symbol).value },
+            .{ y.@"*print-radix*", Value.nil },
+            .{ y.@"*print-readably*", Value.nil },
+            .{ y.@"*print-right-margin*", Value.nil },
+            .{ y.@"*read-base*", Value.fromFixnum(10) },
+            .{ y.@"*read-default-float-format*", y.@"single-float" },
+            .{ y.@"*read-eval*", rt.t },
+            .{ y.@"*read-suppress*", Value.nil },
+            .{ y.@"*readtable*", rt.symbolPtr(rt.findSymbol(rt.sys, "*DEBUG-READTABLE*").?.symbol).value },
+        };
+        inline for (bindings) |pair| {
+            if (th.bind(pair[0], pair[1]) == Value.unwind) return false;
+        }
+        return true;
+    }
+
+    /// handler と hook の後、report・restart の :test と :report より前に束縛する。
+    fn stopBeforeUnwind(th: *Thread, condition: Value, err: LispError, skip: u32) Value {
+        const rt = th.rt;
+        const depth = th.binding_depth;
+        defer th.unbindTo(depth);
+        if (th.debugger != null and !th.bindDebuggerIO()) return Value.unwind;
+        var info = err;
+        if (info.kind == .condition) {
+            info.detail = th.call(rt.findSymbol(rt.sys, "%SAFE-REPORT").?.symbol, &.{condition});
+            if (info.detail == Value.unwind) return Value.unwind;
+        }
+        const menu = th.call(rt.findSymbol(rt.sys, "%RESTART-MENU").?.symbol, &.{condition});
+        if (menu == Value.unwind) return menu;
+        info.restarts = Runtime.consPtr(menu).car;
+        th.err = info;
+        th.fault = .lisp_error;
         th.captureBacktrace(skip);
+        if (th.debugger) |d| {
+            const restarts = Runtime.consPtr(menu).cdr;
+            if (restarts.isCons()) return d.stop(d.context, restarts);
+        }
         return Value.unwind;
     }
 
@@ -558,10 +630,12 @@ pub const Thread = struct {
 
     /// VM のフレームの関数を、新しい順に記録する（エラーの報告用。新しい方の skip 個は除く。ネイティブのフレームは記録しない）
     fn captureBacktrace(th: *Thread, skip: u32) void {
-        const n = th.vm.fp - skip;
+        // 対話用の評価関数より外は、前の段で停止中のフレーム。
+        const end = th.vm.fp - skip;
+        const n = if (th.debugger) |d| end -| d.frame_base else end;
         th.backtrace_depth = @intCast(n);
         th.backtrace_len = @intCast(@min(n, backtrace_max));
-        for (0..th.backtrace_len) |i| th.backtrace[i] = th.vm.frames[n - 1 - i].closure;
+        for (0..th.backtrace_len) |i| th.backtrace[i] = th.vm.frames[end - 1 - i].closure;
     }
 
     /// エラーを通知した時点で使えた restart を書く（あるときだけ。各行は 2 字下げで、改行で終わる）

@@ -1481,6 +1481,18 @@
 (defvar zl-sys::*compiler-handlers* nil)
 (defvar zl-sys::*restart-clusters* nil)
 (defvar *debugger-hook* nil)
+
+;; CLHS 25.1.1
+(defvar - nil)
+(defvar + nil)
+(defvar ++ nil)
+(defvar +++ nil)
+(defvar * nil)
+(defvar ** nil)
+(defvar *** nil)
+(defvar / nil)
+(defvar // nil)
+(defvar /// nil)
 (defvar *break-on-signals* nil)
 
 (export (intern "UNIMPLEMENTED" "ZILISP") "ZILISP")
@@ -2126,38 +2138,96 @@
         nil))
     nil))
 
-;; handler が受け止めなかった：*debugger-hook* を呼び、トップレベルへ戻る（対話的なデバッガはない。
-;; 報告に restart の一覧を書く）
 (defun invoke-debugger (condition)
   (let ((hook *debugger-hook*))
     (when hook
       (let ((*debugger-hook* nil))
         (funcall hook condition hook))))
-  (zl-sys::%unhandled-condition condition (zl-sys::%safe-report condition) (zl-sys::%restart-descriptions condition)))
+  (zl-sys::%unhandled-condition condition))
+
+;; 停止中の読み取りには、利用者の表と独立した表を使う。
+(defvar zl-sys::*debug-readtable* (copy-readtable nil))
 
 ;; report の文字列（report の中でエラーが起きても報告を続ける）
 (defun zl-sys::%safe-report (condition)
   (handler-case (princ-to-string condition)
     (error () (format nil "（~S の report でエラーが起きました）" (zl-sys::%condition-type condition)))))
 
-;; 使える restart の説明（"[名前] report" のリスト）
-(defun zl-sys::%restart-descriptions (condition)
-  (mapcar (lambda (r)
-            (handler-case (format nil "[~A] ~A" (restart-name r) (princ-to-string r))
-              (error () (format nil "[~A]" (restart-name r)))))
-          (compute-restarts condition)))
+;; :test は一度だけ呼び、表示と選択に同じ restart を使う。
+(defun zl-sys::%restart-menu (condition)
+  (let ((rs (compute-restarts condition)))
+    (cons (mapcar (lambda (r)
+                    (handler-case (format nil "[~A] ~A" (restart-name r) (princ-to-string r))
+                      (error () (format nil "[~A]" (restart-name r)))))
+                  rs)
+          rs)))
+
+(defun zl-sys::%repl-restart (form restarts)
+  (cond ((and (integerp form) (<= 0 form) (< form (length restarts)))
+         (nth form restarts))
+        ((symbolp form)
+         (let ((key (symbol-name form)) (match nil) (ambiguous nil))
+           (dolist (r restarts)
+             (when (restart-name r)
+               (let ((name (symbol-name (restart-name r))))
+                 (when (string-equal key name) (return-from zl-sys::%repl-restart r))
+                 (when (and (plusp (length key)) (< (length key) (length name))
+                            (string-equal key name :end2 (length key)))
+                   (if match
+                       (unless (eq (restart-name match) (restart-name r)) (setq ambiguous t))
+                       (setq match r))))))
+           (if ambiguous :ambiguous match)))))
+
+(defun zl-sys::%repl-eval (restarts level)
+  (restart-bind ((abort (lambda () (return-from zl-sys::%repl-eval (values)))
+                        :report-function
+                        (lambda (stream)
+                          (if (zerop level)
+                              (write-string "トップレベルに戻る" stream)
+                              (format stream "デバッガの第~D段に戻る" level)))))
+    (multiple-value-bind (form present) (zl-sys::%repl-read)
+      (when present
+        (let ((r (and restarts (zl-sys::%repl-restart form restarts))))
+          (cond ((eq r :ambiguous) (format t "restart の名前が曖昧です。~%"))
+                (r (invoke-restart-interactively r))
+                (t
+                 (setq - form)
+                 (let ((results nil))
+                   (unwind-protect
+                        (progn
+                          (setq results (multiple-value-list (eval form)))
+                          (setq /// // // / / results *** ** ** * * (car results)))
+                     (setq +++ ++ ++ + + -))
+                   (dolist (v results) (zl-sys::%repl-print v))))))))))
+
+;; VM の未束縛の変数は値を補ってその命令の続きから再開する。
+(defun zl-sys::%repl-unbound (name)
+  (loop
+    (restart-case (return (zl-sys::%raw-symbol-value name))
+      (continue () :report "Retry reading the variable.")
+      (use-value (value) :report "Use specified value."
+                 :interactive zl-sys::%read-new-value
+                 (return value))
+      (store-value (value) :report "Set specified value and use it."
+                   :interactive zl-sys::%read-new-value
+                   (return (set name value))))))
 
 ;; Zig で見つけたエラーを condition にして handler に通知する（src/runtime/thread.zig の callSignalHook が呼ぶ）。
 ;; kind はエラーの種類のキーワード、message は説明、datum・expected は値（なければ zl-sys::%missing）。
-;; 受け止められなければ、使える restart の説明を返す（Zig の側でエラーを記録してトップレベルへ戻る）
-(defun zl-sys::%signal-zig-error (kind message datum expected)
+;; 受け止められなければ condition を返す。報告と一覧は停止時の入出力の束縛で作る。
+(defun zl-sys::%signal-zig-error (kind message datum expected &optional retry-read)
   (let ((condition (zl-sys::%zig-condition kind message datum expected)))
+    ;; %repl-unbound が今回の読み出し専用に作った cluster。対話中の別のエラーには見せない。
+    ;; Zig に戻って停止している間も関連付けを保つ。再試行では新しい cluster を作る。
+    (when retry-read
+      (dolist (r (car zl-sys::*restart-clusters*))
+        (push condition (svref (zl-sys::%record-slots r) 5))))
     (zl-sys::%signal condition)
     (let ((hook *debugger-hook*))
       (when hook
         (let ((*debugger-hook* nil))
           (funcall hook condition hook))))
-    (zl-sys::%restart-descriptions condition)))
+    condition))
 
 (defun zl-sys::%zig-condition (kind message datum expected)
   (let* ((has-datum (not (eq datum 'zl-sys::%missing)))

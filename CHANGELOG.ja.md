@@ -24,6 +24,9 @@
 - `describe`・`describe-object`・`inspect`・`apropos`・`apropos-list`・`room`・`disassemble`（VM のバイトコード）。
 - `trace`・`untrace`（出力の書式は SBCL と同じ。オプションは未対応）。
 - `defconstant`・`constantp`。
+- REPL での restart の選択。エラーが起きるとその場で止まり、番号か名前で restart を選べる。止まっている間も式を評価できる。
+  `--script`・`--eval`・`--load` の動作は変わらない。
+- REPL の変数 `*`・`**`・`***`・`+`・`++`・`+++`・`/`・`//`・`///`・`-`。
 
 ### Changed
 - 関数の中の誤ったフォーム（形の誤り、見えない `return-from`・`go`、マクロの展開中のエラー）があっても関数を定義し、

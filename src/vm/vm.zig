@@ -312,8 +312,12 @@ fn execute(th: *Thread, entry_fp: usize) Value {
             const w = wide;
             wide = false;
             const sym = consts[readIndex(bc, &ip, w)];
-            const v = rt.symbolPtr(sym).value;
-            if (v == Value.unbound) return th.signal(.unbound_variable, "", sym, Value.unbound);
+            var v = rt.symbolPtr(sym).value;
+            if (v == Value.unbound) {
+                vm.sp = sp;
+                v = @import("../primitives/functions.zig").symbolValue(th, &.{sym});
+                if (v == Value.unwind) return v;
+            }
             stack[sp] = v;
             sp += 1;
             continue :dispatch next(bc, &ip);

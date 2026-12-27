@@ -118,6 +118,13 @@ pub fn boundp(th: *Thread, args: []const Value) Value {
 }
 
 pub fn symbolValue(th: *Thread, args: []const Value) Value {
+    if (th.debugger != null and isSymbol(args[0]) and th.rt.symbolPtr(args[0]).value == Value.unbound)
+        return th.call(th.rt.findSymbol(th.rt.sys, "%REPL-UNBOUND").?.symbol, args);
+    return rawSymbolValue(th, args);
+}
+
+/// 対話用の restart を束縛した後の読み直し。再帰的に同じ restart を作らない。
+pub fn rawSymbolValue(th: *Thread, args: []const Value) Value {
     const name = args[0];
     if (!isSymbol(name)) return th.typeError(name, th.rt.syms.symbol);
     const v = th.rt.symbolPtr(name).value;

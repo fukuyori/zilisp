@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 40) | 2026-12-27 | Sixth step of Phase 30: choosing restarts in the REPL, the REPL variables, and the results of measuring GC time (§9.2–§9.4, §13.2) |
 | 0.2 (addendum 39) | 2026-12-27 | Fifth step of Phase 30: `time`, `sleep` and other time functions, documentation strings, `describe`, `inspect`, `apropos`, `room` and `disassemble`, `trace`, `defconstant` and `constantp` (§2.4, §11.2) |
 | 0.2 (addendum 38) | 2026-12-27 | Fourth step of Phase 30: `macrolet`, `symbol-macrolet` and `define-symbol-macro`, environment objects, compiler macros, `with-slots` and `with-accessors` (§5.2, §8.1) |
 | 0.2 (addendum 37) | 2026-12-26 | Third step of Phase 30: complex numbers, `rationalize` and random numbers (§2.4) |
@@ -1305,7 +1306,7 @@ pub const Package = struct {
 - `signal` scans the clusters newest first and calls the handlers whose type satisfies `typep`. While a handler runs, `*handler-clusters*` is bound to the clusters outside that cluster (CLHS 9.1.4.1).
 - A handler runs in the dynamic environment of the signaling point (no unwinding).
 - `handler-case` (including `:no-error`) and `ignore-errors` are macros in boot.lisp using `handler-bind` + `block`/`tagbody`/`go`.
-- **Errors found in Zig** (`th.signal` in §6.6): when there is at least one handler or restart, or `*debugger-hook*` is set, `zl-sys::%signal-zig-error` is called, which makes the condition and signals it to the handlers (and calls `*debugger-hook*` if no handler takes it). If no handler takes it, it returns descriptions of the available restarts and Zig records the error. With none of these, Lisp is not called (and nothing is allocated; as fast as before).
+- **Errors found in Zig** (`th.signal` in §6.6): when there is at least one handler or restart, or `*debugger-hook*` is set, `zl-sys::%signal-zig-error` is called, which makes the condition and signals it to the handlers (and calls `*debugger-hook*` if no handler takes it). If no handler takes it, Zig makes the report and the descriptions of the available restarts and records the error, and the interactive REPL stops right there (§9.4). Outside the interactive REPL, with none of these, Lisp is not called (and nothing is allocated; as fast as before).
   - For errors in the middle of a VM instruction (`load_special` of an unbound variable and the like), `vm.sp` may not have been written back. So that running the handlers does not overwrite the in-progress values of the current frame, `vm.sp` is raised to the deepest point the top frame can use (`base + nlocals + max_stack`) before the call and restored afterwards. The old values in between are scanned as GC roots too, but they are marked only after `findObject` confirms they point to allocated objects, so this is safe (at worst some garbage is kept).
   - Handlers are Lisp code, so a GC can occur inside `th.signal`. Values in Zig local variables are protected by the conservative scan of the native stack. All the places that continue after calling `th.signal` (about 30 that are not of the form `return th.signal(...)`) were checked to return failure right away. The state of printing and reading in progress (`pp_circle`, `pp_level`, `read_builder`) is not passed on to the handlers. Calls to handlers nest at most 32 deep (`max_signal_depth`, so that an implementation bug cannot raise the same error forever).
   - **Stack overflows are not signaled to handlers** (`th.stackExhausted`: the VM value stack and frames, the native stack, nesting of Zig functions, the dynamic binding and control stacks). There is no reserve area to run handlers in (a Phase 25 limitation; SBCL has one).
@@ -1315,16 +1316,23 @@ pub const Package = struct {
 - The restart stack is the special variable `zl-sys::*restart-clusters*` (a list of lists of restarts, newest first), dynamically bound by `restart-bind`. A restart is a record with the slots {name, function, report function, interactive function, test function, associated conditions}.
 - `restart-case` is a macro using `restart-bind` + `block`/`tagbody`/`go`. When the form is a call of `error`, `cerror`, `signal` or `warn`, the condition is made first and the restarts are associated with it by `with-condition-restarts` (CLHS restart-case). Restarts associated with a condition are visible only when that condition is given (CLHS 9.1.4.2.4).
 - Functions and macros: `restart-bind`, `restart-case`, `with-simple-restart`, `with-condition-restarts`, `compute-restarts`, `find-restart`, `invoke-restart`, `invoke-restart-interactively`, `restart-name`, and the standard restart functions `abort` and `muffle-warning` (control-error without a restart), `continue`, `store-value` and `use-value` (NIL without a restart).
-- No toplevel restarts are made (SBCL's `--script` has RETRY, CONTINUE and ABORT; `compute-restarts` differs only in these).
+- The interactive REPL makes a toplevel restart `abort` for each form (Phase 30). Non-interactive execution such as `--script` makes none (SBCL's `--script` has RETRY, CONTINUE and ABORT; `compute-restarts` differs only in these).
 
 ### 9.4 Debugger (D-4)
 
 | Execution mode | Behavior on an unhandled `error` |
 |---|---|
-| REPL | Shows the condition's type, report and location, the list of available restarts (number, name and report), and the call history (newest first, up to 16 entries) (from Phase 25; before that, the type, description, location and the call history). Running `invoke-restart` by entering a number comes in a later phase (decided on 2026-11-05) |
+| REPL | Shows the condition's type, report and location, the list of available restarts (number, name and report), and the call history (newest first, up to 16 entries) (from Phase 25; before that, the type, description, location and the call history). It then waits for input without unwinding, and a restart can be chosen by number or name (Phase 30, below) |
 | `--script` / source execution / built executable | Prints the condition, the list of restarts (if any) and the call history to standard error and exits with **exit code 1** |
 
 - `invoke-debugger` calls `*debugger-hook*` (with it bound to NIL), and if that returns, returns to the top level (`zl-sys::%unhandled-condition`). For errors found in Zig too, `*debugger-hook*` is called when no handler takes the error (§9.2). The frames of the standard library functions that signal conditions, such as `error` and `invoke-debugger`, are left out of the call history.
+- **Stopping inside the REPL** (Phase 30, tque #3940; `DebugLoop` in `src/cli/eval_command.zig`, `Thread.stopBeforeUnwind`, and `zl-sys::%repl-eval` in `boot.lisp`):
+  - In the interactive REPL (started with plain `zilisp`; not the REPL after `--load`), an unhandled error stops before the stack is unwound, and the prompt `0] ` (`0[2] ` from the second level) waits for the next input. Expressions entered while stopped are evaluated within the dynamic bindings of the place where it stopped. An error there opens the next level.
+  - Entering a number or a name (an unambiguous abbreviation is enough) calls `invoke-restart-interactively`. Each level has its own `abort`, and the last `abort` returns to the top level. The end of input acts as `abort`, going back one level at a time.
+  - An unbound variable offers `continue` (read it again), `use-value` and `store-value`. The additional restarts that SBCL offers for undefined functions, for printing unreadable values and for an extra closing parenthesis do not exist.
+  - While stopped, the printer and reader variables are bound to the same values as in SBCL 2.6.11 (base 10, `*print-length*` 12, `*print-level*` 6, the standard readtable and so on). `*package*`, `*print-pretty*` and user variables keep the values of the place where it stopped. Continuing with a restart brings back the original bindings.
+  - Stack overflows and heap exhaustion do not stop; they are reported and control returns to the top level (SBCL stops).
+  - The variables `-`, `+`, `++`, `+++`, `*`, `**`, `***`, `/`, `//` and `///` are updated as described in CLHS 25.1.1.
 - An unhandled `warning` is written to `*error-output*` as `WARNING: report` and execution continues (as in SBCL). The `muffle-warning` restart stops it.
 
 ---
@@ -1607,6 +1615,18 @@ Passing the same tests with the VM only and with native code only does not find 
 - The same benchmarks are also run on SBCL as reference values for comparison (with the optimization settings stated).
 - **When a change that lowers performance is introduced, record the measurement values and the reason** (basic design §17).
 - **Reconsidering the GC method** (review #21): 1.0 uses a non-moving mark-and-sweep GC, but in Phase 30 we measure the share of GC time and the pause time in workloads that mix long-lived data and short-lived conses (assuming curriculum data processing and long REPL sessions). **If GC time exceeds a certain share of execution time (initial proposal 20%), we reconsider introducing generational GC before 1.0.**
+  - **Results** (2026-12-27, Phase 30, ReleaseFast, x86_64-windows): some workloads exceed the 20% limit. The longest pause was 236 ms.
+
+    | Workload | Share of GC | Average pause |
+    |---|---|---|
+    | Data processing, 1,000 live records | 5.3% | 0.52 ms |
+    | Same, 10,000 records | 14.4% | 1.51 ms |
+    | Same, 50,000 records | 24.9% | 6.56 ms |
+    | Same, 200,000 records | 26.3% | 27.18 ms |
+    | Repeated definition and evaluation in the REPL, results kept | 35.8% | 61.68 ms |
+    | Short-lived conses only | 9.7% | 0.82 ms |
+
+  - Raising the threshold that starts a GC from 2 to 4 times the live size lowers the 50,000-record, 200,000-record and REPL workloads to 15.3%, 16.5% and 21.2%, but the pauses do not get shorter and peak memory grows from 1,092 MB to 2,817 MB. The implementation has not been changed.
 - **Criterion for GC pause time** (basic design v0.4 §5.2): for real-time work (an emulator outputs a picture and sound about every 16 milliseconds, once per frame), Phase 44 measures the time of one pause and sets the criterion.
 
 ---

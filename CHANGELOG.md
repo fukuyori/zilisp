@@ -26,6 +26,9 @@
 - `describe`, `describe-object`, `inspect`, `apropos`, `apropos-list`, `room` and `disassemble` (VM bytecode).
 - `trace` and `untrace` (the same output format as SBCL; options are not supported).
 - `defconstant` and `constantp`.
+- Choosing restarts in the REPL. An error stops right where it happened, and a restart can be chosen by number or name.
+  Expressions can be evaluated while stopped. The behavior of `--script`, `--eval` and `--load` is unchanged.
+- The REPL variables `*`, `**`, `***`, `+`, `++`, `+++`, `/`, `//`, `///` and `-`.
 
 ### Changed
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during

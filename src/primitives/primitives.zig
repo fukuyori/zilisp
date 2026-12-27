@@ -561,7 +561,10 @@ pub const sys_table = [_]Entry{
     .{ .name = "%RECORD-CLASS", .impl = conditions.sysRecordClass, .min = 1, .max = 1 },
     .{ .name = "%RECORD-SLOTS", .impl = conditions.sysRecordSlots, .min = 1, .max = 1 },
     .{ .name = "%OBJECT-ADDRESS", .impl = conditions.sysObjectAddress, .min = 1, .max = 1 },
-    .{ .name = "%UNHANDLED-CONDITION", .impl = conditions.sysUnhandledCondition, .min = 3, .max = 3 },
+    .{ .name = "%REPL-READ", .impl = conditions.sysReplRead, .min = 0, .max = 0 },
+    .{ .name = "%REPL-PRINT", .impl = conditions.sysReplPrint, .min = 1, .max = 1 },
+    .{ .name = "%RAW-SYMBOL-VALUE", .impl = functions.rawSymbolValue, .min = 1, .max = 1 },
+    .{ .name = "%UNHANDLED-CONDITION", .impl = conditions.sysUnhandledCondition, .min = 1, .max = 1 },
     .{ .name = "%EXIT", .impl = conditions.sysExit, .min = 2, .max = 2 },
     // 構造体（Phase 26）
     .{ .name = "%MAKE-STRUCTURE", .impl = structures.sysMakeStructure, .min = 1, .max = any },

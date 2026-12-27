@@ -59,11 +59,28 @@ pub fn sysObjectAddress(th: *Thread, args: []const Value) Value {
     return Value.fromFixnum(@intCast(addr));
 }
 
-/// ZILISP-SYSTEM::%UNHANDLED-CONDITION condition report restarts：handler が受け止めなかった condition を記録して、
+/// ZILISP-SYSTEM::%UNHANDLED-CONDITION condition：handler が受け止めなかった condition を記録して、
 /// トップレベルまで戻る（invoke-debugger の最後。Value.unwind を返す）
 pub fn sysUnhandledCondition(th: *Thread, args: []const Value) Value {
     if (!isRecord(args[0])) return th.typeError(args[0], sym(th, "CONDITION"));
-    return th.unhandledCondition(args[0], args[1], args[2]);
+    return th.unhandledCondition(args[0]);
+}
+
+/// 読み取りと印字も評価と同じ abort の内側で行う。read は一つのフォームにつき一度だけ。
+pub fn sysReplRead(th: *Thread, _: []const Value) Value {
+    if (th.debugger) |*d| {
+        if (d.read) |read| {
+            d.read = null;
+            return read(d.reader, th);
+        }
+    }
+    return th.signal(.control_error, "REPL の入力を待っていません", Value.unbound, Value.unbound);
+}
+
+pub fn sysReplPrint(th: *Thread, args: []const Value) Value {
+    if (!@import("streams.zig").printTo(th, th.out, args[0], true)) return Value.unwind;
+    th.out.writeByte('\n') catch return th.outOfMemory();
+    return Value.nil;
 }
 
 pub fn sysExit(th: *Thread, args: []const Value) Value {

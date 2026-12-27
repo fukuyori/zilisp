@@ -304,6 +304,7 @@ const P = struct {
                 try p.body(z.imag, depth);
                 return w.writeByte(')');
             },
+            .environment => return w.writeAll("#<ENVIRONMENT>"),
             .random_state => {
                 try w.writeAll("#S(COMMON-LISP:RANDOM-STATE");
                 for (Runtime.statePtr(v).words) |word| try w.print(" #x{X}", .{word});

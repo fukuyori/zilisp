@@ -19,33 +19,36 @@ pub fn eval(th: *Thread, form: Value) Value {
     return evalIn(th, form, null);
 }
 
-// トップレベルの locally は宣言を引き継いで本体を順に展開・実行する。
-const Local = struct { declarations: Value, end: Value, parent: ?*const Local };
+const Scope = resolver_mod.Scope;
+const api = @import("../primitives/macros.zig");
 
-fn evalIn(th: *Thread, form: Value, local: ?*const Local) Value {
+pub fn evalIn(th: *Thread, form: Value, local: ?*const Scope) Value {
     const rt = th.rt;
     const root = rt.roots.register(form) catch return th.outOfMemory();
     defer _ = rt.roots.unregister(root);
     var f = form;
-    while (f.isCons()) {
-        const head = Runtime.consPtr(f).car;
-        if (head == rt.syms.locally) {
-            const declarations = Runtime.consPtr(f).cdr;
-            var body = declarations;
-            while (body.isCons()) {
-                const d = Runtime.consPtr(body).car;
-                if (!d.isCons() or Runtime.consPtr(d).car != rt.syms.declare) break;
-                body = Runtime.consPtr(body).cdr;
-            }
-            if (!body.isCons()) break;
-            const inner: Local = .{ .declarations = declarations, .end = body, .parent = local };
-            var result = Value.nil;
-            while (body.isCons()) : (body = Runtime.consPtr(body).cdr) {
-                result = evalIn(th, Runtime.consPtr(body).car, &inner);
-                if (result == Value.unwind) return result;
-            }
-            if (body != Value.nil) return th.signal(.program_error, "LOCALLY の本体がドット対です", f, Value.unbound);
-            return result;
+    while (true) {
+        const symbol = !f.isCons();
+        const head = if (symbol) f else Runtime.consPtr(f).car;
+        if (symbol) {
+            if (!f.isOther() or Runtime.kindOf(f) != .symbol) break;
+            const value = api.expansion(rt, local, f, true);
+            if (value == Value.unbound) break;
+            f = api.invoke(th, local, value, f, true);
+            if (f == Value.unwind) return f;
+            _ = rt.roots.set(root, f);
+            continue;
+        }
+        if (head == rt.syms.locally or head == rt.syms.macrolet or head == rt.syms.@"symbol-macrolet") {
+            var pins = codegen.Pins.init(rt) catch return th.outOfMemory();
+            defer pins.deinit();
+            var arena: std.heap.ArenaAllocator = .init(rt.gpa);
+            defer arena.deinit();
+            var r = resolver_mod.Resolver.init(th, arena.allocator(), &pins);
+            return r.evalLocal(f, local) catch |err| return switch (err) {
+                error.LispError => Value.unwind,
+                error.OutOfMemory => th.outOfMemory(),
+            };
         }
         if (head == rt.syms.progn) {
             // 本体が空なら NIL 1 つ（前の多値を残さない。Codex のレビュー P25 14回目）
@@ -73,11 +76,9 @@ fn evalIn(th: *Thread, form: Value, local: ?*const Local) Value {
         }
         // マクロなら展開して、その結果をトップレベルのフォームとして続ける
         if (!(head == Value.nil or (head.isOther() and Runtime.kindOf(head) == .symbol))) break;
-        const s = rt.symbolPtr(head);
-        const SF = @import("../values/object.zig").SymbolFlags;
-        if (!s.hasFlag(SF.macro) or s.function == Value.unbound) break;
-        const argv = [_]Value{ f, Value.nil };
-        const expansion = th.call(s.function, &argv);
+        const function_value = api.expansion(rt, local, head, false);
+        if (function_value == Value.unbound) break;
+        const expansion = api.invoke(th, local, function_value, f, false);
         if (expansion == Value.unwind) return expansion;
         _ = rt.roots.set(root, expansion);
         f = expansion;
@@ -104,7 +105,7 @@ pub fn compile(th: *Thread, form: Value) Value {
     return compileIn(th, form, null);
 }
 
-fn compileIn(th: *Thread, form: Value, local: ?*const Local) Value {
+fn compileIn(th: *Thread, form: Value, local: ?*const Scope) Value {
     const rt = th.rt;
     // コンパイルの間、フォームを GC のルートにする（IR が持つ定数はフォームから届く：§5.4）
     const root = rt.roots.register(form) catch return th.outOfMemory();
@@ -115,19 +116,8 @@ fn compileIn(th: *Thread, form: Value, local: ?*const Local) Value {
     defer arena.deinit();
 
     var r = resolver_mod.Resolver.init(th, arena.allocator(), &pins);
-    var wrapped = form;
-    var env = local;
-    const b: @import("macros.zig").Builder = .{ .r = &r };
-    while (env) |ctx| : (env = ctx.parent) {
-        var forms: std.ArrayList(Value) = .empty;
-        forms.append(r.arena, rt.syms.locally) catch return th.outOfMemory();
-        var x = ctx.declarations;
-        while (x != ctx.end) : (x = Runtime.consPtr(x).cdr)
-            forms.append(r.arena, Runtime.consPtr(x).car) catch return th.outOfMemory();
-        forms.append(r.arena, wrapped) catch return th.outOfMemory();
-        wrapped = b.list(forms.items) catch return th.outOfMemory();
-    }
-    const lambda = r.toplevel(wrapped) catch |err| return switch (err) {
+    r.outer_scope = local;
+    const lambda = r.toplevel(form) catch |err| return switch (err) {
         error.LispError => Value.unwind,
         error.OutOfMemory => th.outOfMemory(),
     };

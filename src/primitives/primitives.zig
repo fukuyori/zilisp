@@ -497,6 +497,8 @@ pub const sys_table = [_]Entry{
     .{ .name = "%PROCLAIM-INLINE", .impl = functions.sysProclaimInline, .min = 2, .max = 2 },
     .{ .name = "%PROCLAIM-SPECIAL", .impl = functions.sysProclaimSpecial, .min = 1, .max = 2 },
     .{ .name = "%VALID-TYPE-SHAPE-P", .impl = types.validTypeShapeP, .min = 1, .max = 1 },
+    .{ .name = "%SET-MACRO", .impl = macros.setMacro, .min = 2, .max = 3 },
+    .{ .name = "%SYMBOL-MACRO", .impl = macros.defineSymbolMacro, .min = 2, .max = 2 },
     .{ .name = "%DEFMACRO", .impl = macros.sysDefmacro, .min = 2, .max = 3 },
     .{ .name = "%DBIND-ERROR", .impl = macros.sysDbindError, .min = 2, .max = 2 },
     .{ .name = "%GETF-KEY", .impl = macros.sysGetfKey, .min = 2, .max = 2 },
@@ -583,6 +585,7 @@ pub fn install(rt: *Runtime) runtime.Error!void {
         const sym = try rt.intern(rt.sys, e.name);
         rt.symbolPtr(sym).function = try function.makeNative(rt, sym, e.impl, e.min, e.max);
     }
+    rt.symbolPtr(rt.syms.@"*macroexpand-hook*").value = rt.symbolPtr(rt.syms.funcall).function;
     rt.sys_defun = rt.findSymbol(rt.sys, "%DEFUN").?.symbol;
     rt.sys_proclaim_special = rt.findSymbol(rt.sys, "%PROCLAIM-SPECIAL").?.symbol;
     rt.sys_defmacro = rt.findSymbol(rt.sys, "%DEFMACRO").?.symbol;
@@ -597,6 +600,7 @@ pub fn install(rt: *Runtime) runtime.Error!void {
     rt.sys_print_record = try rt.intern(rt.sys, "%PRINT-RECORD");
     rt.sys_read_structure = try rt.intern(rt.sys, "%READ-STRUCTURE");
     rt.sys_check_structure = try rt.intern(rt.sys, "%CHECK-STRUCTURE-SLOTS");
+    rt.sys_compiler_definition = try rt.intern(rt.sys, "%COMPILER-MACRO-DEFINITION");
     rt.sys_define_type = try rt.intern(rt.sys, "%DEFINE-TYPE");
     rt.sys_deftype = try rt.intern(rt.sys, "%DEFTYPE");
     rt.sys_class_key = try rt.intern(rt.sys, "%CLASS");
@@ -607,7 +611,7 @@ pub fn install(rt: *Runtime) runtime.Error!void {
     // マクロの印は残す（funcall できない）が、「未実装」の印は外す
     for ([_]Value{ rt.syms.defun, rt.syms.defvar, rt.syms.defparameter, rt.syms.defmacro, rt.syms.@"destructuring-bind", rt.syms.@"multiple-value-bind", rt.syms.@"multiple-value-list" }) |m| rt.symbolPtr(m).header.flags &= ~SymbolFlags.unimplemented;
     // Resolver が直接解釈する特殊演算子
-    for ([_]Value{ rt.syms.locally, rt.syms.the, rt.syms.@"load-time-value", rt.syms.progv, rt.syms.@"eval-when", rt.syms.@"multiple-value-prog1", rt.syms.@"multiple-value-call", rt.syms.block, rt.syms.@"return-from", rt.syms.@"catch", rt.syms.throw, rt.syms.@"unwind-protect", rt.syms.tagbody, rt.syms.go }) |op| rt.symbolPtr(op).header.flags &= ~SymbolFlags.unimplemented;
+    for ([_]Value{ rt.syms.macrolet, rt.syms.@"symbol-macrolet", rt.syms.locally, rt.syms.the, rt.syms.@"load-time-value", rt.syms.progv, rt.syms.@"eval-when", rt.syms.@"multiple-value-prog1", rt.syms.@"multiple-value-call", rt.syms.block, rt.syms.@"return-from", rt.syms.@"catch", rt.syms.throw, rt.syms.@"unwind-protect", rt.syms.tagbody, rt.syms.go }) |op| rt.symbolPtr(op).header.flags &= ~SymbolFlags.unimplemented;
 }
 
 test {

@@ -13,6 +13,11 @@
   `(sqrt -1)` や `(log -1)` は複素数を返す。
 - `signum`、双曲線関数 `sinh`・`cosh`・`tanh`・`asinh`・`acosh`・`atanh`、`rationalize`。
 - 乱数 `random`・`*random-state*`・`make-random-state`・`random-state-p`（xoshiro256++。起動するたびに同じ列から始まる）。
+- 局所のマクロ `macrolet`・`symbol-macrolet` と、大域のシンボルマクロ `define-symbol-macro`。
+- `&environment` の値と `*macroexpand-hook*`。`macroexpand`・`macroexpand-1`・`macro-function`・`get-setf-expansion` と、
+  `setf`・`incf`・`push` など場所を受け取るマクロが、局所のマクロを展開する。`(setf macro-function)`。
+- `define-compiler-macro`・`compiler-macro-function`、`define-modify-macro`、`compile`。
+- `with-slots`・`with-accessors`。`slot-value` は構造体のインスタンスにも使える。
 
 ### Changed
 - 関数の中の誤ったフォーム（形の誤り、見えない `return-from`・`go`、マクロの展開中のエラー）があっても関数を定義し、

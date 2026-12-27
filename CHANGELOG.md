@@ -15,6 +15,11 @@
 - `signum`, the hyperbolic functions `sinh`, `cosh`, `tanh`, `asinh`, `acosh` and `atanh`, and `rationalize`.
 - Random numbers: `random`, `*random-state*`, `make-random-state` and `random-state-p` (xoshiro256++; every run starts with the
   same sequence).
+- Local macros with `macrolet` and `symbol-macrolet`, and global symbol macros with `define-symbol-macro`.
+- The value of `&environment`, and `*macroexpand-hook*`. `macroexpand`, `macroexpand-1`, `macro-function`, `get-setf-expansion`
+  and the macros that take places (`setf`, `incf`, `push` and others) expand local macros. `(setf macro-function)`.
+- `define-compiler-macro` and `compiler-macro-function`, `define-modify-macro`, and `compile`.
+- `with-slots` and `with-accessors`. `slot-value` also works on structure instances.
 
 ### Changed
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during

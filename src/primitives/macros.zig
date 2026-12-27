@@ -95,18 +95,97 @@ pub fn sysCheckKeys(th: *Thread, args: []const Value) Value {
     return Value.nil;
 }
 
-/// form を1回だけ展開する。展開したら expanded に真を書く
-fn expand1(th: *Thread, form: Value, expanded: *bool) Value {
+const Scope = @import("../compiler/resolver.zig").Scope;
+
+// Scope は Resolver が所有する。呼び出しを抜けるときに必ず切り離す。
+const Environment = extern struct {
+    header: object.ObjHeader = .{ .kind = .environment },
+    scope: ?*const Scope,
+};
+
+fn environment(v: Value) ?*const Scope {
+    if (!v.isOther() or Runtime.kindOf(v) != .environment) return null;
+    const e: *Environment = @ptrCast(@alignCast(v.pointer()));
+    return e.scope;
+}
+
+pub fn property(rt: *Runtime, name: Value, key: []const u8) Value {
+    var x = rt.symbolPtr(name).plist;
+    if (!x.isCons()) return Value.unbound;
+    const indicator = (rt.findSymbol(rt.sys, key) orelse return Value.unbound).symbol;
+    while (x.isCons()) {
+        const pair = Runtime.consPtr(x);
+        if (!pair.cdr.isCons()) break;
+        const tail = Runtime.consPtr(pair.cdr);
+        if (pair.car == indicator) return tail.car;
+        x = tail.cdr;
+    }
+    return Value.unbound;
+}
+
+pub fn defineSymbolMacro(th: *Thread, args: []const Value) Value {
+    const rt = th.rt;
+    const name = args[0];
+    if (!isSymbol(name)) return th.typeError(name, rt.syms.symbol);
+    const sym = rt.symbolPtr(name);
+    if (name == Value.nil or sym.hasFlag(SymbolFlags.special | SymbolFlags.constant | SymbolFlags.keyword))
+        return th.signal(.program_error, "特殊変数・定数はシンボルマクロにできません", name, Value.unbound);
+    const key = rt.intern(rt.sys, "%SYMBOL-MACRO") catch return th.outOfMemory();
+    const put = rt.findSymbol(rt.sys, "%PUT").?.symbol;
+    if (th.call(put, &.{ name, key, args[1] }) == Value.unwind) return Value.unwind;
+    sym.header.flags |= SymbolFlags.global_symbol_macro;
+    return name;
+}
+
+pub fn setMacro(th: *Thread, args: []const Value) Value {
+    if (args.len == 3 and args[2] != Value.nil)
+        return th.signal(.simple_error, "局所環境でマクロ関数を設定できません", args[1], Value.unbound);
+    if (!args[0].isFunctionPointer()) return th.typeError(args[0], th.rt.syms.function);
+    if (sysDefmacro(th, &.{ args[1], args[0] }) == Value.unwind) return Value.unwind;
+    return args[0];
+}
+
+pub fn invoke(th: *Thread, scope: ?*const Scope, function: Value, form: Value, symbol: bool) Value {
+    const rt = th.rt;
+    if (scope) |sc| {
+        if (sc.hasBindings()) {
+            const e = rt.heap.create(Environment, 0) catch return th.outOfMemory();
+            e.* = .{ .scope = sc };
+            defer e.scope = null;
+            const env = Value.fromPointer(e, .other);
+            const root = rt.roots.register(env) catch return th.outOfMemory();
+            defer _ = rt.roots.unregister(root);
+            return invokeIn(th, function, form, env, symbol);
+        }
+    }
+    return invokeIn(th, function, form, Value.nil, symbol);
+}
+
+fn invokeIn(th: *Thread, function: Value, form: Value, env: Value, symbol: bool) Value {
+    const rt = th.rt;
+    const hook = rt.symbolPtr(rt.syms.@"*macroexpand-hook*").value;
+    if (hook == rt.symbolPtr(rt.syms.funcall).function or hook == rt.syms.funcall)
+        return if (symbol) function else th.call(function, &.{ form, env });
+    const f = if (symbol) th.call(rt.findSymbol(rt.sys, "%SYMBOL-EXPANDER").?.symbol, &.{function}) else function;
+    if (f == Value.unwind) return f;
+    return th.call(hook, &.{ f, form, env });
+}
+
+pub fn expansion(rt: *Runtime, scope: ?*const Scope, name: Value, symbol: bool) Value {
+    if (scope) |sc| if (sc.binding(name, symbol)) |v| return v;
+    const s = rt.symbolPtr(name);
+    if (symbol) return if (s.hasFlag(SymbolFlags.global_symbol_macro)) property(rt, name, "%SYMBOL-MACRO") else Value.unbound;
+    return if (s.hasFlag(SymbolFlags.macro)) s.function else Value.unbound;
+}
+
+fn expand1(th: *Thread, form: Value, env: Value, expanded: *bool) Value {
     expanded.* = false;
-    if (!form.isCons()) return form;
-    const head = Runtime.consPtr(form).car;
+    const head = if (form.isCons()) Runtime.consPtr(form).car else form;
     if (!isSymbol(head) or head == Value.nil) return form;
-    const s = th.rt.symbolPtr(head);
-    if (!s.hasFlag(SymbolFlags.macro) or s.function == Value.unbound) return form;
-    const argv = [_]Value{ form, Value.nil };
-    const r = th.call(s.function, &argv);
-    if (r != Value.unwind) expanded.* = true;
-    return r;
+    const f = expansion(th.rt, environment(env), head, !form.isCons());
+    if (f == Value.unbound) return form;
+    expanded.* = true;
+    return invokeIn(th, f, form, env, !form.isCons());
 }
 
 /// 2つ目の値を置く（多値の受け取りは Phase 17。今は主値だけが使われる）
@@ -116,10 +195,10 @@ fn twoValues(th: *Thread, primary: Value, second: Value) Value {
     return primary;
 }
 
-/// macroexpand-1 フォーム [環境]（環境は Phase 15 では大域の環境だけ）
+/// macroexpand-1 フォーム [環境]
 pub fn macroexpand1(th: *Thread, args: []const Value) Value {
     var expanded = false;
-    const r = expand1(th, args[0], &expanded);
+    const r = expand1(th, args[0], if (args.len > 1) args[1] else Value.nil, &expanded);
     if (r == Value.unwind) return r;
     return twoValues(th, r, th.rt.boolean(expanded));
 }
@@ -129,7 +208,7 @@ pub fn macroexpand(th: *Thread, args: []const Value) Value {
     var any = false;
     while (true) {
         var expanded = false;
-        const r = expand1(th, form, &expanded);
+        const r = expand1(th, form, if (args.len > 1) args[1] else Value.nil, &expanded);
         if (r == Value.unwind) return r;
         if (!expanded) break;
         any = true;
@@ -142,9 +221,8 @@ pub fn macroexpand(th: *Thread, args: []const Value) Value {
 pub fn macroFunction(th: *Thread, args: []const Value) Value {
     const name = args[0];
     if (!isSymbol(name)) return th.typeError(name, th.rt.syms.symbol);
-    const s = th.rt.symbolPtr(name);
-    if (s.hasFlag(SymbolFlags.macro) and s.function != Value.unbound) return s.function;
-    return Value.nil;
+    const f = expansion(th.rt, if (args.len > 1) environment(args[1]) else null, name, false);
+    return if (f == Value.unbound) Value.nil else f;
 }
 
 /// gensym [接頭辞]：#:G番号 の uninterned のシンボル。番号は *gensym-counter*（CLHS gensym）

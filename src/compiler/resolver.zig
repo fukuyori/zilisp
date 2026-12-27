@@ -31,7 +31,7 @@ const Lambda = ir.Lambda;
 pub const Error = error{ LispError, OutOfMemory };
 
 /// inline・notinline の宣言（§5.3：尊重する）
-const InlineDecl = struct { sym: Value, notinline: bool };
+const InlineDecl = struct { sym: Value, notinline: bool, setf: bool = false };
 
 /// 本体の先頭の宣言のうち、意味に影響するもの
 const Decls = struct {
@@ -55,7 +55,13 @@ const BlockBinding = struct { name: Value, blk: *ir.Block };
 const TagBinding = struct { name: Value, tb: *ir.Tagbody, index: u32 };
 
 /// レキシカルな範囲（let・lambda・flet・labels ごとに1つ）
-const Scope = struct {
+const expansion_api = @import("../primitives/macros.zig");
+const MacroBinding = struct { name: Value, expansion: Value };
+
+pub const Scope = struct {
+    macros: []const MacroBinding = &.{},
+    symbols: []const MacroBinding = &.{},
+
     parent: ?*const Scope,
     lambda: *Lambda,
     vars: []const *Var,
@@ -71,15 +77,42 @@ const Scope = struct {
     /// 実行時の脱出にする（cleanup の実行と、止まっている脱出の取り消しを、ランタイムで行うため）
     barrier: bool = false,
 
+    pub fn hasBindings(scope: *const Scope) bool {
+        var current: ?*const Scope = scope;
+        while (current) |sc| : (current = sc.parent) {
+            if (sc.vars.len + sc.fns.len + sc.macros.len + sc.symbols.len != 0) return true;
+        }
+        return false;
+    }
+
+    // null は大域へ続く。unbound は局所の変数・関数が外側の展開を隠す。
+    pub fn binding(scope: *const Scope, name: Value, symbol: bool) ?Value {
+        var current: ?*const Scope = scope;
+        while (current) |sc| : (current = sc.parent) {
+            for (if (symbol) sc.symbols else sc.macros) |m| if (m.name == name) return m.expansion;
+            if (symbol) {
+                for (sc.vars) |v| if (v.name == name) return Value.unbound;
+            } else {
+                for (sc.fns) |f| if (f.name == name) return Value.unbound;
+            }
+        }
+        return null;
+    }
+
     /// 関数 sym が notinline と宣言されているか（内側の範囲の宣言が優先）
     fn isNotinline(scope: *const Scope, rt: *Runtime, sym: Value) bool {
+        return scope.notinlineName(rt, sym, false);
+    }
+
+    fn notinlineName(scope: *const Scope, rt: *Runtime, sym: Value, setf: bool) bool {
         var s: ?*const Scope = scope;
         while (s) |sc| : (s = sc.parent) {
             var i = sc.inline_decls.len;
             while (i > 0) : (i -= 1) {
-                if (sc.inline_decls[i - 1].sym == sym) return sc.inline_decls[i - 1].notinline;
+                if (sc.inline_decls[i - 1].sym == sym and sc.inline_decls[i - 1].setf == setf) return sc.inline_decls[i - 1].notinline;
             }
         }
+        if (setf) return expansion_api.property(rt, sym, "%SETF-NOTINLINE") == rt.t;
         return rt.symbolPtr(sym).hasFlag(SymbolFlags.notinline);
     }
 };
@@ -92,10 +125,12 @@ pub const Resolver = struct {
     pins: *codegen.Pins,
     /// 今から解決するフォームがトップレベルのフォームか（CLHS 3.2.3.1：トップレベルの progn の中のフォームもトップレベル）
     at_toplevel: bool = false,
+    outer_scope: ?*const Scope = null,
     /// ファイル全体を先にコンパイルする（compile-file の意味。ネイティブバックエンド）。偽なら eval の意味（VM）。
     /// eval-when の扱いが変わる（CLHS 3.2.3.1）
     compile_file: bool = false,
     in_function: bool = false,
+    compiled_context: bool = false,
     // 外側の変数・脱出先・中間の lambda に加えた変更も、フォームを捨てるときに戻す。
     undo: std.ArrayList(Undo) = .empty,
     load_values: std.ArrayList(LoadValue) = .empty,
@@ -138,7 +173,7 @@ pub const Resolver = struct {
     pub fn toplevel(r: *Resolver, form: Value) Error!*Lambda {
         const l = try r.arena.create(Lambda);
         l.* = .{ .parent = null };
-        const scope: Scope = .{ .parent = null, .lambda = l, .vars = &.{} };
+        const scope: Scope = .{ .parent = r.outer_scope, .lambda = l, .vars = &.{} };
         r.at_toplevel = true;
         l.body = try r.resolve(form, &scope);
         r.at_toplevel = false;
@@ -199,6 +234,7 @@ pub const Resolver = struct {
     fn lookupFn(scope: *const Scope, name: Value) ?*Var {
         var s: ?*const Scope = scope;
         while (s) |sc| : (s = sc.parent) {
+            for (sc.macros) |m| if (m.name == name) return null;
             var i = sc.fns.len;
             while (i > 0) : (i -= 1) {
                 if (sc.fns[i - 1].name == name) return sc.fns[i - 1].v;
@@ -207,9 +243,13 @@ pub const Resolver = struct {
         return null;
     }
 
-    fn lookup(scope: *const Scope, name: Value) ?*Var {
+    fn lookup(scope: *const Scope, name: Value, expansion: *Value) ?*Var {
         var s: ?*const Scope = scope;
         while (s) |sc| : (s = sc.parent) {
+            for (sc.symbols) |m| if (m.name == name) {
+                expansion.* = m.expansion;
+                return null;
+            };
             var i = sc.vars.len;
             while (i > 0) : (i -= 1) {
                 if (sc.vars[i - 1].name == name) return sc.vars[i - 1];
@@ -221,6 +261,12 @@ pub const Resolver = struct {
     /// 変数 v を、lambda `from` の中から参照する。外側の lambda の変数なら、途中の lambda すべてに捕捉を登録する
     fn reference(r: *Resolver, v: *Var, from: *Lambda) Error!void {
         if (v.owner == from) return;
+        // 別の Resolver の字句束縛は外側のマクロを隠すが、展開関数から捕捉できない。
+        if (r.outer_scope != null) {
+            var owner = from.parent;
+            while (owner) |lam| : (owner = lam.parent) if (lam == v.owner) break;
+            if (owner == null) return r.failForm("展開時に外側の局所変数・局所関数は参照できません", v.name);
+        }
         try r.mark(&v.captured);
         var l: ?*Lambda = from;
         while (l) |lam| : (l = lam.parent) {
@@ -304,7 +350,7 @@ pub const Resolver = struct {
         if (id == y.@"inline" or id == y.notinline) {
             const names = try r.listItems(Runtime.consPtr(spec).cdr, "宣言の形が正しくありません");
             for (names) |n| {
-                // (setf 名前) の関数は Phase 16 で扱う。今は高速経路の対象にならないので記録しない
+                if (r.setfName(n)) |sym| try decls.inlines.append(r.arena, .{ .sym = sym, .notinline = id == y.notinline, .setf = true });
                 if (isSymbol(n)) try decls.inlines.append(r.arena, .{ .sym = n, .notinline = id == y.notinline });
             }
         }
@@ -434,11 +480,17 @@ pub const Resolver = struct {
         if (s.hasFlag(SymbolFlags.keyword)) return r.node(.{ .constant = sym });
         if (s.hasFlag(SymbolFlags.constant) and s.value != Value.unbound) return r.node(.{ .constant = s.value });
         if (!s.hasFlag(SymbolFlags.special)) {
-            if (lookup(scope, sym)) |v| {
+            var expansion = Value.unbound;
+            if (lookup(scope, sym, &expansion)) |v| {
                 if (!v.special) {
                     try r.reference(v, scope.lambda);
                     return r.node(.{ .lex_ref = v });
                 }
+            } else {
+                if (expansion == Value.unbound and s.hasFlag(SymbolFlags.global_symbol_macro))
+                    expansion = expansion_api.property(r.rt, sym, "%SYMBOL-MACRO");
+                if (expansion != Value.unbound)
+                    return r.resolve(try r.macroexpand(sym, expansion, scope), scope);
             }
         }
         // 特殊変数（範囲の中の special 宣言を含む）、または宣言のない自由変数（大域の値。SBCL と同じく特殊変数として参照する）
@@ -460,6 +512,11 @@ pub const Resolver = struct {
         const args = try r.listItems(Runtime.consPtr(form).cdr, "フォームがドット対で終わっています");
         const y = r.rt.syms;
 
+        const compiled = r.compiled_context;
+        defer r.compiled_context = compiled;
+        // SBCL の eval でも字句束縛を含むフォームはコンパイル対象になる。
+        if (head == y.let or head == y.@"let*" or head == y.flet or head == y.labels or head == y.@"multiple-value-bind")
+            r.compiled_context = true;
         if (isSymbol(head)) {
             if (head == y.quote) {
                 if (args.len != 1) return r.fail(.program_error, "QUOTE の引数は1つです", form);
@@ -484,10 +541,21 @@ pub const Resolver = struct {
                 if (args.len < 1 or args.len > 2) return r.failForm("LOAD-TIME-VALUE の引数は1つか2つです", form);
                 return r.loadTimeValue(args[0], scope);
             }
+            if (head == y.macrolet or head == y.@"symbol-macrolet") {
+                if (args.len == 0) return r.failForm("局所マクロの定義の並びが必要です", form);
+                const inner = try r.localMacros(scope, args[0], head == y.macrolet, scope.lambda);
+                const b: macros.Builder = .{ .r = r };
+                r.at_toplevel = toplevel_form;
+                return r.resolve(try b.listStar(&.{y.locally}, Runtime.consPtr(Runtime.consPtr(form).cdr).cdr), &inner);
+            }
             if (head == y.progn or head == y.locally) {
                 var decls: Decls = .{};
                 const body = if (head == y.locally) try r.parseBody(args, false, &decls) else args;
                 const inner: Scope = .{ .parent = scope, .lambda = scope.lambda, .vars = try r.scopeVars(&.{}, &decls, scope.lambda), .inline_decls = decls.inlines.items };
+                for (decls.specials.items) |name| {
+                    if (expansion_api.expansion(r.rt, scope, name, true) != Value.unbound)
+                        return r.failForm("シンボルマクロを SPECIAL と宣言できません", name);
+                }
                 const env = if (head == y.locally) &inner else scope;
                 if (body.len == 0) return r.node(.{ .constant = Value.nil });
                 if (!toplevel_form) return r.resolveBody(body, env);
@@ -509,7 +577,7 @@ pub const Resolver = struct {
             if (head == y.defvar) return r.resolveDefvar(form, args, scope, false, toplevel_form);
             if (head == y.defparameter) return r.resolveDefvar(form, args, scope, true, toplevel_form);
             if (head == y.progv) return r.resolveProgv(form, args, scope);
-            if (head == y.defmacro or head == r.rt.sys_define_type) return r.resolveDefmacro(form, args, scope, toplevel_form, head == r.rt.sys_define_type);
+            if (head == y.defmacro or head == r.rt.sys_compiler_definition or head == r.rt.sys_define_type) return r.resolveDefmacro(form, args, scope, toplevel_form, head == r.rt.sys_define_type);
             if (head == y.@"eval-when") return r.resolveEvalWhen(form, args, scope, toplevel_form);
             if (head == y.@"multiple-value-bind") return r.resolveMvBind(form, args, scope);
             if (head == y.@"multiple-value-list") {
@@ -569,10 +637,11 @@ pub const Resolver = struct {
             const s = r.rt.symbolPtr(head);
             if (s.hasFlag(SymbolFlags.special_operator))
                 return r.fail(.unimplemented, "この特殊演算子は未実装です", head);
-            if (s.hasFlag(SymbolFlags.macro)) {
-                if (s.function == Value.unbound) return r.fail(.unimplemented, "このマクロは未実装です", head);
+            const local = scope.binding(head, false);
+            if (local != null or s.hasFlag(SymbolFlags.macro)) {
+                if ((local orelse s.function) == Value.unbound) return r.fail(.unimplemented, "このマクロは未実装です", head);
                 // マクロを展開して、その結果を解決する。トップレベルのフォームの展開結果もトップレベル（CLHS 3.2.3.1）
-                const expansion = try r.macroexpand(form, s.function);
+                const expansion = try r.macroexpand(form, local orelse s.function, scope);
                 // VM はトップレベルの PROGN 全体を実行前に解決する。後続の束縛と
                 // 呼び出しに効く印だけを先に付ける。compile-file では EVAL-WHEN が実行する。
                 if (head == y.declaim and toplevel_form and !r.compile_file)
@@ -580,6 +649,12 @@ pub const Resolver = struct {
                 r.at_toplevel = toplevel_form;
                 defer r.at_toplevel = false;
                 return r.resolve(expansion, scope);
+            }
+            if (r.compile_file or r.in_function or r.compiled_context) {
+                if (try r.compilerExpansion(form, head, args, scope)) |expanded| {
+                    r.at_toplevel = toplevel_form;
+                    return r.resolve(expanded, scope);
+                }
             }
             return r.resolveCall(head, args, scope);
         }
@@ -605,7 +680,7 @@ pub const Resolver = struct {
                 if (!isSymbol(name)) continue;
                 const s = r.rt.symbolPtr(name);
                 if (id == y.special) {
-                    if (name != Value.nil and s.package != r.rt.cl.obj and !s.hasFlag(SymbolFlags.constant | SymbolFlags.keyword))
+                    if (name != Value.nil and s.package != r.rt.cl.obj and !s.hasFlag(SymbolFlags.constant | SymbolFlags.keyword | SymbolFlags.global_symbol_macro))
                         s.header.flags |= SymbolFlags.special;
                 } else if (id == y.notinline) {
                     s.header.flags |= SymbolFlags.notinline;
@@ -646,6 +721,27 @@ pub const Resolver = struct {
         return null;
     }
 
+    fn compilerExpansion(r: *Resolver, form: Value, head: Value, args: []Value, scope: *const Scope) Error!?Value {
+        const y = r.rt.syms;
+        var name = head;
+        if (head == y.funcall and args.len > 0 and args[0].isCons()) {
+            const arg = Runtime.consPtr(args[0]);
+            if ((arg.car == y.function or arg.car == y.quote) and arg.cdr.isCons()) {
+                const tail = Runtime.consPtr(arg.cdr);
+                if (tail.cdr != Value.nil) return null;
+                name = tail.car;
+                if (arg.car == y.function and scope.binding(name, false) != null) return null;
+            }
+        }
+        const setf = r.setfName(name);
+        const sym = setf orelse name;
+        if (!isSymbol(sym) or sym == Value.nil or scope.notinlineName(r.rt, sym, setf != null)) return null;
+        const f = expansion_api.property(r.rt, sym, if (setf != null) "%SETF-COMPILER-MACRO" else "%COMPILER-MACRO");
+        if (f == Value.unbound or f == Value.nil) return null;
+        const expanded = try r.macroexpand(form, f, scope);
+        return if (expanded == form) null else expanded;
+    }
+
     fn resolveCall(r: *Resolver, sym: Value, args: []const Value, scope: *const Scope) Error!*Node {
         const nodes = try r.resolveArgs(args, scope);
         if (r.primFor(sym, args.len, scope)) |op| return r.node(.{ .prim = .{ .op = op, .args = nodes } });
@@ -670,6 +766,7 @@ pub const Resolver = struct {
                 try r.reference(v, scope.lambda);
                 return r.node(.{ .lex_ref = v });
             }
+            if (scope.binding(name, false) != null) return r.failForm("局所マクロは関数として参照できません", name);
             return r.node(.{ .global_fn = name });
         }
         if (name.isCons() and Runtime.consPtr(name).car == r.rt.syms.lambda)
@@ -887,7 +984,8 @@ pub const Resolver = struct {
         if (args.len < min or args.len > 3) return r.fail(.program_error, "DEFVAR・DEFPARAMETER の引数の数が正しくありません", form);
         const name = args[0];
         try r.checkBindable(name);
-        if (toplevel_form) r.rt.symbolPtr(name).header.flags |= SymbolFlags.special;
+        if (toplevel_form and !r.rt.symbolPtr(name).hasFlag(SymbolFlags.global_symbol_macro))
+            r.rt.symbolPtr(name).header.flags |= SymbolFlags.special;
         const name_node = try r.node(.{ .constant = name });
         const proclaim_args = try r.arena.alloc(*Node, 1);
         proclaim_args[0] = name_node;
@@ -1036,13 +1134,74 @@ pub const Resolver = struct {
         }
     }
 
-    /// マクロ関数を (form env) で呼んで展開する。展開の結果は Pins に積む
-    fn macroexpand(r: *Resolver, form: Value, macro_fn: Value) Error!Value {
+    // 展開関数を作るときに外側の実行時の変数や関数を捕捉しない。
+    fn macroScope(r: *Resolver, parent: ?*const Scope) Error!?*const Scope {
+        const sc = parent orelse return null;
+        const outer = try r.macroScope(sc.parent);
+        if (sc.symbols.len + sc.macros.len + sc.vars.len + sc.fns.len == 0) return outer;
+        const copy = try r.arena.create(Scope);
+        copy.* = .{ .lambda = sc.lambda, .parent = outer, .vars = sc.vars, .fns = sc.fns, .symbols = sc.symbols, .macros = sc.macros };
+        return copy;
+    }
+
+    pub fn evalLocal(r: *Resolver, form: Value, parent: ?*const Scope) Error!Value {
+        const head = Runtime.consPtr(form).car;
+        const args = try r.listItems(Runtime.consPtr(form).cdr, "局所定義の本体が不正です");
+        var lambda: Lambda = .{ .parent = null };
+        const locally = head == r.rt.syms.locally;
+        if (!locally and args.len == 0) return r.failForm("局所マクロの定義の並びが必要です", form);
+        var sc: Scope = if (locally) .{ .parent = parent, .vars = &.{}, .lambda = &lambda } else try r.localMacros(parent, args[0], head == r.rt.syms.macrolet, &lambda);
+        var decls: Decls = .{};
+        const body = try r.parseBody(if (locally) args else args[1..], false, &decls);
+        for (decls.specials.items) |name| {
+            if (expansion_api.expansion(r.rt, &sc, name, true) != Value.unbound)
+                return r.failForm("シンボルマクロを SPECIAL と宣言できません", name);
+        }
+        sc.vars = try r.scopeVars(&.{}, &decls, &lambda);
+        sc.inline_decls = decls.inlines.items;
+        r.th.mv_count = 1;
+        var result = Value.nil;
+        for (body) |f| {
+            result = @import("eval.zig").evalIn(r.th, f, &sc);
+            if (result == Value.unwind) return error.LispError;
+        }
+        return result;
+    }
+
+    pub fn localMacros(r: *Resolver, parent: ?*const Scope, definitions: Value, functions: bool, lambda: *Lambda) Error!Scope {
+        const defs = try r.listItems(definitions, "局所マクロの定義の並びが不正です");
+        const bindings = try r.arena.alloc(MacroBinding, defs.len);
+        const outer = if (functions) try r.macroScope(parent) else null;
+        for (defs, bindings) |def, *binding| {
+            const parts = try r.listItems(def, "局所マクロの定義が不正です");
+            if (parts.len < 2 or (!functions and parts.len != 2)) return r.failForm("局所マクロの定義が不正です", def);
+            const name = parts[0];
+            if (!isSymbol(name) or name == Value.nil) return r.failForm("局所マクロの名前が不正です", name);
+            const sym = r.rt.symbolPtr(name);
+            if (functions) {
+                if (sym.package == r.rt.cl.obj) return r.failForm("COMMON-LISP の名前は局所マクロにできません", name);
+                const lam = try macros.macroLambda(r, parts[1], parts[2..], name, false, false);
+                const f = @import("eval.zig").evalIn(r.th, lam, outer);
+                if (f == Value.unwind) return error.LispError;
+                try r.pins.pin(f);
+                binding.* = .{ .name = name, .expansion = f };
+            } else {
+                try r.checkBindable(name);
+                if (sym.hasFlag(SymbolFlags.special))
+                    return r.failForm("特殊変数はシンボルマクロにできません", name);
+                binding.* = .{ .name = name, .expansion = parts[1] };
+            }
+        }
+        var inner: Scope = .{ .parent = parent, .lambda = lambda, .vars = &.{} };
+        if (functions) inner.macros = bindings else inner.symbols = bindings;
+        return inner;
+    }
+
+    fn macroexpand(r: *Resolver, form: Value, macro_fn: Value, scope: *const Scope) Error!Value {
         const depth = r.th.binding_depth;
         try r.bindCompilerHandlers();
         defer r.th.unbindTo(depth);
-        const argv = [_]Value{ form, Value.nil };
-        const expansion = r.th.call(macro_fn, &argv);
+        const expansion = expansion_api.invoke(r.th, scope, macro_fn, form, !form.isCons());
         if (expansion == Value.unwind) return error.LispError;
         try r.pins.pin(expansion);
         return expansion;
@@ -1055,21 +1214,23 @@ pub const Resolver = struct {
     fn resolveDefmacro(r: *Resolver, form: Value, args: []Value, scope: *const Scope, toplevel_form: bool, is_type: bool) Error!*Node {
         if (args.len < 2) return r.failForm("DEFMACRO には名前とラムダリストが必要です", form);
         const name = args[0];
-        if (!isSymbol(name) or name == Value.nil) return r.failForm("マクロの名前はシンボルでなければなりません", name);
-        const setter = if (is_type) r.rt.sys_deftype else r.rt.sys_defmacro;
-        const lam_form = try macros.macroLambda(r, args[1], args[2..], name, is_type);
+        const compiler = Runtime.consPtr(form).car == r.rt.sys_compiler_definition;
+        const block = if (compiler) r.setfName(name) orelse name else name;
+        if (!isSymbol(block) or block == Value.nil) return r.failForm("マクロの名前はシンボルでなければなりません", name);
+        const setter = if (compiler) try r.rt.intern(r.rt.sys, "%DEFINE-COMPILER-MACRO") else if (is_type) r.rt.sys_deftype else r.rt.sys_defmacro;
+        const lam_form = try macros.macroLambda(r, args[1], args[2..], block, is_type, compiler);
         // eval はトップレベルを一つずつ実行する。二重に解決すると
         // load-time-value の副作用も二度起きる。
         if (toplevel_form and r.compile_file) {
             const b: macros.Builder = .{ .r = r };
             const def_form = try b.list(&.{ setter, try b.quote(name), lam_form, try b.quote(args[1]) });
             const eval_mod = @import("eval.zig");
-            if (eval_mod.eval(r.th, def_form) == Value.unwind) return error.LispError;
+            if (eval_mod.evalIn(r.th, def_form, scope) == Value.unwind) return error.LispError;
         }
         // 実行時の定義（名前の付いた関数にする：印字は #<FUNCTION (:MACRO 名前) …>）
         const parts = try r.listItems(Runtime.consPtr(lam_form).cdr, "LAMBDA の形が正しくありません");
         // 暗黙の block は macroLambda が本体に付けた（コンパイル時の定義と同じ形）
-        const l = try r.resolveLambdaParts(parts, name, .macro, scope, null);
+        const l = try r.resolveLambdaParts(parts, block, .macro, scope, null);
         // 3つ目の引数はラムダリスト（pretty printer が &body の位置を使う。Phase 24）
         const call_args = try r.arena.alloc(*Node, 3);
         call_args[0] = try r.node(.{ .constant = name });
@@ -1107,7 +1268,7 @@ pub const Resolver = struct {
         if (r.compile_file and toplevel_form) {
             if (ct) {
                 const eval_mod = @import("eval.zig");
-                for (body) |f| if (eval_mod.eval(r.th, f) == Value.unwind) return error.LispError;
+                for (body) |f| if (eval_mod.evalIn(r.th, f, scope) == Value.unwind) return error.LispError;
             }
             use_body = lt;
         }
@@ -1257,9 +1418,17 @@ pub const Resolver = struct {
             const s = r.rt.symbolPtr(name);
             if (name == Value.nil or s.hasFlag(SymbolFlags.constant) or s.hasFlag(SymbolFlags.keyword))
                 return r.fail(.program_error, "定数には代入できません", name);
+            const expansion = expansion_api.expansion(r.rt, scope, name, true);
+            if (expansion != Value.unbound) {
+                const b: macros.Builder = .{ .r = r };
+                const place = try r.macroexpand(name, expansion, scope);
+                sets[i / 2] = try r.resolve(try b.list(&.{ r.rt.syms.setf, place, args[i + 1] }), scope);
+                continue;
+            }
             const value = try r.resolve(args[i + 1], scope);
             if (!s.hasFlag(SymbolFlags.special)) {
-                if (lookup(scope, name)) |v| {
+                var ignored = Value.unbound;
+                if (lookup(scope, name, &ignored)) |v| {
                     if (!v.special) {
                         try r.reference(v, scope.lambda);
                         try r.mark(&v.assigned);

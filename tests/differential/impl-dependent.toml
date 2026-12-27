@@ -600,3 +600,11 @@ sbcl = "引数の (declare (type integer x)) に :x を渡すと type-error。(t
 zilisp = "declare の型は保存せず :x を返す。THE は実行時に type-error を通知し、型推論による事前の警告は出さない"
 clhs = "未確認"
 since = "tque #3936"
+
+[[items]]
+id = "macro-environment-lifetime"
+description = "大域だけの &environment と、展開後に保存した環境の扱い"
+sbcl = "大域だけでも環境は非 NIL。展開後にも保存した環境から局所マクロを取得できた（実測）"
+zilisp = "大域だけなら NIL。展開が終わると Scope を切り離し、大域の環境として扱う"
+clhs = "3.1.1.4。動的エクステント外の利用には依存しない"
+since = "tque #341 / #3938"

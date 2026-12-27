@@ -75,7 +75,7 @@ Added in 0.4.0:
 - CLOS lifecycle: standard around/before/after methods, initialization hooks, class redefinition,
   lazy instance updates, `change-class`, forward superclasses and class-name registration/removal.
 
-Not yet implemented (planned for later releases): complex numbers, custom CLOS metaclasses/method combinations, and `with-slots`/`with-accessors`.
+Not yet implemented (planned for later releases): custom CLOS metaclasses and method combinations.
 
 Error messages are currently written in Japanese.
 

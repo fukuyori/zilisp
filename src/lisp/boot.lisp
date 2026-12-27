@@ -100,18 +100,22 @@
   (if (null as) nil (cons (list (car as) (car bs)) (zl-sys::%zip (cdr as) (cdr bs)))))
 
 ;; 展開の順序：場所の展開関数（defsetf など）→ マクロの展開 → setf 関数（CLHS 5.1.2.7・5.1.2.9）
-(defun zl-sys::%setf-expansion (place)
+(defun zl-sys::%setf-expansion (place env)
   (cond ((symbolp place)
-         (let ((store (gensym)))
-           (list nil nil (list store) `(setq ,place ,store) place)))
+         (multiple-value-bind (expanded changed) (macroexpand-1 place env)
+           (if changed (zl-sys::%setf-expansion expanded env)
+               (let ((store (gensym)))
+                 (list nil nil (list store) `(setq ,place ,store) place)))))
         ((not (consp place))
          (zl-sys::%macro-form-error "setf の場所ではありません" place))
         (t
          (let* ((head (car place))
+                (macro (and (symbolp head) (macro-function head env)))
                 (expander (and (symbolp head) (get head 'zl-sys::setf-expander))))
-           (cond (expander (funcall expander place))
-                 ((and (symbolp head) (macro-function head))
-                  (zl-sys::%setf-expansion (macroexpand-1 place)))
+           (cond ((and expander (or (null macro) (eq macro (macro-function head))))
+                  (funcall expander place env))
+                 (macro
+                  (zl-sys::%setf-expansion (macroexpand-1 place env) env))
                  (t
                   (let ((temps (zl-sys::%map-gensyms (cdr place)))
                         (store (gensym)))
@@ -128,22 +132,28 @@
       `(let* ,(zl-sys::%zip temps vals)
          (multiple-value-bind ,stores ,value ,@body))))
 
-(defun zl-sys::%expand-setf (place value)
+(defun zl-sys::%expand-setf (place value env)
+  (when (symbolp place) (setq place (macroexpand place env)))
   (if (symbolp place)
       `(setq ,place ,value)
-      (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place)
+      (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place env)
         (declare (ignore access))
         (zl-sys::%bind-stores temps vals stores value (list store-form)))))
 
-(defmacro setf (&rest pairs)
+(defmacro setf (&environment env &rest pairs)
   (cond ((null pairs) nil)
         ((null (cdr pairs))
          (zl-sys::%macro-form-error "SETF の引数は場所と値の組です" pairs))
         ((null (cddr pairs))
-         (zl-sys::%expand-setf (car pairs) (cadr pairs)))
+         (zl-sys::%expand-setf (car pairs) (cadr pairs) env))
         (t
-         `(progn ,(zl-sys::%expand-setf (car pairs) (cadr pairs))
+         `(progn ,(zl-sys::%expand-setf (car pairs) (cadr pairs) env)
                  (setf ,@(cddr pairs))))))
+
+(defun zl-sys::%without-environment (ll)
+  (cond ((atom ll) ll)
+        ((eq (car ll) '&environment) (cddr ll))
+        (t (cons (car ll) (zl-sys::%without-environment (cdr ll))))))
 
 ;; (defsetf 読み出し 更新関数)：(更新関数 引数... 値) を呼ぶ。更新関数は値を返すこと（CLHS defsetf）
 ;; (defsetf 読み出し ラムダリスト (格納変数...) 本体...)：本体が格納フォームを作る
@@ -152,7 +162,8 @@
       (let ((update (car rest)))
         `(eval-when (:compile-toplevel :load-toplevel :execute)
            (zl-sys::%put ',access 'zl-sys::setf-expander
-                         (lambda (place)
+                         (lambda (place env)
+                           (declare (ignore env))
                            (let ((temps (zl-sys::%map-gensyms (cdr place)))
                                  (store (gensym)))
                              (list temps (cdr place) (list store)
@@ -160,15 +171,19 @@
                                    (cons ',access temps)))))
            ',access))
       (destructuring-bind (lambda-list store-vars &body body) rest
-        `(eval-when (:compile-toplevel :load-toplevel :execute)
-           (zl-sys::%put ',access 'zl-sys::setf-expander
-                         (lambda (place)
-                           (let* ((temps (zl-sys::%map-gensyms (cdr place)))
-                                  (stores (zl-sys::%map-gensyms ',store-vars))
-                                  (store-form (destructuring-bind ,store-vars stores
-                                                (destructuring-bind ,lambda-list temps ,@body))))
-                             (list temps (cdr place) stores store-form (cons ',access temps)))))
-           ',access))))
+        (let ((env (cadr (member '&environment lambda-list))) (raw (gensym)))
+          `(eval-when (:compile-toplevel :load-toplevel :execute)
+             (zl-sys::%put ',access 'zl-sys::setf-expander
+                           (lambda (place ,raw)
+                             (let* ((temps (zl-sys::%map-gensyms (cdr place)))
+                                    (stores (zl-sys::%map-gensyms ',store-vars))
+                                    (store-form
+                                      (destructuring-bind ,store-vars stores
+                                        (destructuring-bind ,(if env (cons env (zl-sys::%without-environment lambda-list)) lambda-list)
+                                            ,(if env `(cons ,raw temps) 'temps)
+                                          ,@body))))
+                               (list temps (cdr place) stores store-form (cons ',access temps)))))
+             ',access)))))
 
 ;; 標準の場所
 (defsetf car zl-sys::%set-car)
@@ -206,9 +221,9 @@
 
 ;; (setf (getf 場所 指示子 [既定値]) 値)：場所の属性リストを書き換える（場所そのものにも新しいリストを書く）
 (zl-sys::%put 'getf 'zl-sys::setf-expander
-              (lambda (form)
+              (lambda (form env)
                 (destructuring-bind (plist-place indicator &optional default) (cdr form)
-                  (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion plist-place)
+                  (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion plist-place env)
                     (let ((itemp (gensym))
                           (dtemp (gensym))
                           (store (gensym)))
@@ -223,39 +238,42 @@
 ;; 場所を更新するマクロ（CLHS 5.1.2：場所の部分のフォームは1回だけ、左から順に評価する）
 ;; incf・decf の展開。増やす量は場所の部分の後、場所の値を読む前に評価する（増やす量が場所を書き換えても、書き換えた後の
 ;; 値に足す。SBCL 2.6.7 と同じ。Codex のレビュー P25 7回目 #1）。増やす量が数なら一時変数を使わない
-(defun zl-sys::%expand-incf (op place delta)
+(defun zl-sys::%expand-incf (op place delta env)
   (let ((d (if (numberp delta) delta (gensym "DELTA"))))
+    (when (symbolp place) (setq place (macroexpand place env)))
     (if (symbolp place)
         (if (numberp delta)
             `(setq ,place (,op ,place ,d))
             `(let ((,d ,delta)) (setq ,place (,op ,place ,d))))
-        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place)
+        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place env)
           (if (numberp delta)
               (zl-sys::%bind-stores temps vals stores `(,op ,access ,d) (list store-form))
               (zl-sys::%bind-stores (append temps (list d)) (append vals (list delta)) stores `(,op ,access ,d)
                                     (list store-form)))))))
 
-(defmacro incf (place &optional (delta 1))
-  (zl-sys::%expand-incf '+ place delta))
+(defmacro incf (&environment env place &optional (delta 1))
+  (zl-sys::%expand-incf '+ place delta env))
 
-(defmacro decf (place &optional (delta 1))
-  (zl-sys::%expand-incf '- place delta))
+(defmacro decf (&environment env place &optional (delta 1))
+  (zl-sys::%expand-incf '- place delta env))
 
 ;; push：item は場所の部分より先に評価する（CLHS push）
-(defmacro push (item place)
+(defmacro push (&environment env item place)
+  (when (symbolp place) (setq place (macroexpand place env)))
   (if (symbolp place)
       `(setq ,place (cons ,item ,place))
       (let ((g (gensym)))
-        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place)
+        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place env)
           (zl-sys::%bind-stores (cons g temps) (cons item vals) stores `(cons ,g ,access) (list store-form))))))
 
-(defmacro pop (place)
+(defmacro pop (&environment env place)
   (let ((g (gensym)))
+    (when (symbolp place) (setq place (macroexpand place env)))
     (if (symbolp place)
         `(let ((,g ,place))
            (setq ,place (cdr ,g))
            (car ,g))
-        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place)
+        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place env)
           (zl-sys::%bind-stores (append temps (list g)) (append vals (list access)) stores `(cdr ,g)
                                 (list store-form `(car ,g)))))))
 
@@ -267,32 +285,22 @@
 
 ;; (multiple-value-setq (変数...) フォーム)：変数に値を順に代入し、主値を返す
 (defmacro multiple-value-setq (vars form)
-  (let ((temps (zl-sys::%map-gensyms vars)))
-    `(multiple-value-bind ,temps ,form
-       ,@(zl-sys::%mvsetq-assignments vars temps)
-       ,(if temps (car temps) nil))))
-
-(defun zl-sys::%mvsetq-assignments (vars temps)
-  (if (null vars)
-      nil
-      (cons `(setq ,(car vars) ,(car temps))
-            (zl-sys::%mvsetq-assignments (cdr vars) (cdr temps)))))
+  ;; シンボルマクロの場所の部分フォームは右辺より先に評価する。
+  (if vars `(values (setf (values ,@vars) ,form)) `(values ,form)))
 
 ;; get-setf-expansion：場所の展開の5つの値（Phase 16 の zl-sys::%setf-expansion のリストを多値にする）
-(defun get-setf-expansion (place &optional environment)
-  (declare (ignore environment))
-  (values-list (zl-sys::%setf-expansion place)))
+(defun get-setf-expansion (place &optional env)
+  (values-list (zl-sys::%setf-expansion place env)))
 
 ;; (define-setf-expander 読み出し ラムダリスト 本体...)：本体が5つの値を返す（CLHS define-setf-expander）
 (defmacro define-setf-expander (access lambda-list &body body)
-  (let ((place (gensym)))
+  (let ((place (gensym)) (env (or (cadr (member '&environment lambda-list)) (gensym))))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (zl-sys::%put ',access 'zl-sys::setf-expander
-                     (lambda (,place)
+                     (lambda (,place ,env)
                        (multiple-value-list
-                        (destructuring-bind ,lambda-list (cdr ,place) ,@body))))
+                        (destructuring-bind ,(zl-sys::%without-environment lambda-list) (cdr ,place) ,@body))))
        ',access)))
-
 
 ;;; 反復（Phase 19）：psetq・dolist・dotimes・do・do*、mapcar・mapc・mapcan・nconc・reduce、loop
 
@@ -450,10 +458,10 @@
 
 ;; (setf (values 場所 …) 値)：各場所に多値の各値を入れ、入れた値を多値で返す（CLHS 5.1.2.3。Codex のレビュー P25 4回目 #5）。
 ;; 場所の格納の変数の2つ目以降は NIL にする。dolist・mapcar を使うので、それらの定義の後ろに置く
-(define-setf-expander values (&rest places)
+(define-setf-expander values (&environment env &rest places)
   (let ((temps nil) (vals nil) (stores nil) (sets nil) (gets nil) (results nil))
     (dolist (p places)
-      (destructuring-bind (ts vs ss sf af) (zl-sys::%setf-expansion p)
+      (destructuring-bind (ts vs ss sf af) (zl-sys::%setf-expansion p env)
         (setq temps (append temps ts)
               vals (append vals vs)
               ;; Codex のレビュー P25 6回目 #2：格納の変数がなければ値を消費せず、その位置には NIL を返す
@@ -467,8 +475,8 @@
 
 ;; 部分フォームをすべて左から評価し、各場所の格納変数を次の場所の値で束縛してから書き戻す。
 ;; shiftf の返す値の数も、最初の場所の格納変数の数に合わせる（gethash なら 1 個）。
-(defun zl-sys::%expand-shift (places shiftp new-value)
-  (let* ((exps (mapcar #'zl-sys::%setf-expansion places))
+(defun zl-sys::%expand-shift (places shiftp new-value env)
+  (let* ((exps (mapcar (lambda (place) (zl-sys::%setf-expansion place env)) places))
          (bindings (mapcan (lambda (e) (zl-sys::%zip (first e) (second e))) exps))
          (first-read (fifth (car exps)))
          (outputs (if shiftp (zl-sys::%map-gensyms (third (car exps)))))
@@ -480,13 +488,13 @@
     `(let* ,bindings
        ,(if shiftp (zl-sys::%bind-stores nil nil outputs first-read body) (car body)))))
 
-(defmacro rotatef (&rest places)
-  (if places (zl-sys::%expand-shift places nil nil)))
+(defmacro rotatef (&environment env &rest places)
+  (if places (zl-sys::%expand-shift places nil nil env)))
 
-(defmacro shiftf (&rest args)
+(defmacro shiftf (&environment env &rest args)
   (if (null (cdr args))
       (zl-sys::%macro-simple-error "SHIFTF には場所と新しい値が必要です" args)
-      (zl-sys::%expand-shift (butlast args) t (car (last args)))))
+      (zl-sys::%expand-shift (butlast args) t (car (last args)) env)))
 
 ;; 列の start〜end の要素のリスト。範囲と型は subseq が確かめる（SBCL と同じ type-error。agy のレビュー 0.3 #2）
 (defun zl-sys::%sequence-list (seq start end)
@@ -1231,11 +1239,12 @@
     (unless (zl-sys::%set-member x list-2 key test test-not) (return nil))))
 
 ;; (pushnew 要素 場所 &key key test test-not)：場所のリストになければ前に加える
-(defmacro pushnew (item place &rest keys)
+(defmacro pushnew (&environment env item place &rest keys)
   (let ((g (gensym)))
+    (when (symbolp place) (setq place (macroexpand place env)))
     (if (symbolp place)
         `(let ((,g ,item)) (setq ,place (adjoin ,g ,place ,@keys)))
-        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place)
+        (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place env)
           `(let* ((,g ,item) ,@(zl-sys::%zip temps vals) (,(car stores) (adjoin ,g ,access ,@keys)))
              ,store-form)))))
 
@@ -1250,8 +1259,8 @@
           (return (values (cddr x) t))))))
 
 ;; 評価の順序：場所の部分のフォーム、指示子、場所の読み出し（CLHS 5.1.1.1。Codex のレビュー P21 #4）
-(defmacro remf (place indicator)
-  (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place)
+(defmacro remf (&environment env place indicator)
+  (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion place env)
     (let ((removed (gensym)) (ind (gensym)))
       `(let* (,@(zl-sys::%zip temps vals) (,ind ,indicator))
          (multiple-value-bind (,(car stores) ,removed) (zl-sys::%remf ,access ,ind)
@@ -1926,7 +1935,7 @@
 
 ;; (restart-case フォーム (名前 ラムダリスト [:report r] [:interactive i] [:test t] 本体 …) …)。
 ;; フォームが error・cerror・signal・warn の呼び出しなら、通知する condition に restart を関連付ける（CLHS restart-case）
-(defmacro restart-case (restartable-form &rest clauses)
+(defmacro restart-case (&environment env restartable-form &rest clauses)
   (let ((block (gensym "BLOCK")) (args (gensym "ARGS")) (bindings nil) (bodies nil))
     (dolist (clause clauses)
       (let ((tag (gensym "TAG")) (temp (gensym "TEMP"))
@@ -1942,8 +1951,8 @@
         (push `(,name (lambda (&rest ,temp) (setq ,args ,temp) (go ,tag)) ,@options) bindings)
         (push tag bodies)
         (push `(return-from ,block (apply (lambda ,lambda-list ,@rest) ,args)) bodies)))
-    ;; フォームはマクロを展開してから調べる（CLHS restart-case。字句的なマクロはないので、大域のマクロだけを展開する）
-    (let* ((expanded (macroexpand restartable-form))
+    ;; フォームはマクロを展開してから調べる（CLHS restart-case）
+    (let* ((expanded (macroexpand restartable-form env))
            (form (if (and (consp expanded) (member (car expanded) '(error cerror signal warn)))
                      (zl-sys::%restart-case-signaling-form expanded)
                      restartable-form)))
@@ -2226,8 +2235,8 @@
 ;; 場所の部分式（添字など）は、setf の展開で最初に1回だけ評価し、やり直しでも同じ場所を読み書きする。場所を読むのも最初の
 ;; 1回だけで、store-value の後は格納のフォームの値で分岐をやり直す。格納の変数が複数あれば、足りない値は NIL
 ;; （どれも SBCL 2.6.7 と同じ。Codex のレビュー P25 2回目 #3・3回目 #1・#2）
-(defun zl-sys::%correctable-case (keyplace dispatch)
-  (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion keyplace)
+(defun zl-sys::%correctable-case (env keyplace dispatch)
+  (destructuring-bind (temps vals stores store-form access) (zl-sys::%setf-expansion keyplace env)
     (let ((block (gensym "BLOCK")) (again (gensym "AGAIN")) (v (gensym "KEY")) (value (gensym "VALUE")))
       `(let* ,(zl-sys::%zip temps vals)
          (let ((,v ,access))
@@ -2243,20 +2252,20 @@
                                  (setq ,v (multiple-value-bind ,stores (values ,value) ,store-form))
                                  (go ,again))))))))))))
 
-(defmacro ccase (keyplace &rest clauses)
+(defmacro ccase (&environment env keyplace &rest clauses)
   (let ((keys (zl-sys::%case-keys clauses)))
     ;; dispatch：漏れたときのフォーム fallback が NIL なら、漏れの通知そのもの
     (zl-sys::%correctable-case
-     keyplace
+     env keyplace
      (lambda (v fallback)
        (if fallback
            `(case ,v ,@clauses (otherwise ,fallback))
            `(zl-sys::%case-failure 'ccase ,v '(member ,@keys) ',keys))))))
 
-(defmacro ctypecase (keyplace &rest clauses)
+(defmacro ctypecase (&environment env keyplace &rest clauses)
   (let ((types (mapcar #'car clauses)))
     (zl-sys::%correctable-case
-     keyplace
+     env keyplace
      (lambda (v fallback)
        (if fallback
            `(cond ,@(zl-sys::%typecase-clauses v clauses nil) (t ,fallback))
@@ -2815,6 +2824,8 @@
       ((member id '(inline notinline))
        (dolist (name args)
          (cond ((symbolp name) (zl-sys::%proclaim-inline name (eq id 'notinline)))
+               ((and (consp name) (eq (car name) 'setf) (symbolp (second name)))
+                (setf (get (second name) 'zl-sys::%setf-notinline) (eq id 'notinline)))
                ((not (consp name)) (error "関数名が正しくありません: ~S" name)))))
       ((member id '(ignore ignorable dynamic-extent)) nil)
       ((and (symbolp id) (get id 'zl-sys::%declaration)) nil)
@@ -2860,8 +2871,57 @@
         (check (car results) type)))
   (values-list results))
 
-(define-setf-expander the (type place)
-  (multiple-value-bind (temps vals stores writer reader) (get-setf-expansion place)
+(define-setf-expander the (&environment env type place)
+  (multiple-value-bind (temps vals stores writer reader) (get-setf-expansion place env)
     (values temps vals stores
             `(progn (the ,type (values ,@stores)) ,writer)
             `(the ,type ,reader))))
+
+(defun zl-sys::%symbol-expander (expansion)
+  (lambda (form env) (declare (ignore form env)) expansion))
+
+(defmacro define-symbol-macro (name expansion)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (zl-sys::%symbol-macro ',name ',expansion)))
+
+(defun (setf macro-function) (function name &optional env)
+  (zl-sys::%set-macro function name env))
+
+(defmacro define-compiler-macro (name lambda-list &body body)
+  `(zl-sys::%compiler-macro-definition ,name ,lambda-list ,@body))
+
+(defun compiler-macro-function (name &optional env)
+  (declare (ignore env))
+  (if (symbolp name) (get name 'zl-sys::%compiler-macro)
+      (get (second name) 'zl-sys::%setf-compiler-macro)))
+
+(defun (setf compiler-macro-function) (function name &optional env)
+  (declare (ignore env))
+  (unless (or (null function) (functionp function))
+    (error 'type-error :datum function :expected-type '(or null function)))
+  (if (symbolp name) (setf (get name 'zl-sys::%compiler-macro) function)
+      (setf (get (second name) 'zl-sys::%setf-compiler-macro) function)))
+
+(defun zl-sys::%define-compiler-macro (name function lambda-list)
+  (declare (ignore lambda-list))
+  (setf (compiler-macro-function name) function)
+  name)
+
+(defun compile (name &optional (definition (fdefinition name)))
+  (let ((fn (if (functionp definition) definition (eval (list 'function definition)))))
+    (when name (setf (fdefinition name) fn))
+    (values (or name fn) nil nil)))
+
+(defun zl-sys::%modify-expansion (place env function args)
+  (destructuring-bind (temps vals stores writer reader) (zl-sys::%setf-expansion place env)
+    (zl-sys::%bind-stores temps vals stores (list* function reader args) (list writer))))
+
+(defmacro define-modify-macro (name lambda-list function &optional doc)
+  (let ((env (gensym)) (place (gensym)) (args nil) (rest nil))
+    (do ((ll lambda-list (cdr ll))) ((null ll))
+      (cond ((eq (car ll) '&rest) (setq rest (second ll)) (return))
+            ((not (eq (car ll) '&optional))
+             (push (if (consp (car ll)) (caar ll) (car ll)) args))))
+    `(defmacro ,name (&environment ,env ,place ,@lambda-list)
+       ,@(when doc (list doc))
+       (zl-sys::%modify-expansion ,place ,env ',function (list* ,@(reverse args) ,rest)))))

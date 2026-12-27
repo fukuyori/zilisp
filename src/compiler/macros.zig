@@ -417,7 +417,7 @@ pub fn wrapBodyInBlock(r: *Resolver, name: Value, body: []const Value) Error![]V
 }
 
 /// block_name：本体を囲む暗黙の block の名前（マクロの名前）
-pub fn macroLambda(r: *Resolver, ll: Value, body_forms: []Value, block_name: Value, is_type: bool) Error!Value {
+pub fn macroLambda(r: *Resolver, ll: Value, body_forms: []Value, block_name: Value, is_type: bool, compiler: bool) Error!Value {
     const b: Builder = .{ .r = r };
     const whole = try b.gensym("WHOLE");
     const env = try b.gensym("ENV");
@@ -433,6 +433,8 @@ pub fn macroLambda(r: *Resolver, ll: Value, body_forms: []Value, block_name: Val
     }
     const default = if (is_type) try b.quote(b.cl("*")) else Value.nil;
     const inner = try destructuringLet(r, ll, args, whole, env, try wrapBodyInBlock(r, block_name, body), default);
-    const outer = try b.list(&.{ r.rt.syms.let, try b.list(&.{try b.list(&.{ args, try b.list(&.{ r.rt.syms.cdr, whole }) })}), inner });
+    const tail = try b.list(&.{ r.rt.syms.cdr, whole });
+    const source = if (compiler) try b.list(&.{ r.rt.syms.@"if", try b.list(&.{ b.cl("EQ"), try b.list(&.{ b.cl("CAR"), whole }), try b.quote(r.rt.syms.funcall) }), try b.list(&.{ r.rt.syms.cdr, tail }), tail }) else tail;
+    const outer = try b.list(&.{ r.rt.syms.let, try b.list(&.{try b.list(&.{ args, source })}), inner });
     return b.list(&.{ r.rt.syms.lambda, try b.list(&.{ whole, env }), outer });
 }

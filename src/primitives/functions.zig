@@ -167,6 +167,8 @@ pub fn sysProclaimSpecial(th: *Thread, args: []const Value) Value {
             return th.signal(.package_error, "COMMON-LISP の名前は特殊変数にできません", th.rt.cl.obj, Value.unbound);
     }
     if (checkAssignable(th, args[0])) |e| return e;
+    if (th.rt.symbolPtr(args[0]).hasFlag(@import("../values/object.zig").SymbolFlags.global_symbol_macro))
+        return th.signal(.simple_error, "シンボルマクロは特殊変数にできません", args[0], Value.unbound);
     th.rt.symbolPtr(args[0]).header.flags |= @import("../values/object.zig").SymbolFlags.special;
     return args[0];
 }

@@ -34,6 +34,9 @@ pub const Syms = struct {
     declaim: Value,
     defun: Value,
     defmacro: Value,
+    macrolet: Value,
+    @"symbol-macrolet": Value,
+    @"*macroexpand-hook*": Value,
     @"eval-when": Value,
     values: Value,
     @"multiple-value-bind": Value,
@@ -244,6 +247,7 @@ pub const Runtime = struct {
     sys_proclaim_special: Value = Value.nil,
     /// ZILISP-SYSTEM::%DEFMACRO（defmacro の展開先）
     sys_defmacro: Value = Value.nil,
+    sys_compiler_definition: Value = Value.nil,
     sys_define_type: Value = Value.nil,
     sys_deftype: Value = Value.nil,
     /// ZILISP-SYSTEM::%SET-FDEFINITION（(defun (setf 名前) ...) の展開先）

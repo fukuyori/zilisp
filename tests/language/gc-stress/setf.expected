@@ -11,3 +11,18 @@
 SILVER 
 #(1 M 3) 
 (NEW) 
+(NIL NIL 0 NIL 2 #(B C A))
+(B 2 #(C 2 A))
+((3 4) 1 NIL 5 2)
+(NIL 8 9)
+((3) 4)
+:SIMPLE-ERROR
+:SIMPLE-ERROR
+(1 2 6 6 5)
+(21 22)
+(6 (5))
+((1 1) 8 8)
+(3 (3 4) (:VALUES :Y :X))
+(1 4)
+(6)
+(7 2)

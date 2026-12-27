@@ -49,6 +49,7 @@ pub const ObjKind = enum(u8) {
     rack,
     generic_function,
     method,
+    environment,
     _,
 };
 

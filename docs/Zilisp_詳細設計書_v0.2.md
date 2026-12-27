@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記38） | 2026-12-27 | Phase 30 の 4 段目：`macrolet`・`symbol-macrolet`・`define-symbol-macro`、環境のオブジェクト、compiler-macro、`with-slots`・`with-accessors`（§5.2・§8.1） |
 | 0.2（追記37） | 2026-12-26 | Phase 30 の 3 段目：複素数、`rationalize`、乱数（§2.4） |
 | 0.2（追記36） | 2026-12-26 | Phase 30 の 2 段目：関数の中の誤ったフォームを実行時のエラーにする、`locally`・`load-time-value`（§5.2）、`the`（§5.3） |
 | 0.2（追記35） | 2026-12-26 | Phase 30 の 1 段目：`declaim`・`proclaim`（§5.3）、`exit`・`quit`（§6.4・§8.3・§15.3）、`loop` の `and` による並列の束縛（§11.2） |
@@ -523,12 +524,19 @@ pub const Node = union(enum) {
 
 - `defun` は、Zig で書いたブートストラップ用のマクロ（§11.1 の 6）として Resolver が直接展開する（Phase 10）。`(defun 名前 ラムダリスト 本体…)` は `(zl-sys::%defun '名前 (lambda ラムダリスト 本体…))` になり、lambda には関数の名前を付ける（印字は `#<FUNCTION 名前>`。SBCL 2.6.7 と同じ）。本体を `(block 名前 …)` で囲む処理は、`block` を実装する Phase 18 で加える。COMMON-LISP パッケージのシンボルの関数の定義は `package-error` にする（CLHS 11.1.2.1.2。SBCL ではパッケージのロックのエラー）。マクロ展開器（Phase 15）ができた後も、`defun` はこの形に展開する。
 - `flet`・`labels`（Phase 11）：Resolver の範囲に関数の名前空間の束縛（名前と、関数の値を入れる名前の見えない局所変数）を持つ。`flet` は `(let ((f (lambda …)) …) 本体)`、`labels` は `(let ((f nil) …) (setq f (lambda …)) … 本体)` と同じ IR にする。`labels` で互いに（または自分を）参照する関数の変数は、捕捉され代入されるので value_cell に入る。局所関数は大域の関数・マクロより優先する（CLHS 3.1.2.1.2.3）。COMMON-LISP パッケージのシンボルと特殊演算子の名前は局所関数にできない（SBCL 2.6.7 と同じく `program-error`）。関数の本体を `(block 名前 …)` で囲む処理は Phase 18 で加える。
-- **マクロ展開**（Phase 15）：Resolver は、フォームの先頭がマクロのシンボルなら、マクロ関数を `(フォーム 環境)` で呼んで展開し、その結果を解決する（局所関数はマクロより優先する。特殊演算子はマクロより先に判定する）。トップレベルのフォームの展開結果もトップレベル（CLHS 3.2.3.1）。展開の結果と、Resolver が作るフォームは Pins に積む（§5.4）。Phase 15 では、環境の引数は常に NIL（大域の環境）。
+- **マクロ展開**（Phase 15）：Resolver は、フォームの先頭がマクロのシンボルなら、マクロ関数を `(フォーム 環境)` で呼んで展開し、その結果を解決する（局所関数はマクロより優先する。特殊演算子はマクロより先に判定する）。トップレベルのフォームの展開結果もトップレベル（CLHS 3.2.3.1）。展開の結果と、Resolver が作るフォームは Pins に積む（§5.4）。環境の引数は、大域だけなら NIL、局所の束縛があれば環境のオブジェクト（Phase 30。下の「局所のマクロと環境」）。
 - **defmacro**：`(zl-sys::%defmacro '名前 (lambda (#:whole #:env) (let ((#:args (cdr #:whole))) (let* (分解の束縛…) 本体…))))` にする。トップレベルの `defmacro` は、コンパイルの時点でも定義する（同じファイルの後のフォーム・ネイティブバックエンドの生成でも展開できるように）。マクロ関数の印字は `#<FUNCTION (:MACRO 名前) {…}>`。
 - **分解束縛**（`defmacro`・`destructuring-bind` のラムダリスト。CLHS 3.4.4・3.4.5）：必須・`&optional`（既定値・供給の変数）・`&rest`・`&body`・ドット対の末尾・`&key`（`((:k v) …)`、`&allow-other-keys`、`:allow-other-keys t`）・`&aux`・`&whole`・`&environment`・入れ子のラムダリストを、`let*` の束縛の並びにする。引数の数の誤り・奇数個のキーワード引数・知らないキーワードは `program-error`。
 - **backquote**：`zl-sys:quasiquote` を、`list`・`list*`・`append`・`(apply #'vector …)` の呼び出しにする（CLHS 2.4.6）。unquote を含まない部分は `quote` にする（共有してよい：CLHS 2.4.6）。`,.` は `,@` と同じく、壊さずにつなぐ。入れ子の backquote は深さを数えて扱う。
-- **Phase 15 で実装しなかったもの**（§5.2 の当初の予定から外した。Phase 30 で行う：tque #341）：`macrolet`、`symbol-macrolet`、`define-symbol-macro`、環境のオブジェクト（`&environment` の値。今は NIL）、`compiler-macro`。教材のブロックで使っているものは0件（Phase 15 の時点）。
-- **setf**（Phase 16）：`src/lisp/boot.lisp` に Lisp で書く。場所の展開は CLHS 5.1.1.2 の5つの要素（一時変数・値の式・格納変数・格納フォーム・読み出しフォーム）で表し、多値ができる Phase 17 まではリストで返す（`zl-sys::%setf-expansion`。`get-setf-expansion`・`define-setf-expander` は Phase 17）。展開の順序は、場所の展開関数（`defsetf` で定義し、シンボルの属性 `zl-sys::setf-expander` に置く）→ マクロの展開 → setf 関数（`(funcall #'(setf 名前) 値 引数…)`）。`incf`・`decf`・`push`・`pop` も同じ展開の上に作る（場所の部分のフォームは1回だけ、左から順に評価する：CLHS 5.1.2）。`(defun (setf 名前) …)` はシンボルの `setf_function` の欄に置き、`#'(setf 名前)` は VM の命令 `LOAD_SETF_FUNCTION` で読む。
+- **局所のマクロと環境**（Phase 30、tque #341・#3938。当初の予定の Phase 15 から移した）：
+  - Resolver の範囲（`Scope`）に、`macrolet` の束縛（関数の名前空間）と `symbol-macrolet` の束縛（変数の名前空間）を持つ。内側の束縛が優先し、`flet`・`labels`・`let`・ラムダの引数は、同じ名前の局所のマクロを隠す。CL パッケージの名前の `macrolet`、特殊変数・定数の `symbol-macrolet`、`special` 宣言との組み合わせは `program-error`（SBCL と同じ）。
+  - `macrolet` の展開関数は、外側の局所のマクロ・シンボルマクロが見える範囲で評価して作る。外側の局所変数・局所関数を展開関数の中で参照したら `program-error` にする。
+  - 本体はトップレベルのフォームになりうる（CLHS 3.2.3.1）。VM の eval は、範囲を引き継いで本体を 1 つずつ実行する。
+  - `setq` はシンボルマクロなら `setf` にする。`define-symbol-macro` の展開はシンボルの属性 `zl-sys::%symbol-macro` に置き、あるかどうかはフラグ `global_symbol_macro` で判定する（ふつうの変数の参照を遅くしない）。
+- **環境のオブジェクト**（Phase 30）：`&environment` の値、マクロ関数の 2 つ目の引数、`*macroexpand-hook*` の 3 つ目の引数。Resolver の `Scope` を指し、展開が終わると切り離す。保存しておいて後で使うと、大域の環境として扱う（解放したメモリには触れない）。局所の束縛がなければ NIL（SBCL は大域だけでも NIL にしない）。`macroexpand`・`macroexpand-1`・`macro-function`・`get-setf-expansion` と、場所を受け取る標準のマクロ（`setf`・`incf`・`push`・`rotatef`・`ccase` など）が環境を使う。
+- **compiler-macro**（Phase 30）：関数をシンボルの属性 `zl-sys::%compiler-macro`（`(setf 名前)` は `zl-sys::%setf-compiler-macro`）に置く。使うのは、ネイティブのコンパイル、lambda の中、`let`・`flet` などの字句束縛の中で、`(funcall #'名前 …)` と `(funcall '名前 …)` にも効く。トップレベルの単純な呼び出しの eval では使わない（SBCL の実測に合わせた）。`notinline` の宣言、同じ名前の局所関数・局所マクロがあれば使わない。元のフォームをそのまま返したら展開しない。
+- **`with-slots`・`with-accessors`**（Phase 30）：インスタンスを 1 回だけ評価し、`symbol-macrolet` で `slot-value` かアクセサの呼び出しに置き換える。`slot-value` は構造体のインスタンスも受け付ける（SBCL と同じ）。
+- **setf**（Phase 16）：`src/lisp/boot.lisp` に Lisp で書く。場所の展開は CLHS 5.1.1.2 の5つの要素（一時変数・値の式・格納変数・格納フォーム・読み出しフォーム）で表し、多値ができる Phase 17 まではリストで返す（`zl-sys::%setf-expansion`。`get-setf-expansion`・`define-setf-expander` は Phase 17）。展開の順序は、場所の展開関数（`defsetf` で定義し、シンボルの属性 `zl-sys::setf-expander` に置く。同じ名前の局所のマクロがあれば、そちらを先に展開する）→ マクロの展開 → setf 関数（`(funcall #'(setf 名前) 値 引数…)`）。`incf`・`decf`・`push`・`pop` も同じ展開の上に作る（場所の部分のフォームは1回だけ、左から順に評価する：CLHS 5.1.2）。`(defun (setf 名前) …)` はシンボルの `setf_function` の欄に置き、`#'(setf 名前)` は VM の命令 `LOAD_SETF_FUNCTION` で読む。
 - **eval でのトップレベルのフォームの処理**（Phase 16）：VM の `eval` は、トップレベルの `progn`・マクロの展開結果・`eval-when`（`:execute`）の中のフォームを、1つずつコンパイルして実行する（SBCL 2.6.7 の eval と同じ。`(progn (defsetf f g) (setf (f x) 1))` の2つ目は、1つ目を実行した後で展開される）。
 - **eval-when**（Phase 16）：eval の意味（VM）では `:execute` だけを見る。compile-file の意味（ネイティブバックエンド）では、トップレベルなら `:compile-toplevel` で本体をその場で評価し、`:load-toplevel` で本体をトップレベルの `progn` として扱う（CLHS 3.2.3.1）。`defsetf` は `(eval-when (:compile-toplevel :load-toplevel :execute) …)` に展開する。
 - `let*` は、変数1つの `let_` を入れ子にして表す（Phase 09）。各初期値は、それより前の変数が見える範囲で解決する。`let` と違い、同じ名前の変数を2回束縛してよい（後の束縛が前を隠す。SBCL 2.6.7 で確認）。`let`・`let*` の変数の局所変数の番号は、本体を抜けた後で再利用する（closure は作った時点の値か value_cell を捕捉するので、番号の再利用の影響を受けない）。
@@ -540,7 +548,7 @@ pub const Node = union(enum) {
 - **`locally`・`load-time-value`**（Phase 30）：トップレベルの `locally` の本体はトップレベルのフォーム。VM は宣言を引き継いで 1 つずつ実行する。`load-time-value` は、VM ではコンパイルの時点に 1 回評価して定数にする。ネイティブでは、それを含むトップレベルのフォームの直前に 1 回計算し、見えない変数で共有する。
 - `prim`（インライン化）の対象は CL パッケージの関数に限り、`flet` / `labels` で局所的に隠されていない場合だけ行う（CL パッケージの関数の再定義は未定義の動作：CLHS 11.1.2.1.2）。
 - **CL パッケージの関数の直接呼び出し**（agy #11）：インライン化しない CL パッケージの関数（`format`、`mapcar`、`sort` など）も、同じ理由で、関数セルを経由せずにネイティブの入口を直接呼ぶ（`flet` / `labels` で局所的に隠されている場合を除く）。
-- **`&environment` と `define-symbol-macro`**（agy #15）：`defmacro` の `&whole` は Phase 15 で実装した。`&environment` の値（§2.4 の `environment` オブジェクト。今は NIL）、`define-symbol-macro`（シンボルのフラグ `global_symbol_macro`）と `symbol-macrolet` は、当初は Phase 15 の予定だったが、Phase 30 で行う（上の「Phase 15 で実装しなかったもの」。tque #341）。
+- **`defmacro` の `&whole`** は Phase 15、`&environment` の値・`define-symbol-macro`・`symbol-macrolet` は Phase 30 で実装した（agy #15。上の「局所のマクロと環境」）。
 - `call_global.same_file`：同じファイル内で定義された関数の呼び出し。`notinline` が宣言されていなければ、ネイティブバックエンドは直接呼び出しにしてよい（CLHS 3.2.2.3 が許す範囲）。
 
 ### 5.3 宣言と安全性

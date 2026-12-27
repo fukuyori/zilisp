@@ -2078,7 +2078,21 @@ test "P30 compiled program errors and type diagnostics" {
     try expectValue(&e, "(progn (defun p30-d (x) (declare (type integer x)) x) (handler-case (p30-d :x) (type-error () :bad)))", ":X");
     try expectValue(&e, "(progn (defmacro p30-out () (throw 'done 42)) (catch 'done (eval '(defun p30-aborted () (p30-out)))))", "42");
     try expectValue(&e, "(progn (defmacro p30-missing () (describe 1)) (handler-case (eval '(defun p30-aborted () (p30-missing))) (zilisp:unimplemented () :caught)))", ":CAUGHT");
-    try expectError(&e, "(defun p30-unimplemented () (macrolet () nil))", .unimplemented);
+    try expectValue(&e, "(progn (defun p30-empty () (macrolet () nil)) (p30-empty))", "NIL");
+}
+
+test "P30 macro environment lifetime" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e, "(progn (defmacro p30-global-env (&environment e) (null e)) (p30-global-env))", "T");
+    try expectValue(&e,
+        \\(progn
+        \\  (defvar *saved-env*)
+        \\  (defmacro p30-save (&environment env) (setq *saved-env* env) nil)
+        \\  (macrolet ((p30-tmp () 55)) (p30-save))
+        \\  (list (not (null *saved-env*)) (null (macro-function 'p30-tmp *saved-env*))))
+    , "(T T)");
 }
 
 test "P30 proclamation diagnostics and implementation-specific condition names" {

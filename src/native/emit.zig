@@ -320,6 +320,8 @@ const FnGen = struct {
         std.mem.swap(std.Io.Writer.Allocating, &f.out, &body_out);
 
         try f.w().print("fn @\"{s}\"(th: *Thread, self: Value, args: [*]const Value, nargs: u32) callconv(.c) Value {{\n", .{info.fn_name});
+        // トップレベルも式の数に応じて inline 呼び出しの評価回数が増えるため、上限を u32 の最大値にする。
+        try f.w().writeAll("    @setEvalBranchQuota(std.math.maxInt(u32));\n");
         if (l.params.len == 0) try f.w().writeAll("    _ = args;\n");
         const required = l.params.len - @intFromBool(l.rest_param);
         if (l.rest_param) {

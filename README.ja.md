@@ -127,7 +127,8 @@ zig build -Doptimize=ReleaseFast
 
 ```
 zig build extract-samples -- <CommonLispBasicMaster のディレクトリ> .work/samples
-zig build eval-check -Dsbcl=<sbcl のパス>
+zig build eval-check -Dsbcl=<sbcl のパス>    # ブロックごと
+zig build chain-check -Dsbcl=<sbcl のパス>   # 章ごとに続けて実行
 ```
 
 リリース用のスクリプト（PowerShell）：`scripts/build-release.ps1` がリリースビルドを作り、

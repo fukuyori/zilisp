@@ -6,6 +6,7 @@
 //!   zig build bench           ベンチマークを ReleaseFast で実行する（詳細設計 §13.2）
 //!   zig build lang-test       言語試験（VM）
 //!   zig build eval-check      教材のブロックを VM と SBCL で実行して比べる（-Dsbcl=SBCL のパス）
+//!   zig build chain-check     教材を章ごとに続けて実行し、フォームごとに SBCL と比べる
 //!   zig build native-test     言語試験をネイティブバックエンドで実行し、VM と同じ結果かを確かめる（-Doptimize で最適化を指定）
 //!
 //! 2段階ビルド（標準ライブラリのネイティブ化。詳細設計 §11.3）は Phase 12 で追加する。
@@ -106,26 +107,28 @@ pub fn build(b: *std.Build) void {
     const native_step = b.step("native-test", "Compile tests/language/eval with the native backend and compare with the VM results");
     native_step.dependOn(&run_native_test.step);
 
-    // 教材のブロックを VM で実行し、SBCL の結果と比べる（Phase 13。詳細設計 §13.1）：
-    //   zig build eval-check [-Dsbcl=SBCL のパス]   結果は compatibility/eval-status.md と eval-check.tsv
-    const sbcl_path = b.option([]const u8, "sbcl", "Path to the SBCL executable (eval-check)") orelse "sbcl";
-    const eval_check_exe = b.addExecutable(.{
-        .name = "zilisp-eval-check",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/eval_check/main.zig"),
-            .target = b.graph.host,
-            .optimize = .Debug,
-        }),
-    });
-    const run_eval_check = b.addRunArtifact(eval_check_exe);
-    run_eval_check.addArtifactArg(exe);
-    run_eval_check.addArg(sbcl_path);
-    run_eval_check.addArg(".work/samples");
-    run_eval_check.addArg(".zig-cache/eval-check");
-    run_eval_check.addArg("compatibility/eval-status.md");
-    run_eval_check.has_side_effects = true;
-    const eval_check_step = b.step("eval-check", "Run curriculum blocks with the Zilisp VM and compare with SBCL");
-    eval_check_step.dependOn(&run_eval_check.step);
+    const sbcl_path = b.option([]const u8, "sbcl", "Path to the SBCL executable (eval-check, chain-check)") orelse "sbcl";
+    const curriculum = b.createModule(.{ .root_source_file = b.path("tools/curriculum.zig"), .target = b.graph.host });
+    inline for (.{
+        .{ "eval", "Run curriculum blocks with the Zilisp VM and compare with SBCL" },
+        .{ "chain", "Run each chapter in sequence and compare forms with SBCL" },
+    }) |check| {
+        const name = check[0];
+        const tool = b.addExecutable(.{
+            .name = "zilisp-" ++ name ++ "-check",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tools/" ++ name ++ "_check/main.zig"),
+                .target = b.graph.host,
+                .optimize = .Debug,
+                .imports = &.{.{ .name = "curriculum", .module = curriculum }},
+            }),
+        });
+        const run = b.addRunArtifact(tool);
+        run.addArtifactArg(exe);
+        run.addArgs(&.{ sbcl_path, ".work/samples", ".zig-cache/" ++ name ++ "-check", "compatibility/" ++ name ++ "-status.md" });
+        run.has_side_effects = true;
+        b.step(name ++ "-check", check[1]).dependOn(&run.step);
+    }
 
     // 教材のコードブロックの抽出（詳細設計 §12）：zig build extract-samples -- <教材> <出力先>
     const extract_exe = b.addExecutable(.{
@@ -183,12 +186,13 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&check_unicode.step);
 
     // 道具の単体テストも test に含める
-    for ([_][]const u8{ "tools/extract_samples/main.zig", "tools/lang_test/main.zig", "tools/native_test/main.zig", "tools/eval_check/main.zig", "tools/gen_unicode/main.zig", "tests/bench/main.zig" }) |path| {
+    for ([_][]const u8{ "tools/extract_samples/main.zig", "tools/lang_test/main.zig", "tools/native_test/main.zig", "tools/eval_check/main.zig", "tools/chain_check/main.zig", "tools/curriculum.zig", "tools/gen_unicode/main.zig", "tests/bench/main.zig" }) |path| {
         const t = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path(path),
             .target = b.graph.host,
             .imports = &.{.{ .name = "zilisp", .module = zilisp_lib_host }},
         }) });
+        t.root_module.addImport("curriculum", curriculum);
         t.stack_size = stack_size;
         test_step.dependOn(&b.addRunArtifact(t).step);
     }

@@ -1,0 +1,15 @@
+(defun zz-run (seq file)
+  (with-open-file (in file :external-format :utf-8)
+    (let ((n 0) (eof (list nil)))
+      (loop
+        (let ((form (handler-case (read in nil eof)
+                      (serious-condition (e) (format t "~&@@~A ~D READ-ERROR ~A~%" seq n (type-of e)) (return)))))
+          (when (eq form eof) (return))
+          (format t "~&@@~A ~D~%" seq n)
+          (finish-output)
+          (handler-case
+              (let ((v (multiple-value-list (eval form))))
+                (format t "~&=> ~S~%" v))
+            (serious-condition (e) (format t "~&!! ~A~%!m ~A~%" (type-of e) (remove #\Newline (princ-to-string e)))))
+          (finish-output)
+          (setq n (+ n 1)))))))

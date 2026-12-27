@@ -29,6 +29,7 @@
 - Choosing restarts in the REPL. An error stops right where it happened, and a restart can be chosen by number or name.
   Expressions can be evaluated while stopped. The behavior of `--script`, `--eval` and `--load` is unchanged.
 - The REPL variables `*`, `**`, `***`, `+`, `++`, `+++`, `/`, `//`, `///` and `-`.
+- `zig build chain-check`, a tool that runs each chapter of the curriculum in sequence and compares every form with SBCL.
 
 ### Changed
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during

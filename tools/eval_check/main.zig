@@ -18,6 +18,7 @@
 //! 使い方：eval-check <zilisp-exe> <sbcl-exe> <samples-dir> <work-dir> <report.md>
 
 const std = @import("std");
+const curriculum = @import("curriculum");
 const Io = std.Io;
 
 const timeout_s = 10;
@@ -185,23 +186,8 @@ pub fn main(init: std.process.Init) !u8 {
     const work_abs = try cwd.realPathFileAlloc(io, work, arena);
     const samples_abs = try cwd.realPathFileAlloc(io, samples, arena);
 
-    const classify = try cwd.readFileAlloc(io, try std.fs.path.join(arena, &.{ samples, "classify.tsv" }), arena, .limited(16 * 1024 * 1024));
-    var rows = std.mem.splitScalar(u8, classify, '\n');
-    _ = rows.next(); // 見出し
-
-    var blocks: std.ArrayList(Block) = .empty;
-    while (rows.next()) |row_raw| {
-        const row = std.mem.trimEnd(u8, row_raw, "\r");
-        if (row.len == 0) continue;
-        var cols = std.mem.splitScalar(u8, row, '\t');
-        const seq = cols.next() orelse continue;
-        const id = cols.next() orelse continue;
-        _ = cols.next(); // status
-        const candidate = cols.next() orelse continue;
-        if (!std.mem.eql(u8, candidate, "A")) continue;
-        try blocks.append(arena, .{ .seq = seq, .id = id });
-    }
-    const total = blocks.items.len;
+    const blocks = try curriculum.candidates(Block, arena, io, samples);
+    const total = blocks.len;
 
     var shared: Shared = .{
         .io = io,
@@ -210,33 +196,20 @@ pub fn main(init: std.process.Init) !u8 {
         .sbcl = sbcl,
         .samples_abs = samples_abs,
         .work_abs = work_abs,
-        .blocks = blocks.items,
+        .blocks = blocks,
     };
-    // 並列の数：環境変数か、論理プロセッサの数の半分。ブロックの数より多くはしない
-    var jobs: usize = @min(8, @max(1, (std.Thread.getCpuCount() catch 2) / 2));
-    if (init.environ_map.get("ZILISP_EVAL_CHECK_JOBS")) |text| {
-        jobs = std.fmt.parseInt(usize, std.mem.trim(u8, text, " \t\r\n"), 10) catch 0;
-        if (jobs == 0) {
-            try out.writeAll("eval-check: ZILISP_EVAL_CHECK_JOBS は 1 以上の数にしてください\n");
-            return 2;
-        }
-    }
-    jobs = @max(1, @min(jobs, @max(total, 1)));
-    // 自分のスレッドも 1 つ分として働く。スレッドを作れなければ、作れた分だけで続ける
-    const threads = try arena.alloc(std.Thread, jobs - 1);
-    var started: usize = 0;
-    for (threads) |*t| {
-        t.* = std.Thread.spawn(.{}, worker, .{&shared}) catch break;
-        started += 1;
-    }
-    worker(&shared);
-    for (threads[0..started]) |t| t.join();
+    const version = curriculum.sbclVersion(arena, io, sbcl) orelse return 2;
+    curriculum.parallel(init, total, "ZILISP_EVAL_CHECK_JOBS", &shared, worker) catch |err| {
+        if (err != error.InvalidJobs) return err;
+        try out.writeAll("eval-check: ZILISP_EVAL_CHECK_JOBS は 1 以上の数にしてください\n");
+        return 2;
+    };
 
     var counts: [outcome_names.len]usize = @splat(0);
     var keys: std.StringHashMapUnmanaged(usize) = .empty;
     var tsv: Io.Writer.Allocating = .init(arena);
     try tsv.writer.writeAll("seq\tid\toutcome\tdetail\n");
-    for (blocks.items) |b| {
+    for (blocks) |b| {
         if (b.failed) |err| {
             try out.print("eval-check: ブロック {s} を実行できません（{t}）\n", .{ b.seq, err });
             return 1;
@@ -263,17 +236,17 @@ pub fn main(init: std.process.Init) !u8 {
 
     var md: Io.Writer.Allocating = .init(arena);
     const w = &md.writer;
-    try w.writeAll(
+    try w.print(
         \\# 教材のブロックの実行の結果（自動生成）
         \\
         \\このファイルは `zig build eval-check` が生成する。手で編集しない。
-        \\教材のブロックのうち、分類の候補が A のものを、Zilisp（VM。`--script`）と SBCL 2.6.7（`--script`）で実行して比べた結果。
+        \\教材のブロックのうち、分類の候補が A のものを、Zilisp（VM。`--script`）と SBCL {s}（`--script`）で実行して比べた結果。
         \\ブロックは教材の1つのコードブロックで、単独では動かないもの（前のブロックの定義を使うもの）も含む。
         \\
         \\| 結果 | 意味 | ブロック数 |
         \\|---|---|---|
         \\
-    );
+    , .{version});
     const meanings = [_][]const u8{
         "両方とも正常に終わり、標準出力が同じ",
         "両方ともエラーで終わった",

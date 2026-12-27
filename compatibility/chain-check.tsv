@@ -1,0 +1,2327 @@
+seq	form	outcome	zilisp	sbcl	exempt
+00002	0	same	(BLINK)	(BLINK)	
+00002	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00003	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00003	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00004	0	same	(12)	(12)	
+00005	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00005	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00007	0	same	(6)	(6)	
+00007	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00007	2	same	(6)	(6)	
+00008	0	same	(12)	(12)	
+00009	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00010	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00011	0	same	(6)	(6)	
+00011	1	same	((+ 1 2 3))	((+ 1 2 3))	
+00011	2	same	((+ 1 2 3))	((+ 1 2 3))	
+00012	0	same	(NIL)	(NIL)	
+00012	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00012	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00012	3	same	(NIL)	(NIL)	
+00012	4	same	...	...	
+00012	5	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00012	6	same	(NIL)	(NIL)	
+00013	0	same	(T)	(T)	
+00013	1	same	(T)	(T)	
+00013	2	same	(T)	(T)	
+00013	3	same	(T)	(T)	
+00013	4	same	(T)	(T)	
+00014	0	same	...	...	
+00014	1	same	...	...	
+00014	2	same	...	...	
+00014	3	same	...	...	
+00015	0	same	((1 2 3))	((1 2 3))	
+00015	1	same	((A B C))	((A B C))	
+00015	2	same	((3 X))	((3 X))	
+00016	0	same	((A . B))	((A . B))	
+00016	1	same	((A B C))	((A B C))	
+00016	2	same	((A))	((A))	
+00016	3	same	(A)	(A)	
+00016	4	same	((B C))	((B C))	
+00016	5	same	(NIL)	(NIL)	
+00017	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00017	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00017	2	same	((A B C))	((A B C))	
+00018	0	same	(*NAME*)	(*NAME*)	
+00018	1	same	((GREETING *NAME*))	((GREETING *NAME*))	
+00018	2	same	...	...	
+00019	0	same	(*X*)	(*X*)	
+00019	1	same	((A B 10))	((A B 10))	
+00020	0	same	(*LST*)	(*LST*)	
+00020	1	same	((A (1 2 3) D))	((A (1 2 3) D))	
+00020	2	same	((A 1 2 3 D))	((A 1 2 3 D))	
+00021	0	same	(REPEAT-TWICE)	(REPEAT-TWICE)	
+00021	1	same	...	...	
+00022	0	same	(*NAME*)	(*NAME*)	
+00022	1	same	(*SKILLS*)	(*SKILLS*)	
+00023	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00024	0	same	...	...	
+00025	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00025	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00026	0	same	(MAKE-DIALOG)	(MAKE-DIALOG)	
+00027	0	same	(*COUNTER*)	(*COUNTER*)	
+00027	1	same	(INCREMENT)	(INCREMENT)	
+00027	2	same	...	...	
+00027	3	same	(0)	(0)	
+00028	0	same	(0)	(0)	
+00029	0	same	(6)	(6)	
+00029	1	same	((+ 1 2 3))	((+ 1 2 3))	
+00029	2	same	(6)	(6)	
+00030	0	same	(42)	(42)	
+00030	1	same	...	...	
+00030	2	same	(3)	(3)	
+00030	3	same	((1 2))	((1 2))	
+00031	0	same	(*OP*)	(*OP*)	
+00031	1	same	(*ARGS*)	(*ARGS*)	
+00031	2	same	(15)	(15)	
+00032	0	both	END-OF-FILE	END-OF-FILE	
+00032	1	same	(SAFE-CALC)	(SAFE-CALC)	
+00033	0	same	(マクロ名)	(マクロ名)	
+00034	0	same	(NIL?)	(NIL?)	
+00034	1	same	(T)	(T)	
+00034	2	same	(NIL)	(NIL)	
+00034	3	same	((NULL FOO) T)	((NULL FOO) T)	
+00035	0	same	((NULL X) T)	((NULL X) T)	
+00035	1	same	((NULL X) T)	((NULL X) T)	
+00036	0	same	(SAY-HELLO)	(SAY-HELLO)	
+00036	1	same	...	...	
+00037	0	same	...	...	
+00038	0	same	(SAY)	(SAY)	
+00038	1	same	...	...	
+00038	2	same	...	...	
+00039	0	same	...	...	
+00040	0	same	(TWICE)	(TWICE)	
+00040	1	same	...	...	
+00041	0	same	...	...	
+00042	0	same	...	...	
+00043	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00043	1	same	...	...	
+00044	0	both	SIMPLE-PROGRAM-ERROR	ARG-COUNT-ERROR	
+00045	0	same	...	...	
+00046	0	same	(MY-WHEN)	(MY-WHEN)	
+00047	0	same	...	...	
+00048	0	same	...	...	
+00049	0	same	(MY-UNLESS)	(MY-UNLESS)	
+00049	1	same	...	...	
+00050	0	same	...	...	
+00051	0	same	(BAD-WHEN)	(BAD-WHEN)	
+00051	1	same	...	...	
+00051	2	same	...	...	
+00052	0	same	(GOOD-WHEN)	(GOOD-WHEN)	
+00052	1	same	...	...	
+00053	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00053	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00054	0	same	(SHOW)	(SHOW)	
+00054	1	same	(NIL)	(NIL)	
+00054	2	same	(NIL)	(NIL)	
+00055	0	same	...	...	
+00056	0	same	(マクロ名)	(マクロ名)	
+00057	0	same	(BAD-DOUBLE)	(BAD-DOUBLE)	
+00057	1	same	(10)	(10)	
+00057	2	same	(6)	(6)	
+00058	0	same	(3)	(3)	
+00059	0	same	((+ (INCF N) (INCF N)) T)	((+ (INCF N) (INCF N)) T)	
+00060	0	same	(GOOD-DOUBLE)	(GOOD-DOUBLE)	
+00060	1	same	...	...	
+00061	0	same	(2)	(2)	
+00062	0	same	(BAD-ADD-10)	(BAD-ADD-10)	
+00062	1	same	(15)	(15)	
+00062	2	same	(20)	(20)	
+00063	0	same	...	...	
+00063	1	same	(20)	(20)	
+00064	0	diff	(#:G1321)	(#:G127)	
+00064	1	diff	(#:G1322)	(#:G128)	
+00064	2	diff	(#:TEMP1323)	(#:TEMP129)	
+00065	0	same	(SAFE-DOUBLE)	(SAFE-DOUBLE)	
+00065	1	diff	...	...	
+00066	0	same	(200)	(200)	
+00066	1	same	(2)	(2)	
+00067	0	same	(SAFE-ADD-10)	(SAFE-ADD-10)	
+00067	1	same	(13)	(13)	
+00068	0	diff	...	...	
+00069	0	same	(SAFE-MACRO)	(SAFE-MACRO)	
+00070	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00070	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00071	0	same	(SQUARE)	(SQUARE)	
+00072	0	same	(25)	(25)	
+00072	1	same	(16)	(16)	
+00072	2	diff	...	...	
+00073	0	same	...	...	
+00074	0	same	(MY-UNLESS)	(MY-UNLESS)	
+00075	0	same	...	...	
+00075	1	same	(NIL)	(NIL)	
+00075	2	same	...	...	
+00076	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00077	0	same	(3)	(3)	
+00078	0	same	(WITH-MESSAGE)	(WITH-MESSAGE)	
+00079	0	same	(12)	(12)	
+00080	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00081	0	same	(NIL)	(NIL)	
+00082	0	same	(REPEAT)	(REPEAT)	
+00083	0	same	(NIL)	(NIL)	
+00083	1	same	(NIL)	(NIL)	
+00084	0	same	...	...	
+00085	0	diff	NIL	NIL	
+00086	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00086	1	diff	...	...	
+00086	2	same	(SQUARE)	(SQUARE)	
+00086	3	diff	...	...	
+00086	4	same	(25)	(25)	
+00086	5	same	(9)	(9)	
+00087	0	same	(SAFE-MACRO)	(SAFE-MACRO)	
+00088	0	same	(関数名)	(関数名)	
+00089	0	same	(ADD2)	(ADD2)	
+00089	1	same	(12)	(12)	
+00090	0	diff	(#<FUNCTION (LAMBDA (X)) {}>)	...	
+00091	0	same	(X)	(X)	
+00091	1	same	(X)	(X)	
+00091	2	same	(10)	(10)	
+00091	3	same	(25)	(25)	
+00092	0	same	(ADD2)	(ADD2)	
+00092	1	same	(#<FUNCTION ADD2>)	(#<FUNCTION ADD2>)	
+00093	0	diff	(#<FUNCTION (LAMBDA (X)) {}>)	...	
+00093	1	same	(25)	(25)	
+00094	0	diff	(#<FUNCTION (LAMBDA (引数...)) {}>)	...	
+00095	0	diff	(#<FUNCTION (LAMBDA (X)) {}>)	...	
+00096	0	same	(15)	(15)	
+00097	0	same	(ADD2)	(ADD2)	
+00097	1	diff	(#<FUNCTION (LAMBDA (X)) {}>)	...	
+00098	0	same	(*X*)	(*X*)	
+00098	1	same	(10)	(10)	
+00098	2	same	(10)	(10)	
+00099	0	same	(*LST*)	(*LST*)	
+00099	1	same	(A)	(A)	
+00099	2	same	((A C))	((A C))	
+00099	3	same	(*ARR*)	(*ARR*)	
+00099	4	same	(100)	(100)	
+00099	5	same	(#(100 20 30))	(#(100 20 30))	
+00099	6	diff	(#<FUNCTION (LAMBDA (X)) {}>)	...	
+00099	7	same	(16)	(16)	
+00100	0	same	(10)	(10)	
+00100	1	same	(10)	(10)	
+00100	2	same	(1)	(1)	
+00100	3	same	(2)	(2)	
+00101	0	same	(*F*)	(*F*)	
+00101	1	same	(36)	(36)	
+00102	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00102	1	same	(36)	(36)	
+00104	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00105	0	same	(NIL)	(NIL)	
+00106	0	same	(PRINT-MAPPED)	(PRINT-MAPPED)	
+00107	0	same	(NIL)	(NIL)	
+00107	1	same	(NIL)	(NIL)	
+00108	0	same	(APPLY-TWICE)	(APPLY-TWICE)	
+00109	0	same	(12)	(12)	
+00109	1	same	(ADD2)	(ADD2)	
+00109	2	same	(14)	(14)	
+00110	0	same	(MAKE-ADDER)	(MAKE-ADDER)	
+00111	0	same	(*ADD5*)	(*ADD5*)	
+00111	1	same	(15)	(15)	
+00111	2	same	(*ADD100*)	(*ADD100*)	
+00111	3	same	(110)	(110)	
+00112	0	same	(MAKE-COUNTER)	(MAKE-COUNTER)	
+00113	0	same	(*COUNTER*)	(*COUNTER*)	
+00113	1	same	(1)	(1)	
+00113	2	same	(2)	(2)	
+00113	3	same	(3)	(3)	
+00114	0	same	(*COUNTER-A*)	(*COUNTER-A*)	
+00114	1	same	(*COUNTER-B*)	(*COUNTER-B*)	
+00114	2	same	(1)	(1)	
+00114	3	same	(2)	(2)	
+00114	4	same	(1)	(1)	
+00114	5	same	(3)	(3)	
+00114	6	same	(2)	(2)	
+00115	0	same	((2 3 4 5 6))	((2 3 4 5 6))	
+00115	1	same	((1 4 9 16))	((1 4 9 16))	
+00115	2	same	((11 22 33))	((11 22 33))	
+00116	0	same	((1 3 5))	((1 3 5))	
+00116	1	same	((2 4 6))	((2 4 6))	
+00117	0	same	(15)	(15)	
+00117	1	same	(9)	(9)	
+00117	2	same	(16)	(16)	
+00118	0	same	(6)	(6)	
+00118	1	same	(3)	(3)	
+00118	2	same	(T)	(T)	
+00118	3	same	(T)	(T)	
+00119	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00120	0	same	(TRIPLE)	(TRIPLE)	
+00120	1	same	(15)	(15)	
+00121	0	same	(30)	(30)	
+00122	0	diff	(#<FUNCTION (LAMBDA (X)) {}>)	...	
+00122	1	same	(25)	(25)	
+00123	0	same	(APPLY-TWICE)	(APPLY-TWICE)	
+00124	0	same	(TRIPLE)	(TRIPLE)	
+00124	1	same	(12)	(12)	
+00124	2	same	(18)	(18)	
+00124	3	same	(16)	(16)	
+00125	0	same	(PRINT-DOUBLED)	(PRINT-DOUBLED)	
+00125	1	same	(NIL)	(NIL)	
+00126	0	same	(PRINT-MAPPED)	(PRINT-MAPPED)	
+00126	1	same	(NIL)	(NIL)	
+00127	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00127	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00127	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00127	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00128	0	same	(MAKE-MULTIPLIER)	(MAKE-MULTIPLIER)	
+00128	1	same	(*DOUBLE*)	(*DOUBLE*)	
+00128	2	same	(10)	(10)	
+00128	3	same	(*TRIPLE*)	(*TRIPLE*)	
+00128	4	same	(15)	(15)	
+00129	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00130	0	same	...	...	
+00130	1	same	...	...	
+00130	2	same	...	...	
+00131	0	same	(POSITIVE-OR-NEGATIVE)	(POSITIVE-OR-NEGATIVE)	
+00131	1	same	(POSITIVE)	(POSITIVE)	
+00131	2	same	(NEGATIVE)	(NEGATIVE)	
+00132	0	same	(NIL)	(NIL)	
+00133	0	same	(CLASSIFY-NUMBER)	(CLASSIFY-NUMBER)	
+00133	1	same	...	...	
+00133	2	same	...	...	
+00133	3	same	...	...	
+00134	0	same	(NIL)	(NIL)	
+00135	0	same	(100)	(100)	
+00137	0	same	(SIGN-OF)	(SIGN-OF)	
+00137	1	same	...	...	
+00137	2	same	...	...	
+00137	3	same	...	...	
+00138	0	same	(GRADE)	(GRADE)	
+00138	1	same	(A)	(A)	
+00138	2	same	(B)	(B)	
+00138	3	same	(C)	(C)	
+00138	4	same	(D)	(D)	
+00139	0	same	(CHECK-LIST)	(CHECK-LIST)	
+00139	1	same	(0)	(0)	
+00139	2	same	(3)	(3)	
+00140	0	same	(SAFE-DIV)	(SAFE-DIV)	
+00140	1	same	(5)	(5)	
+00140	2	same	(NIL)	(NIL)	
+00142	0	same	(NIL)	(NIL)	
+00142	1	same	(NIL)	(NIL)	
+00142	2	same	(20)	(20)	
+00144	0	same	(WARN-IF-EMPTY)	(WARN-IF-EMPTY)	
+00144	1	same	(NIL)	(NIL)	
+00144	2	same	(NIL)	(NIL)	
+00145	0	same	(SAFE-DIV-2)	(SAFE-DIV-2)	
+00145	1	same	(5)	(5)	
+00145	2	same	(NIL)	(NIL)	
+00147	0	same	(DAY-TYPE)	(DAY-TYPE)	
+00147	1	same	(WEEKDAY)	(WEEKDAY)	
+00147	2	same	(WEEKEND)	(WEEKEND)	
+00147	3	same	(UNKNOWN)	(UNKNOWN)	
+00148	0	same	(MENU)	(MENU)	
+00148	1	same	...	...	
+00148	2	same	...	...	
+00148	3	same	...	...	
+00149	0	same	(COLOR-TYPE)	(COLOR-TYPE)	
+00149	1	same	(WARM)	(WARM)	
+00149	2	same	(COOL)	(COOL)	
+00150	0	same	(T)	(T)	
+00150	1	same	(NIL)	(NIL)	
+00150	2	same	(T)	(T)	
+00150	3	same	(T)	(T)	
+00150	4	same	(NIL)	(NIL)	
+00150	5	same	(T)	(T)	
+00150	6	same	(NIL)	(NIL)	
+00150	7	same	(T)	(T)	
+00151	0	same	(T)	(T)	
+00151	1	same	(T)	(T)	
+00151	2	same	(T)	(T)	
+00151	3	same	(T)	(T)	
+00154	0	same	(ANIMAL-SOUND)	(ANIMAL-SOUND)	
+00154	1	same	(*ANIMAL-SOUNDS*)	(*ANIMAL-SOUNDS*)	
+00154	2	same	(ANIMAL-SOUND)	(ANIMAL-SOUND)	
+00155	0	same	((1 3 5))	((1 3 5))	
+00155	1	same	((2 4))	((2 4))	
+00156	0	same	(PRINT-DOUBLE-ODD-V1)	(PRINT-DOUBLE-ODD-V1)	
+00156	1	same	(PRINT-DOUBLE-ODD-V2)	(PRINT-DOUBLE-ODD-V2)	
+00156	2	same	(NIL)	(NIL)	
+00157	0	same	(CLASSIFY-SIGN)	(CLASSIFY-SIGN)	
+00157	1	same	(POSITIVE)	(POSITIVE)	
+00157	2	same	(NEGATIVE)	(NEGATIVE)	
+00157	3	same	(ZERO)	(ZERO)	
+00158	0	same	(CHECK-STRING)	(CHECK-STRING)	
+00158	1	same	...	...	
+00158	2	same	...	...	
+00159	0	same	(CHECK-STRING)	(CHECK-STRING)	
+00160	0	same	(CLASSIFY-ANIMAL)	(CLASSIFY-ANIMAL)	
+00160	1	same	(ANIMAL)	(ANIMAL)	
+00160	2	same	(ANIMAL)	(ANIMAL)	
+00160	3	same	(ANIMAL)	(ANIMAL)	
+00160	4	same	(UNKNOWN)	(UNKNOWN)	
+00161	0	same	(EVALUATE)	(EVALUATE)	
+00161	1	same	...	...	
+00161	2	same	...	...	
+00161	3	same	...	...	
+00161	4	same	...	...	
+00162	0	same	(*DEBUG*)	(*DEBUG*)	
+00162	1	same	(DEBUG-PRINT)	(DEBUG-PRINT)	
+00162	2	same	(NIL)	(NIL)	
+00162	3	same	(NIL)	(NIL)	
+00162	4	same	(NIL)	(NIL)	
+00163	0	same	(FIZZBUZZ)	(FIZZBUZZ)	
+00163	1	same	(NIL)	(NIL)	
+00164	0	same	(NIL)	(NIL)	
+00165	0	same	(NIL)	(NIL)	
+00166	0	same	(NIL)	(NIL)	
+00167	0	same	(25)	(25)	
+00167	1	same	((2 4 6 8 10))	((2 4 6 8 10))	
+00168	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00169	0	same	(30)	(30)	
+00170	0	same	(8)	(8)	
+00170	1	same	(6)	(6)	
+00171	0	same	(SUM-WITH-LOOP)	(SUM-WITH-LOOP)	
+00171	1	same	(25)	(25)	
+00172	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00173	0	same	(NIL)	(NIL)	
+00173	1	same	(10)	(10)	
+00174	0	same	(NIL)	(NIL)	
+00175	0	same	(20)	(20)	
+00176	0	same	((0 1 4 9 16))	((0 1 4 9 16))	
+00177	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00178	0	same	(NIL)	(NIL)	
+00178	1	same	(25)	(25)	
+00179	0	same	(NIL)	(NIL)	
+00180	0	same	((1 4 9 16 25))	((1 4 9 16 25))	
+00181	0	same	(7)	(7)	
+00182	0	same	(MAX-WITH-DOLIST)	(MAX-WITH-DOLIST)	
+00182	1	same	(8)	(8)	
+00183	0	same	((2 4 6 8 10))	((2 4 6 8 10))	
+00183	1	same	...	...	
+00183	2	same	((11 22 33))	((11 22 33))	
+00184	0	same	(10)	(10)	
+00184	1	same	(9)	(9)	
+00184	2	same	(106)	(106)	
+00185	0	same	(SUM-LOOP)	(SUM-LOOP)	
+00185	1	same	(15)	(15)	
+00186	0	same	(SUM-REC)	(SUM-REC)	
+00186	1	same	(15)	(15)	
+00187	0	same	(SUM-REDUCE)	(SUM-REDUCE)	
+00187	1	same	(15)	(15)	
+00188	0	same	(FACT)	(FACT)	
+00188	1	same	(120)	(120)	
+00189	0	same	(FIB)	(FIB)	
+00189	1	same	(55)	(55)	
+00190	0	same	(LENGTH-REC)	(LENGTH-REC)	
+00190	1	same	(5)	(5)	
+00191	0	same	(REVERSE-REC)	(REVERSE-REC)	
+00191	1	same	((5 4 3 2 1))	((5 4 3 2 1))	
+00192	0	same	(WRONG)	(WRONG)	
+00192	1	same	(CORRECT)	(CORRECT)	
+00193	0	same	(リスト処理)	(リスト処理)	
+00193	1	same	(数値処理)	(数値処理)	
+00194	0	same	((SUM-REC))	((SUM-REC))	
+00194	1	same	(6)	(6)	
+00194	2	same	(T)	(T)	
+00195	0	same	(SUM-REC)	(SUM-REC)	
+00196	0	same	(SUM-TAIL)	(SUM-TAIL)	
+00197	0	same	(15)	(15)	
+00198	0	same	(FACT-TAIL)	(FACT-TAIL)	
+00198	1	same	(120)	(120)	
+00199	0	same	(FIB-TAIL)	(FIB-TAIL)	
+00199	1	same	(55)	(55)	
+00200	0	same	(LENGTH-TAIL)	(LENGTH-TAIL)	
+00200	1	same	(5)	(5)	
+00201	0	same	(DEEP-COUNT)	(DEEP-COUNT)	
+00201	1	same	(5)	(5)	
+00202	0	same	((8 4 19 7 3 11))	((8 4 19 7 3 11))	
+00203	0	same	(MAX-DOLIST)	(MAX-DOLIST)	
+00203	1	same	(19)	(19)	
+00204	0	same	(MAX-REC)	(MAX-REC)	
+00204	1	same	(19)	(19)	
+00205	0	same	(MY-REVERSE)	(MY-REVERSE)	
+00205	1	same	((5 4 3 2 1))	((5 4 3 2 1))	
+00206	0	same	(MY-REVERSE-TAIL)	(MY-REVERSE-TAIL)	
+00206	1	same	((5 4 3 2 1))	((5 4 3 2 1))	
+00207	0	same	(5)	(5)	
+00208	0	same	(DEEP-COUNT)	(DEEP-COUNT)	
+00208	1	same	(5)	(5)	
+00209	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00210	0	same	(MAX-DEPTH)	(MAX-DEPTH)	
+00210	1	same	(4)	(4)	
+00210	2	same	(4)	(4)	
+00211	0	same	(関数名)	(関数名)	
+00212	0	same	...	...	
+00213	0	same	...	...	
+00213	1	same	...	...	
+00214	0	same	(*PERSON*)	(*PERSON*)	
+00214	1	same	...	...	
+00214	2	same	((AGE . 25))	((AGE . 25))	
+00214	3	same	...	...	
+00214	4	same	(NIL)	(NIL)	
+00215	0	same	...	...	
+00215	1	same	(((C . 3) (B . 2) (A . 1)))	(((C . 3) (B . 2) (A . 1)))	
+00216	0	same	(*PERSON*)	(*PERSON*)	
+00216	1	same	((AGE . 26))	((AGE . 26))	
+00217	0	same	(*DICT*)	(*DICT*)	
+00217	1	same	(NIL)	(NIL)	
+00217	2	same	...	...	
+00218	0	same	...	...	
+00219	0	same	(*PERSON*)	(*PERSON*)	
+00219	1	same	...	...	
+00219	2	same	(25)	(25)	
+00219	3	same	(NIL)	(NIL)	
+00219	4	same	...	...	
+00220	0	same	(*PERSON*)	(*PERSON*)	
+00220	1	same	(26)	(26)	
+00220	2	same	...	...	
+00220	3	same	...	...	
+00220	4	same	...	...	
+00221	0	same	(*PERSON*)	(*PERSON*)	
+00221	1	same	(T)	(T)	
+00221	2	same	...	...	
+00222	0	same	(RED)	(RED)	
+00222	1	same	(SWEET)	(SWEET)	
+00222	2	same	(RED)	(RED)	
+00222	3	same	(SWEET)	(SWEET)	
+00222	4	same	((TASTE SWEET COLOR RED))	((TASTE SWEET COLOR RED))	
+00223	0	same	(GREET)	(GREET)	
+00223	1	same	(NIL)	(NIL)	
+00223	2	same	(NIL)	(NIL)	
+00224	0	same	(*HT*)	(*HT*)	
+00224	1	same	(*DICT*)	(*DICT*)	
+00225	0	same	(*AGES*)	(*AGES*)	
+00225	1	same	(25)	(25)	
+00225	2	same	(30)	(30)	
+00225	3	same	(28)	(28)	
+00225	4	same	(25 T)	(25 T)	
+00225	5	same	(NIL NIL)	(NIL NIL)	
+00226	0	same	(NIL)	(NIL)	
+00227	0	same	(T)	(T)	
+00227	1	same	(NIL NIL)	(NIL NIL)	
+00228	0	same	(NIL)	(NIL)	
+00229	0	same	(2)	(2)	
+00230	0	same	(*DICT*)	(*DICT*)	
+00230	1	same	...	...	
+00230	2	same	...	...	
+00230	3	same	...	...	
+00231	0	same	(PERSON)	(PERSON)	
+00232	0	same	(*ALICE*)	(*ALICE*)	
+00232	1	same	...	...	
+00233	0	same	...	...	
+00233	1	same	(25)	(25)	
+00233	2	same	...	...	
+00234	0	same	(26)	(26)	
+00234	1	same	(26)	(26)	
+00235	0	same	(T)	(T)	
+00235	1	same	(NIL)	(NIL)	
+00236	0	same	(POINT)	(POINT)	
+00236	1	same	(#S(POINT :X 0 :Y 0))	(#S(POINT :X 0 :Y 0))	
+00236	2	same	(#S(POINT :X 10 :Y 0))	(#S(POINT :X 10 :Y 0))	
+00237	0	same	(ANIMAL)	(ANIMAL)	
+00237	1	same	(DOG)	(DOG)	
+00237	2	same	(*POCHI*)	(*POCHI*)	
+00237	3	same	...	...	
+00237	4	same	...	...	
+00237	5	same	(T)	(T)	
+00237	6	same	(T)	(T)	
+00238	0	same	(*POINT-LIST*)	(*POINT-LIST*)	
+00238	1	same	(10)	(10)	
+00238	2	same	(20)	(20)	
+00238	3	same	(POINT)	(POINT)	
+00238	4	same	(*POINT-STRUCT*)	(*POINT-STRUCT*)	
+00238	5	same	(10)	(10)	
+00238	6	same	(20)	(20)	
+00239	0	same	(CONTACT)	(CONTACT)	
+00240	0	same	(*CONTACTS*)	(*CONTACTS*)	
+00240	1	same	(ADD-CONTACT)	(ADD-CONTACT)	
+00240	2	same	(FIND-CONTACT)	(FIND-CONTACT)	
+00240	3	same	(LIST-CONTACTS)	(LIST-CONTACTS)	
+00241	0	same	...	...	
+00241	1	same	...	...	
+00241	2	same	(*ALICE*)	(*ALICE*)	
+00241	3	same	...	...	
+00241	4	same	((FRIEND WORK))	((FRIEND WORK))	
+00241	5	same	(NIL)	(NIL)	
+00242	0	same	(FIND-BY-TAG)	(FIND-BY-TAG)	
+00242	1	same	...	...	
+00243	0	same	(*CONFIG*)	(*CONFIG*)	
+00243	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00243	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00244	0	same	(GET-VALUE)	(GET-VALUE)	
+00244	1	same	...	...	
+00244	2	same	(30)	(30)	
+00245	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00246	0	same	(ALIST-TO-PLIST)	(ALIST-TO-PLIST)	
+00246	1	same	((A 1 B 2 C 3))	((A 1 B 2 C 3))	
+00247	0	same	(*SCORES*)	(*SCORES*)	
+00247	1	same	(85)	(85)	
+00247	2	same	(92)	(92)	
+00247	3	same	(78)	(78)	
+00247	4	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00248	0	same	(HASH-STATS)	(HASH-STATS)	
+00248	1	same	((:SUM 255 :AVG 85.0 :MAX 92))	((:SUM 255 :AVG 85.0 :MAX 92))	
+00249	0	same	(BOOK)	(BOOK)	
+00249	1	same	(DISCOUNTED-PRICE)	(DISCOUNTED-PRICE)	
+00249	2	same	(*MY-BOOK*)	(*MY-BOOK*)	
+00249	3	same	(2024)	(2024)	
+00249	4	same	(2700.0)	(2700.0)	
+00250	0	same	(LIBRARY-BOOK)	(LIBRARY-BOOK)	
+00250	1	same	(*LIBRARY*)	(*LIBRARY*)	
+00250	2	same	(ADD-BOOK)	(ADD-BOOK)	
+00250	3	same	(FIND-BOOK)	(FIND-BOOK)	
+00250	4	same	(FIND-BY-AUTHOR)	(FIND-BY-AUTHOR)	
+00250	5	same	...	...	
+00250	6	same	...	...	
+00250	7	same	...	...	
+00250	8	same	...	...	
+00250	9	same	(2)	(2)	
+00251	0	same	((2 4 6))	((2 4 6))	
+00251	1	same	((2 4 6))	((2 4 6))	
+00252	0	same	(*SCORES*)	(*SCORES*)	
+00253	0	same	(*PASSING*)	(*PASSING*)	
+00253	1	same	(82.6)	(82.6)	
+00254	0	same	(82.6)	(82.6)	
+00255	0	same	(*WORDS*)	(*WORDS*)	
+00256	0	same	(15)	(15)	
+00257	0	same	(*PRODUCTS*)	(*PRODUCTS*)	
+00258	0	same	(16100)	(16100)	
+00259	0	same	(10)	(10)	
+00260	0	same	(COMPOSE)	(COMPOSE)	
+00261	0	same	(*ABS-THEN-DOUBLE*)	(*ABS-THEN-DOUBLE*)	
+00261	1	same	(10)	(10)	
+00261	2	same	(6)	(6)	
+00262	0	same	(*UPPERCASE-LENGTH*)	(*UPPERCASE-LENGTH*)	
+00262	1	same	(5)	(5)	
+00262	2	same	(*INC-THEN-SQUARE*)	(*INC-THEN-SQUARE*)	
+00262	3	same	(25)	(25)	
+00263	0	same	(COMPOSE-ALL)	(COMPOSE-ALL)	
+00264	0	same	(*F*)	(*F*)	
+00264	1	same	(11)	(11)	
+00265	0	same	(15)	(15)	
+00266	0	same	(PARTIAL)	(PARTIAL)	
+00267	0	same	(*ADD5*)	(*ADD5*)	
+00267	1	same	(15)	(15)	
+00267	2	same	(*TRIPLE*)	(*TRIPLE*)	
+00267	3	same	(21)	(21)	
+00267	4	same	(*PREPEND-X*)	(*PREPEND-X*)	
+00267	5	same	((X 1 2 3))	((X 1 2 3))	
+00268	0	same	(*ADD-TAX-10*)	(*ADD-TAX-10*)	
+00268	1	same	(*ADD-TAX-8*)	(*ADD-TAX-8*)	
+00268	2	same	(1100.0)	(1100.0)	
+00268	3	same	(1080.0)	(1080.0)	
+00269	0	same	(*ADD5-THEN-DOUBLE*)	(*ADD5-THEN-DOUBLE*)	
+00269	1	same	(30)	(30)	
+00270	0	same	(SUM-ALL)	(SUM-ALL)	
+00270	1	same	(6)	(6)	
+00270	2	same	(15)	(15)	
+00270	3	same	(0)	(0)	
+00271	0	same	(GREET)	(GREET)	
+00271	1	same	...	...	
+00271	2	same	...	...	
+00272	0	same	(MAKE-PERSON)	(MAKE-PERSON)	
+00272	1	same	...	...	
+00272	2	same	...	...	
+00273	0	same	(10)	(10)	
+00273	1	same	...	...	
+00273	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00274	0	same	(SQUARE)	(SQUARE)	
+00274	1	same	(25)	(25)	
+00274	2	same	(25)	(25)	
+00275	0	same	(*FACTOR*)	(*FACTOR*)	
+00275	1	same	(MULTIPLY-BY-FACTOR)	(MULTIPLY-BY-FACTOR)	
+00275	2	same	(10)	(10)	
+00275	3	same	(3)	(3)	
+00275	4	same	(15)	(15)	
+00276	0	same	((2 4 6))	((2 4 6))	
+00277	0	same	(*TOTAL*)	(*TOTAL*)	
+00277	1	same	((1 3 6))	((1 3 6))	
+00277	2	same	(6)	(6)	
+00278	0	same	(*LOG-LINES*)	(*LOG-LINES*)	
+00278	1	same	...	...	
+00279	0	same	(GRADE)	(GRADE)	
+00279	1	same	((A B C F A D))	((A B C F A D))	
+00280	0	same	(AVERAGE)	(AVERAGE)	
+00280	1	same	(VARIANCE)	(VARIANCE)	
+00280	2	same	(5.0)	(5.0)	
+00280	3	same	(4.0)	(4.0)	
+00281	0	same	(*NUMBERS*)	(*NUMBERS*)	
+00282	0	same	((6 15 24 30))	((6 15 24 30))	
+00283	0	same	(*NUMS*)	(*NUMS*)	
+00284	0	same	(220)	(220)	
+00286	0	same	(COMPOSE)	(COMPOSE)	
+00286	1	same	(*F*)	(*F*)	
+00286	2	same	(4)	(4)	
+00286	3	same	(1)	(1)	
+00286	4	same	(4)	(4)	
+00288	0	same	(PARTIAL)	(PARTIAL)	
+00288	1	same	(*DIV10*)	(*DIV10*)	
+00288	2	same	(10)	(10)	
+00288	3	same	(5)	(5)	
+00289	0	same	(*INVENTORY*)	(*INVENTORY*)	
+00290	0	same	(4400.0)	(4400.0)	
+00291	0	same	(*F*)	(*F*)	
+00291	1	same	(11)	(11)	
+00292	0	same	(COMPOSE-ALL)	(COMPOSE-ALL)	
+00292	1	same	(*F*)	(*F*)	
+00292	2	same	(11)	(11)	
+00293	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00294	0	same	...	...	
+00295	0	same	...	...	
+00295	1	same	...	...	
+00296	0	same	...	...	
+00297	0	same	...	...	
+00297	1	same	(NIL)	(NIL)	
+00297	2	same	...	...	
+00298	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00299	0	same	(NIL)	(NIL)	
+00299	1	same	...	...	
+00300	0	same	(NIL)	(NIL)	
+00300	1	same	(NIL)	(NIL)	
+00300	2	same	(NIL)	(NIL)	
+00301	0	same	(NIL)	(NIL)	
+00301	1	same	(NIL)	(NIL)	
+00302	0	same	(NIL)	(NIL)	
+00303	0	same	(NIL)	(NIL)	
+00304	0	same	(NIL)	(NIL)	
+00304	1	same	(NIL)	(NIL)	
+00304	2	same	(NIL)	(NIL)	
+00305	0	same	(NIL)	(NIL)	
+00305	1	same	(NIL)	(NIL)	
+00306	0	same	(NIL)	(NIL)	
+00306	1	same	(NIL)	(NIL)	
+00307	0	both	END-OF-FILE	END-OF-FILE	
+00307	1	both	END-OF-FILE	END-OF-FILE	
+00308	0	both	END-OF-FILE	END-OF-FILE	
+00309	0	both	END-OF-FILE	END-OF-FILE	
+00310	0	same	(ASK-NAME)	(ASK-NAME)	
+00311	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00312	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00312	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00312	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00313	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00313	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00313	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00314	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00315	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00316	0	same	(NIL)	(NIL)	
+00317	0	same	(NIL)	(NIL)	
+00318	0	same	(*DATA*)	(*DATA*)	
+00318	1	same	...	...	
+00319	0	same	(*LOADED-DATA*)	(*LOADED-DATA*)	
+00319	1	same	...	...	
+00320	0	same	((ITEM3 1 2 3))	((ITEM3 1 2 3))	
+00320	1	same	(((ITEM1 A B C) (ITEM2 X Y Z) (ITEM3 1 2 3)))	(((ITEM1 A B C) (ITEM2 X Y Z) (ITEM3 1 2 3)))	
+00321	0	same	...	...	
+00323	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00323	1	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00324	0	same	(*PATH*)	(*PATH*)	
+00324	1	same	...	...	
+00324	2	same	...	...	
+00324	3	same	...	...	
+00325	0	same	...	...	
+00326	0	same	(NIL)	(NIL)	
+00326	1	same	(NIL)	(NIL)	
+00327	0	same	(NIL)	(NIL)	
+00327	1	same	(NIL)	(NIL)	
+00328	0	same	(SAVE-CONFIG)	(SAVE-CONFIG)	
+00328	1	same	(LOAD-CONFIG)	(LOAD-CONFIG)	
+00329	0	same	(NIL)	(NIL)	
+00329	1	same	(*CONFIG*)	(*CONFIG*)	
+00329	2	same	(8080)	(8080)	
+00330	0	same	(PROCESS-LINES)	(PROCESS-LINES)	
+00331	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00331	1	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00332	0	same	(SPLIT-STRING)	(SPLIT-STRING)	
+00332	1	same	(READ-CSV)	(READ-CSV)	
+00333	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00334	0	same	(LOG-MESSAGE)	(LOG-MESSAGE)	
+00335	0	same	(NIL)	(NIL)	
+00335	1	same	(NIL)	(NIL)	
+00335	2	same	(NIL)	(NIL)	
+00336	0	same	(NIL)	(NIL)	
+00337	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00338	0	same	(WRITE-LINES)	(WRITE-LINES)	
+00339	0	same	(READ-LINES)	(READ-LINES)	
+00340	0	same	(COUNT-WORDS)	(COUNT-WORDS)	
+00341	0	same	(SAVE-ALIST)	(SAVE-ALIST)	
+00341	1	same	(LOAD-ALIST)	(LOAD-ALIST)	
+00341	2	same	(((A . 1) (B . 2) (C . 3)))	(((A . 1) (B . 2) (C . 3)))	
+00341	3	same	(((A . 1) (B . 2) (C . 3)))	(((A . 1) (B . 2) (C . 3)))	
+00342	0	same	(COPY-FILE)	(COPY-FILE)	
+00342	1	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00343	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00344	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00345	0	same	...	...	
+00345	1	same	...	...	
+00345	2	same	...	...	
+00346	0	same	(5)	(5)	
+00346	1	same	(5)	(5)	
+00346	2	same	(0)	(0)	
+00347	0	same	(#\H)	(#\H)	
+00347	1	same	(#\o)	(#\o)	
+00347	2	diff	(#\は)	(#\HIRAGANA_LETTER_HA)	
+00347	3	same	(#\e)	(#\e)	
+00348	0	same	...	...	
+00348	1	same	...	...	
+00348	2	same	...	...	
+00348	3	same	...	...	
+00349	0	same	(T)	(T)	
+00349	1	same	(NIL)	(NIL)	
+00349	2	same	(T)	(T)	
+00349	3	same	(2)	(2)	
+00349	4	same	(NIL)	(NIL)	
+00349	5	same	(0)	(0)	
+00350	0	same	(T)	(T)	
+00350	1	same	(T)	(T)	
+00351	0	same	(3)	(3)	
+00351	1	same	(NIL)	(NIL)	
+00351	2	same	(0)	(0)	
+00352	0	same	(4)	(4)	
+00352	1	same	(NIL)	(NIL)	
+00352	2	same	(8)	(8)	
+00353	0	same	(#\o)	(#\o)	
+00353	1	same	(NIL)	(NIL)	
+00354	0	same	(2)	(2)	
+00354	1	same	(3)	(3)	
+00355	0	same	...	...	
+00355	1	same	...	...	
+00355	2	same	...	...	
+00356	0	same	...	...	
+00356	1	same	...	...	
+00357	0	same	(STARTS-WITH-P)	(STARTS-WITH-P)	
+00357	1	same	(T)	(T)	
+00357	2	same	(NIL)	(NIL)	
+00357	3	same	(ENDS-WITH-P)	(ENDS-WITH-P)	
+00357	4	same	(T)	(T)	
+00358	0	same	...	...	
+00358	1	same	...	...	
+00359	0	same	...	...	
+00359	1	same	...	...	
+00360	0	same	...	...	
+00360	1	same	...	...	
+00360	2	same	...	...	
+00361	0	same	...	...	
+00361	1	same	...	...	
+00361	2	same	...	...	
+00361	3	same	...	...	
+00362	0	same	(SPLIT-STRING)	(SPLIT-STRING)	
+00362	1	same	...	...	
+00362	2	same	...	...	
+00363	0	same	(SPLIT-STRING-NO-EMPTY)	(SPLIT-STRING-NO-EMPTY)	
+00363	1	same	...	...	
+00363	2	same	...	...	
+00364	0	same	(JOIN-STRINGS)	(JOIN-STRINGS)	
+00364	1	same	...	...	
+00364	2	same	...	...	
+00365	0	same	(65)	(65)	
+00365	1	same	(97)	(97)	
+00365	2	same	(#\A)	(#\A)	
+00365	3	same	(#\a)	(#\a)	
+00366	0	same	(T)	(T)	
+00366	1	same	(NIL)	(NIL)	
+00366	2	same	(5)	(5)	
+00366	3	same	(NIL)	(NIL)	
+00366	4	same	(T)	(T)	
+00366	5	same	(T)	(T)	
+00366	6	same	(T)	(T)	
+00366	7	same	(T)	(T)	
+00366	8	same	((#\  #\Tab #\Newline))	((#\  #\Tab #\Newline))	
+00367	0	same	(#\A)	(#\A)	
+00367	1	same	(#\a)	(#\a)	
+00368	0	same	(T)	(T)	
+00368	1	same	(T)	(T)	
+00369	0	same	(VALID-PASSWORD-P)	(VALID-PASSWORD-P)	
+00369	1	same	(NIL)	(NIL)	
+00369	2	same	(NIL)	(NIL)	
+00369	3	same	(1)	(1)	
+00370	0	same	(WORD-FREQUENCY)	(WORD-FREQUENCY)	
+00370	1	same	(*FREQ*)	(*FREQ*)	
+00370	2	same	(2 T)	(2 T)	
+00370	3	same	(1 T)	(1 T)	
+00371	0	same	(REPLACE-ALL)	(REPLACE-ALL)	
+00371	1	same	...	...	
+00371	2	same	...	...	
+00372	0	same	(VALID-EMAIL-P)	(VALID-EMAIL-P)	
+00372	1	same	(T)	(T)	
+00372	2	same	(NIL)	(NIL)	
+00372	3	same	(NIL)	(NIL)	
+00373	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00374	0	same	(REVERSE-STRING)	(REVERSE-STRING)	
+00374	1	same	(REVERSE-STRING)	(REVERSE-STRING)	
+00374	2	same	...	...	
+00375	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00375	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00376	0	same	(PALINDROME-P)	(PALINDROME-P)	
+00376	1	same	(PALINDROME-P)	(PALINDROME-P)	
+00376	2	same	(T)	(T)	
+00377	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00377	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00378	0	same	(COUNT-WORDS)	(COUNT-WORDS)	
+00378	1	same	(2)	(2)	
+00379	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00379	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00380	0	same	(SNAKE-TO-CAMEL)	(SNAKE-TO-CAMEL)	
+00380	1	same	...	...	
+00381	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00382	0	same	(REPLACE-CHAR)	(REPLACE-CHAR)	
+00382	1	same	...	...	
+00383	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00384	0	same	(REPEAT-STRING)	(REPEAT-STRING)	
+00384	1	same	(REPEAT-STRING)	(REPEAT-STRING)	
+00384	2	same	...	...	
+00385	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00385	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00385	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00385	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00385	4	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00386	0	same	(3)	(3)	
+00386	1	same	(3)	(3)	
+00386	2	same	(3)	(3)	
+00386	3	same	(B)	(B)	
+00386	4	same	(B)	(B)	
+00386	5	same	(#\b)	(#\b)	
+00387	0	same	(8)	(8)	
+00387	1	same	...	...	
+00388	0	same	((A B C D))	((A B C D))	
+00389	0	same	(*DATA*)	(*DATA*)	
+00389	1	same	((1 1 3 4 5))	((1 1 3 4 5))	
+00389	2	same	((3 1 4 1 5))	((3 1 4 1 5))	
+00390	0	same	(NIL)	(NIL)	
+00390	1	same	...	...	
+00390	2	same	...	...	
+00390	3	same	...	...	
+00391	0	same	(-3)	(-3)	
+00391	1	same	...	...	
+00391	2	same	...	...	
+00392	0	same	(1)	(1)	
+00392	1	same	(2)	(2)	
+00392	2	same	(2)	(2)	
+00393	0	same	(4)	(4)	
+00393	1	same	(6)	(6)	
+00394	0	same	((1 2 3 4))	((1 2 3 4))	
+00394	1	same	((3 1 2 4))	((3 1 2 4))	
+00395	0	same	(*PRODUCTS*)	(*PRODUCTS*)	
+00395	1	same	...	...	
+00395	2	same	(950)	(950)	
+00395	3	same	...	...	
+00395	4	same	...	...	
+00396	0	same	(CHAR-FREQUENCY)	(CHAR-FREQUENCY)	
+00396	1	same	(((#\h . 1) (#\e . 1) (#\l . 2) (#\o . 1)))	(((#\h . 1) (#\e . 1) (#\l . 2) (#\o . 1)))	
+00396	2	same	(MOST-FREQUENT-CHAR)	(MOST-FREQUENT-CHAR)	
+00396	3	same	(#\a)	(#\a)	
+00397	0	same	(HAS-DUPLICATES-P)	(HAS-DUPLICATES-P)	
+00397	1	same	(NIL)	(NIL)	
+00397	2	same	(T)	(T)	
+00398	0	same	(*STUDENTS*)	(*STUDENTS*)	
+00398	1	same	...	...	
+00398	2	same	...	...	
+00398	3	same	(78.8)	(78.8)	
+00399	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00400	0	same	(EXTRACT-EVENS)	(EXTRACT-EVENS)	
+00400	1	same	((2 4 6 8))	((2 4 6 8))	
+00401	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00402	0	same	(MAX-INDEX)	(MAX-INDEX)	
+00402	1	same	(5)	(5)	
+00403	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00404	0	same	(REPLACE-NIL)	(REPLACE-NIL)	
+00404	1	same	((1 0 3 0 5))	((1 0 3 0 5))	
+00405	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00406	0	same	(TOP-N)	(TOP-N)	
+00406	1	same	((9 6 5))	((9 6 5))	
+00407	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00408	0	same	(COUNT-DIGITS)	(COUNT-DIGITS)	
+00408	1	same	(6)	(6)	
+00409	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00410	0	same	(GROUP-BY)	(GROUP-BY)	
+00410	1	same	(((NIL 1 3 5) (T 2 4 6)))	(((NIL 1 3 5) (T 2 4 6)))	
+00411	0	same	(42)	(42)	
+00411	1	same	(-17)	(-17)	
+00411	2	same	(0)	(0)	
+00411	3	same	(1267650600228229401496703205376)	(1267650600228229401496703205376)	
+00411	4	same	(T)	(T)	
+00411	5	same	(NIL)	(NIL)	
+00412	0	same	(1/3)	(1/3)	
+00412	1	same	(1/2)	(1/2)	
+00412	2	same	(1/2)	(1/2)	
+00412	3	same	(1/2)	(1/2)	
+00412	4	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00412	5	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00413	0	same	(3.14)	(3.14)	
+00413	1	same	(-2.5)	(-2.5)	
+00413	2	same	(1.0e10)	(1.0e10)	
+00413	3	same	(T)	(T)	
+00413	4	same	(NIL)	(NIL)	
+00414	0	same	(1.0)	(1.0)	
+00414	1	same	(1.0d0)	(1.0d0)	
+00414	2	same	(6.283185307179586d0)	(6.283185307179586d0)	
+00416	0	same	(3.0)	(3.0)	
+00416	1	same	(0.33333334)	(0.33333334)	
+00416	2	same	(1/2)	(1/2)	
+00416	3	same	(1/2)	(1/2)	
+00416	4	same	(3 0.70000005)	(3 0.70000005)	
+00416	5	same	(-3 -0.70000005)	(-3 -0.70000005)	
+00417	0	same	(T)	(T)	
+00417	1	same	(NIL)	(NIL)	
+00417	2	same	(T)	(T)	
+00417	3	same	(NIL)	(NIL)	
+00417	4	same	(T)	(T)	
+00417	5	same	(T)	(T)	
+00418	0	same	(6)	(6)	
+00418	1	same	(7)	(7)	
+00418	2	same	(-5)	(-5)	
+00418	3	same	(24)	(24)	
+00418	4	same	(10/3)	(10/3)	
+00418	5	same	(3.3333333)	(3.3333333)	
+00419	0	same	(3 1)	(3 1)	
+00419	1	same	(3 1)	(3 1)	
+00419	2	same	(1)	(1)	
+00419	3	same	(1)	(1)	
+00419	4	same	(2)	(2)	
+00419	5	same	(-1)	(-1)	
+00420	0	same	(6)	(6)	
+00420	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00420	2	same	(4)	(4)	
+00420	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00420	4	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00420	5	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00421	0	same	(3 0.70000005)	(3 0.70000005)	
+00421	1	same	(-4 0.29999995)	(-4 0.29999995)	
+00421	2	same	(4 -0.79999995)	(4 -0.79999995)	
+00421	3	same	(-3 -0.20000005)	(-3 -0.20000005)	
+00421	4	same	(3 0.70000005)	(3 0.70000005)	
+00421	5	same	(-3 -0.70000005)	(-3 -0.70000005)	
+00421	6	same	(0 0.5)	(0 0.5)	
+00421	7	same	(2 -0.5)	(2 -0.5)	
+00421	8	same	(2 0.5)	(2 0.5)	
+00421	9	same	(4 -0.5)	(4 -0.5)	
+00421	10	same	(4 0.5)	(4 0.5)	
+00421	11	same	(1 0.39999998)	(1 0.39999998)	
+00421	12	same	(2 -0.39999998)	(2 -0.39999998)	
+00422	0	same	(3 1)	(3 1)	
+00422	1	same	(NIL)	(NIL)	
+00423	0	same	(T)	(T)	
+00423	1	same	(T)	(T)	
+00423	2	same	(T)	(T)	
+00423	3	same	(T)	(T)	
+00423	4	same	(T)	(T)	
+00423	5	same	(NIL)	(NIL)	
+00423	6	same	(T)	(T)	
+00423	7	same	(T)	(T)	
+00423	8	same	(T)	(T)	
+00423	9	same	(T)	(T)	
+00424	0	same	(T)	(T)	
+00424	1	same	(T)	(T)	
+00424	2	same	(T)	(T)	
+00424	3	same	(T)	(T)	
+00424	4	same	(T)	(T)	
+00425	0	same	(5)	(5)	
+00425	1	same	(5.0)	(5.0)	
+00425	2	same	(1)	(1)	
+00425	3	same	(-1)	(-1)	
+00425	4	same	(0)	(0)	
+00425	5	same	(5)	(5)	
+00425	6	same	(1)	(1)	
+00425	7	same	(6)	(6)	
+00425	8	same	(12)	(12)	
+00426	0	same	(1024)	(1024)	
+00426	1	same	(1.4142135)	(1.4142135)	
+00426	2	same	(4.0)	(4.0)	
+00426	3	same	(1.4142135)	(1.4142135)	
+00426	4	same	(#C(0.0 1.0))	(#C(0.0 1.0))	
+00426	5	same	(2.0)	(2.0)	
+00426	6	same	(2.7182817)	(2.7182817)	
+00426	7	same	(7.389056)	(7.389056)	
+00427	0	same	(2.3025851)	(2.3025851)	
+00427	1	same	(2.0)	(2.0)	
+00427	2	same	(3.0)	(3.0)	
+00427	3	same	(3.0)	(3.0)	
+00428	0	same	(0.0)	(0.0)	
+00428	1	same	(1.0)	(1.0)	
+00428	2	same	(0.0)	(0.0)	
+00428	3	same	(1.0d0)	(1.0d0)	
+00428	4	same	(-1.0d0)	(-1.0d0)	
+00428	5	same	(1.5707964)	(1.5707964)	
+00428	6	same	(1.5707964)	(1.5707964)	
+00428	7	same	(0.7853982)	(0.7853982)	
+00428	8	same	(0.7853982)	(0.7853982)	
+00429	0	same	(0.0)	(0.0)	
+00429	1	same	(1.0)	(1.0)	
+00429	2	same	(0.0)	(0.0)	
+00429	3	same	(0.0)	(0.0)	
+00429	4	same	(0.0)	(0.0)	
+00429	5	same	(0.0)	(0.0)	
+00430	0	diff	(56)	(92)	
+00430	1	diff	(0.2570867)	(0.2709539)	
+00430	2	diff	(11)	(19)	
+00430	3	diff	(2.8575346)	(3.2857623)	
+00431	0	diff	...	...	
+00431	1	same	(*SAVED-STATE*)	(*SAVED-STATE*)	
+00431	2	diff	(47)	(95)	
+00431	3	diff	...	...	
+00432	0	same	(RANDOM-RANGE)	(RANDOM-RANGE)	
+00432	1	diff	(3)	(6)	
+00432	2	same	(RANDOM-CHOICE)	(RANDOM-CHOICE)	
+00432	3	diff	(A)	(B)	
+00432	4	same	(SHUFFLE)	(SHUFFLE)	
+00432	5	diff	((5 1 2 3 4))	((5 1 2 4 3))	
+00433	0	same	(8)	(8)	
+00433	1	same	(14)	(14)	
+00433	2	same	(6)	(6)	
+00433	3	same	(-1)	(-1)	
+00433	4	same	(16)	(16)	
+00433	5	same	(4)	(4)	
+00434	0	same	(T)	(T)	
+00434	1	same	(NIL)	(NIL)	
+00434	2	same	(3)	(3)	
+00434	3	same	(8)	(8)	
+00434	4	same	...	...	
+00436	0	same	...	...	
+00436	1	same	...	...	
+00436	2	same	...	...	
+00436	3	same	...	...	
+00436	4	same	...	...	
+00436	5	same	...	...	
+00436	6	same	...	...	
+00437	0	same	(SUM)	(SUM)	
+00437	1	same	(MEAN)	(MEAN)	
+00437	2	same	(VARIANCE)	(VARIANCE)	
+00437	3	same	(STANDARD-DEVIATION)	(STANDARD-DEVIATION)	
+00437	4	same	(*DATA*)	(*DATA*)	
+00437	5	same	(5.0)	(5.0)	
+00437	6	same	(4.0)	(4.0)	
+00437	7	same	(2.0)	(2.0)	
+00438	0	same	(FACTORIAL)	(FACTORIAL)	
+00438	1	same	(3628800)	(3628800)	
+00438	2	same	(FIBONACCI)	(FIBONACCI)	
+00438	3	same	(55)	(55)	
+00438	4	same	(FIBONACCI-FAST)	(FIBONACCI-FAST)	
+00438	5	same	(7778742049)	(7778742049)	
+00438	6	same	(PRIMEP)	(PRIMEP)	
+00438	7	same	(T)	(T)	
+00438	8	same	(NIL)	(NIL)	
+00438	9	same	(PRIMES-UP-TO)	(PRIMES-UP-TO)	
+00438	10	same	((2 3 5 7 11 13 17 19 23 29))	((2 3 5 7 11 13 17 19 23 29))	
+00439	0	same	(COMPOUND-INTEREST)	(COMPOUND-INTEREST)	
+00439	1	same	(1628893.9)	(1628893.9)	
+00439	2	same	(MONTHLY-PAYMENT)	(MONTHLY-PAYMENT)	
+00439	3	same	(99378.9)	(99378.9)	
+00440	0	same	(DISTANCE)	(DISTANCE)	
+00440	1	same	(5.0)	(5.0)	
+00440	2	same	(CIRCLE-AREA)	(CIRCLE-AREA)	
+00440	3	same	(78.53981633974483d0)	(78.53981633974483d0)	
+00440	4	same	(TRIANGLE-AREA)	(TRIANGLE-AREA)	
+00440	5	same	(6.0)	(6.0)	
+00440	6	same	(DEG-TO-RAD)	(DEG-TO-RAD)	
+00440	7	same	(RAD-TO-DEG)	(RAD-TO-DEG)	
+00440	8	same	(45.0d0)	(45.0d0)	
+00441	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00442	0	same	(SUM-ABS)	(SUM-ABS)	
+00442	1	same	(14)	(14)	
+00443	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00444	0	same	(ROUND-TO)	(ROUND-TO)	
+00444	1	same	(3.14)	(3.14)	
+00445	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00446	0	same	(GCD-MULTIPLE)	(GCD-MULTIPLE)	
+00446	1	same	(6)	(6)	
+00447	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00448	0	same	(QUADRATIC)	(QUADRATIC)	
+00448	1	same	((3.0 2.0))	((3.0 2.0))	
+00448	2	same	((#C(-1.0 2.0) #C(-1.0 -2.0)))	((#C(-1.0 2.0) #C(-1.0 -2.0)))	
+00449	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00450	0	same	(DIGIT-SUM)	(DIGIT-SUM)	
+00450	1	same	(15)	(15)	
+00451	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00452	0	same	(MEDIAN)	(MEDIAN)	
+00452	1	same	(3.5)	(3.5)	
+00453	0	both	DIVISION-BY-ZERO	DIVISION-BY-ZERO	
+00453	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00453	2	both	TYPE-ERROR	TYPE-ERROR	
+00454	0	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00454	1	same	(DIVIDE)	(DIVIDE)	
+00454	2	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00455	0	same	(CHECK-VALUE)	(CHECK-VALUE)	
+00455	1	same	(5)	(5)	
+00456	0	same	(NIL)	(NIL)	
+00458	0	same	(SAFE-DIVIDE)	(SAFE-DIVIDE)	
+00458	1	same	(NIL)	(NIL)	
+00458	2	same	(NIL)	(NIL)	
+00459	0	same	(:ERROR)	(:ERROR)	
+00460	0	same	(SAFE-EVAL)	(SAFE-EVAL)	
+00460	1	same	(3)	(3)	
+00460	2	same	(NIL)	(NIL)	
+00461	0	same	(NIL #<DIVISION-BY-ZERO {}>)	(NIL #<DIVISION-BY-ZERO {}>)	
+00461	1	same	(5)	(5)	
+00462	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00463	0	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00464	0	both	SIMPLE-FILE-ERROR	FILE-EXISTS	
+00465	0	same	(:DIVISION-BY-ZERO)	(:DIVISION-BY-ZERO)	
+00466	0	same	(INVALID-AGE-ERROR)	(INVALID-AGE-ERROR)	
+00466	1	same	(SET-AGE)	(SET-AGE)	
+00466	2	same	(NIL)	(NIL)	
+00467	0	same	(VALIDATION-ERROR)	(VALIDATION-ERROR)	
+00467	1	same	(VALIDATE-EMAIL)	(VALIDATE-EMAIL)	
+00467	2	same	(NIL)	(NIL)	
+00468	0	same	(PARSE-INTEGER-WITH-RESTART)	(PARSE-INTEGER-WITH-RESTART)	
+00469	0	same	(SAFE-PARSE-INTEGER)	(SAFE-PARSE-INTEGER)	
+00469	1	same	(0)	(0)	
+00470	0	same	(DO-SOMETHING)	(DO-SOMETHING)	
+00470	1	same	(NIL)	(NIL)	
+00471	0	same	(NIL)	(NIL)	
+00472	0	same	(READ-FILE-SAFELY)	(READ-FILE-SAFELY)	
+00472	1	diff	(NIL)	(NIL)	
+00473	0	same	(INVALID-INPUT)	(INVALID-INPUT)	
+00473	1	same	(READ-POSITIVE-INTEGER)	(READ-POSITIVE-INTEGER)	
+00474	0	same	(NETWORK-ERROR)	(NETWORK-ERROR)	
+00474	1	same	(HTTP-GET-WITH-RETRY)	(HTTP-GET-WITH-RETRY)	
+00474	2	same	(HTTP-GET)	(HTTP-GET)	
+00475	0	same	(WITH-TRANSACTION)	(WITH-TRANSACTION)	
+00475	1	same	(:FAILED)	(:FAILED)	
+00476	0	same	(5)	(5)	
+00476	1	same	(NIL)	(NIL)	
+00477	0	same	(SAFE-DIVIDE)	(SAFE-DIVIDE)	
+00477	1	same	(5)	(5)	
+00477	2	same	(NIL)	(NIL)	
+00478	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00478	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00479	0	same	(PARSE-INT-OR)	(PARSE-INT-OR)	
+00479	1	same	(123 3)	(123 3)	
+00479	2	same	(0)	(0)	
+00480	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00480	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00481	0	same	(OUT-OF-RANGE)	(OUT-OF-RANGE)	
+00481	1	same	(CHECK-RANGE)	(CHECK-RANGE)	
+00481	2	same	(50)	(50)	
+00482	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00483	0	same	(WITH-RETRY)	(WITH-RETRY)	
+00483	1	same	(RANDOM-FAIL)	(RANDOM-FAIL)	
+00483	2	same	...	...	
+00484	0	same	(*ERROR-LOG*)	(*ERROR-LOG*)	
+00484	1	same	(WITH-ERROR-LOGGING)	(WITH-ERROR-LOGGING)	
+00484	2	same	(NIL #<DIVISION-BY-ZERO {}>)	(NIL #<DIVISION-BY-ZERO {}>)	
+00484	3	same	((4007358882 #<DIVISION-BY-ZERO {}>))	((4007358882 #<DIVISION-BY-ZERO {}>))	
+00485	0	same	(WITH-CLEANUP)	(WITH-CLEANUP)	
+00485	1	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00486	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00486	1	same	(6)	(6)	
+00486	2	same	(6)	(6)	
+00486	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00486	4	same	(*X*)	(*X*)	
+00486	5	same	(10)	(10)	
+00486	6	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00486	7	same	(SQUARE)	(SQUARE)	
+00486	8	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00486	9	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00486	10	same	(25)	(25)	
+00486	11	same	(25)	(25)	
+00488	0	skip	exit 0		
+00488	0	skip		exit 0	
+00489	5	skip	exit 1		
+00489	5	skip		exit 1	
+00490	0	diff	NIL	NIL	
+00490	1	diff	NIL	NIL	
+00490	2	diff	NIL	NIL	
+00490	3	diff	NIL	NIL	
+00491	0	diff	NIL	NIL	
+00491	1	same	(*HT*)	(*HT*)	
+00491	2	same	(1)	(1)	
+00491	3	diff	NIL	NIL	
+00492	0	diff	NIL	NIL	
+00492	1	diff	NIL	NIL	
+00493	0	diff	(NIL)	...	
+00493	1	same	(ADD)	(ADD)	
+00493	2	same	...	...	
+00494	0	same	(FACTORIAL)	(FACTORIAL)	
+00494	1	same	((FACTORIAL))	((FACTORIAL))	
+00494	2	same	(120)	(120)	
+00494	3	same	(T)	(T)	
+00494	4	same	(T)	(T)	
+00495	0	same	(FIB)	(FIB)	
+00495	1	same	(FIB-SUM)	(FIB-SUM)	
+00495	2	same	((FIB FIB-SUM))	((FIB FIB-SUM))	
+00495	3	same	(5)	(5)	
+00495	4	same	(T)	(T)	
+00496	0	skip		exit 1	
+00497	1	skip		exit 1	
+00499	1	skip		exit 1	
+00500	0	same	(NIL)	(NIL)	
+00501	0	same	(DIVIDE)	(DIVIDE)	
+00501	1	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00502	0	same	(SET-AGE)	(SET-AGE)	
+00503	0	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00504	0	same	(GREET)	(GREET)	
+00504	1	same	...	...	
+00504	2	both	SIMPLE-TYPE-ERROR	SIMPLE-TYPE-ERROR	
+00505	0	diff	(NIL)	(NIL)	
+00506	0	same	(FIB-SLOW)	(FIB-SLOW)	
+00506	1	same	(FIB-FAST)	(FIB-FAST)	
+00506	2	diff	(832040)	(832040)	
+00506	3	diff	(514229)	(514229)	
+00507	0	diff	NIL	NIL	
+00507	1	diff	NIL	NIL	
+00507	2	diff	NIL	NIL	
+00508	0	same	(ADD)	(ADD)	
+00508	1	diff	NIL	(NIL)	
+00509	0	diff	...	...	
+00509	1	diff	...	...	
+00510	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00510	1	both	UNIMPLEMENTED	SIMPLE-FILE-ERROR	
+00510	2	both	SIMPLE-FILE-ERROR	SIMPLE-FILE-ERROR	
+00513	0	same	(PROCESS-DATA)	(PROCESS-DATA)	
+00514	0	same	(*DEBUG*)	(*DEBUG*)	
+00514	1	same	(DEBUG-LOG)	(DEBUG-LOG)	
+00514	2	same	(CALCULATE)	(CALCULATE)	
+00514	3	same	(NIL)	(NIL)	
+00515	0	same	(SAFE-SQRT)	(SAFE-SQRT)	
+00516	0	same	(*LOG-LEVEL*)	(*LOG-LEVEL*)	
+00516	1	same	(*LOG-LEVELS*)	(*LOG-LEVELS*)	
+00516	2	same	(LOG-MESSAGE)	(LOG-MESSAGE)	
+00516	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00516	4	diff	(NIL)	(NIL)	
+00516	5	diff	(NIL)	(NIL)	
+00516	6	diff	(NIL)	(NIL)	
+00517	0	same	(BUGGY-LOOP)	(BUGGY-LOOP)	
+00517	1	same	(FIXED-LOOP)	(FIXED-LOOP)	
+00518	0	same	(BUGGY-FACTORIAL)	(BUGGY-FACTORIAL)	
+00518	1	same	(FACTORIAL)	(FACTORIAL)	
+00519	0	same	(BUGGY-SUM)	(BUGGY-SUM)	
+00519	1	same	(SUM-LIST)	(SUM-LIST)	
+00519	2	same	(SUM-LIST)	(SUM-LIST)	
+00520	0	same	(*DATA*)	(*DATA*)	
+00520	1	same	(BUGGY-SORT)	(BUGGY-SORT)	
+00520	2	same	((1 1 3 4 5))	((1 1 3 4 5))	
+00520	3	same	((1 1 3 4 5))	((1 1 3 4 5))	
+00520	4	same	(SAFE-SORT)	(SAFE-SORT)	
+00521	0	same	(FIB)	(FIB)	
+00521	1	same	((FIB))	((FIB))	
+00521	2	same	(5)	(5)	
+00521	3	same	(T)	(T)	
+00522	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00523	0	same	(DEBUG-VARS)	(DEBUG-VARS)	
+00523	1	same	(NIL)	(NIL)	
+00524	0	same	(MEASURE-TIME)	(MEASURE-TIME)	
+00524	1	diff	(106.83)	(107.125)	
+00525	0	same	(SAFE-DIVIDE)	(SAFE-DIVIDE)	
+00525	1	same	(5)	(5)	
+00525	2	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00525	3	both	SIMPLE-TYPE-ERROR	SIMPLE-TYPE-ERROR	
+00526	0	same	(*LOG-LEVEL*)	(*LOG-LEVEL*)	
+00526	1	same	(SET-LOG-LEVEL)	(SET-LOG-LEVEL)	
+00526	2	same	(LOG-DEBUG)	(LOG-DEBUG)	
+00526	3	same	(LOG-INFO)	(LOG-INFO)	
+00526	4	same	(LOG-WARN)	(LOG-WARN)	
+00526	5	same	(LOG-ERROR)	(LOG-ERROR)	
+00526	6	same	(1)	(1)	
+00526	7	same	(NIL)	(NIL)	
+00526	8	same	(NIL)	(NIL)	
+00527	0	same	...	...	
+00527	1	same	...	...	
+00529	4	skip	exit 1		
+00529	4	skip		exit 1	
+00530	0	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00531	0	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00531	1	same	...	...	
+00531	2	same	...	...	
+00532	0	same	...	...	
+00532	1	same	...	...	
+00532	2	same	(PUBLIC-FN)	(PUBLIC-FN)	
+00532	3	same	(PRIVATE-FN)	(PRIVATE-FN)	
+00532	4	same	...	...	
+00532	5	same	(:SECRET)	(:SECRET)	
+00532	6	same	(:SECRET)	(:SECRET)	
+00533	0	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00533	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00534	0	both	SIMPLE-READER-ERROR	SIMPLE-READER-PACKAGE-ERROR	
+00535	0	same	...	...	
+00535	1	same	...	...	
+00535	2	same	...	...	
+00536	2	skip	exit 1		
+00536	2	skip		exit 1	
+00537	1	skip	exit 1		
+00537	1	skip		exit 1	
+00538	2	skip	exit 1		
+00538	2	skip		exit 1	
+00539	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00540	0	same	(:COMPONENTS)	(:COMPONENTS)	
+00540	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00541	0	same	(:COMPONENTS)	(:COMPONENTS)	
+00541	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00542	0	same	(:SERIAL)	(:SERIAL)	
+00542	1	same	(T)	(T)	
+00542	2	same	(:COMPONENTS)	(:COMPONENTS)	
+00542	3	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00543	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00544	0	same	(:DEPENDS-ON)	(:DEPENDS-ON)	
+00544	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00546	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00546	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00549	0	both	SIMPLE-PROGRAM-ERROR	UNDEFINED-FUNCTION	
+00549	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00554	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00554	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00556	0	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00556	1	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00556	2	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00559	0	both	SIMPLE-PACKAGE-ERROR	SIMPLE-PACKAGE-ERROR	
+00559	1	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00560	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00561	0	same	...	...	
+00562	5	skip	exit 1		
+00562	5	skip		exit 1	
+00563	5	skip	exit 1		
+00563	5	skip		exit 1	
+00564	0	both	SIMPLE-READER-ERROR	SIMPLE-READER-PACKAGE-ERROR	
+00565	3	skip	exit 1		
+00565	3	skip		exit 1	
+00566	0	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00566	1	both	SIMPLE-PACKAGE-ERROR	PACKAGE-DOES-NOT-EXIST	
+00566	2	same	(SUM-OF-SQUARES)	(SUM-OF-SQUARES)	
+00567	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00569	0	same	...	...	
+00569	1	same	...	...	
+00569	2	same	(VALIDATE)	(VALIDATE)	
+00569	3	same	(HASH-PASSWORD)	(HASH-PASSWORD)	
+00570	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00570	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00571	0	diff	(#<CLASS PERSON {}>)	(#<STANDARD-CLASS PERSON>)	
+00572	0	diff	(#<CLASS PRODUCT {}>)	(#<STANDARD-CLASS PRODUCT>)	
+00573	0	same	(*ALICE*)	(*ALICE*)	
+00573	1	same	...	...	
+00573	2	same	(30)	(30)	
+00573	3	same	(31)	(31)	
+00573	4	same	(31)	(31)	
+00574	0	same	...	...	
+00574	1	same	(32)	(32)	
+00574	2	same	(T)	(T)	
+00575	0	diff	(#<STANDARD-GENERIC-FUNCTION GREET>)	(#<STANDARD-GENERIC-FUNCTION GREET (0)>)	
+00575	1	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD GREET (PERSON) {}>)	
+00575	2	same	...	...	
+00576	0	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD SPEAK (PERSON) {}>)	
+00576	1	same	...	...	
+00577	0	diff	(#<CLASS DOG {}>)	(#<STANDARD-CLASS DOG>)	
+00577	1	diff	(#<CLASS CAT {}>)	(#<STANDARD-CLASS CAT>)	
+00577	2	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD SPEAK (DOG) {}>)	
+00577	3	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD SPEAK (CAT) {}>)	
+00577	4	same	(*POCHI*)	(*POCHI*)	
+00577	5	same	(*TAMA*)	(*TAMA*)	
+00577	6	same	...	...	
+00577	7	same	...	...	
+00578	0	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD ENCOUNTER (DOG CAT) {}>)	
+00578	1	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD ENCOUNTER (CAT DOG) {}>)	
+00578	2	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD ENCOUNTER (DOG DOG) {}>)	
+00578	3	same	...	...	
+00578	4	same	...	...	
+00579	0	diff	(#<CLASS ANIMAL {}>)	(#<STANDARD-CLASS ANIMAL>)	
+00579	1	diff	(#<CLASS DOG {}>)	(#<STANDARD-CLASS DOG>)	
+00579	2	same	(*REX*)	(*REX*)	
+00579	3	same	...	...	
+00579	4	same	...	...	
+00580	0	diff	(#<CLASS FLYABLE {}>)	(#<STANDARD-CLASS FLYABLE>)	
+00580	1	diff	(#<CLASS SWIMMABLE {}>)	(#<STANDARD-CLASS SWIMMABLE>)	
+00580	2	diff	(#<CLASS DUCK {}>)	(#<STANDARD-CLASS DUCK>)	
+00580	3	same	(*DONALD*)	(*DONALD*)	
+00580	4	same	...	...	
+00580	5	same	(50)	(50)	
+00580	6	same	(10)	(10)	
+00581	0	zerr	SIMPLE-READER-ERROR	...	yes
+00582	0	diff	(#<CLASS BANK-ACCOUNT {}>)	(#<STANDARD-CLASS BANK-ACCOUNT>)	
+00582	1	diff	(#<STANDARD-METHOD {}>)	...	
+00582	2	diff	(#<STANDARD-METHOD {}>)	...	
+00582	3	diff	(#<STANDARD-METHOD {}>)	...	
+00582	4	same	(*MY-ACCOUNT*)	(*MY-ACCOUNT*)	
+00582	5	same	(800)	(800)	
+00583	0	diff	(#<STANDARD-METHOD {}>)	...	
+00583	1	same	(NIL)	(NIL)	
+00584	0	diff	(#<CLASS LOGGER {}>)	(#<STANDARD-CLASS LOGGER>)	
+00584	1	serr	(#<STANDARD-METHOD {}>)	SYMBOL-PACKAGE-LOCKED-ERROR	
+00584	2	serr	(#<STANDARD-METHOD {}>)	SYMBOL-PACKAGE-LOCKED-ERROR	
+00584	3	serr	(#<STANDARD-METHOD {}>)	SYMBOL-PACKAGE-LOCKED-ERROR	
+00584	4	serr	(#<STANDARD-METHOD {}>)	SYMBOL-PACKAGE-LOCKED-ERROR	
+00584	5	serr	(:DONE)	UNDEFINED-FUNCTION	
+00585	0	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD SPEAK (ANIMAL) {}>)	
+00585	1	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD SPEAK (DOG) {}>)	
+00585	2	same	...	...	
+00586	0	serr	(#<STANDARD-METHOD {}>)	SYMBOL-PACKAGE-LOCKED-ERROR	
+00587	0	diff	(#<CLASS USER {}>)	(#<STANDARD-CLASS USER>)	
+00587	1	diff	(#<STANDARD-METHOD {}>)	...	
+00587	2	same	(*BOB*)	(*BOB*)	
+00588	0	diff	(#<STANDARD-METHOD {}>)	...	
+00589	0	diff	(#<CLASS PERSON {}>)	(#<STANDARD-CLASS PERSON>)	
+00589	1	zerr	SIMPLE-READER-ERROR	...	yes
+00590	0	diff	(#<CLASS PERSON {}>)	(#<STANDARD-CLASS PERSON>)	
+00590	1	same	(PERSON)	(PERSON)	
+00590	2	same	(T)	(T)	
+00590	3	same	(NIL)	(NIL)	
+00591	0	diff	(#<CLASS SHAPE {}>)	(#<STANDARD-CLASS SHAPE>)	
+00591	1	diff	(#<CLASS CIRCLE {}>)	(#<STANDARD-CLASS CIRCLE>)	
+00591	2	diff	(#<CLASS RECTANGLE {}>)	(#<STANDARD-CLASS RECTANGLE>)	
+00591	3	diff	(#<STANDARD-GENERIC-FUNCTION AREA>)	(#<STANDARD-GENERIC-FUNCTION AREA (0)>)	
+00591	4	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD AREA (CIRCLE) {}>)	
+00591	5	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD AREA (RECTANGLE) {}>)	
+00591	6	same	(*C*)	(*C*)	
+00591	7	same	(*R*)	(*R*)	
+00591	8	same	(78.53981633974483d0)	(78.53981633974483d0)	
+00591	9	same	(12)	(12)	
+00592	0	diff	(#<CLASS LOGGER {}>)	(#<STANDARD-CLASS LOGGER>)	
+00592	1	diff	(#<CLASS FILE-LOGGER {}>)	(#<STANDARD-CLASS FILE-LOGGER>)	
+00592	2	diff	(#<CLASS CONSOLE-LOGGER {}>)	(#<STANDARD-CLASS CONSOLE-LOGGER>)	
+00592	3	diff	(#<STANDARD-GENERIC-FUNCTION LOG-MESSAGE>)	(#<STANDARD-GENERIC-FUNCTION LOG-MESSAGE (0)>)	
+00592	4	diff	(#<STANDARD-METHOD {}>)	...	
+00592	5	diff	(#<STANDARD-METHOD {}>)	...	
+00592	6	same	(*CONSOLE*)	(*CONSOLE*)	
+00592	7	same	(NIL)	(NIL)	
+00593	0	diff	(#<CLASS STATE {}>)	(#<STANDARD-CLASS STATE>)	
+00593	1	diff	(#<CLASS IDLE-STATE {}>)	(#<STANDARD-CLASS IDLE-STATE>)	
+00593	2	diff	(#<CLASS RUNNING-STATE {}>)	(#<STANDARD-CLASS RUNNING-STATE>)	
+00593	3	diff	(#<CLASS STOPPED-STATE {}>)	(#<STANDARD-CLASS STOPPED-STATE>)	
+00593	4	diff	(#<CLASS MACHINE {}>)	(#<STANDARD-CLASS MACHINE>)	
+00593	5	diff	(#<STANDARD-GENERIC-FUNCTION START-MACHINE>)	(#<STANDARD-GENERIC-FUNCTION START-MACHINE (0)>)	
+00593	6	diff	(#<STANDARD-GENERIC-FUNCTION STOP-MACHINE>)	(#<STANDARD-GENERIC-FUNCTION STOP-MACHINE (0)>)	
+00593	7	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD START-MACHINE (MACHINE) {}>)	
+00593	8	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD STOP-MACHINE (MACHINE) {}>)	
+00593	9	same	(*M*)	(*M*)	
+00593	10	same	(:STARTED)	(:STARTED)	
+00593	11	same	(:ALREADY-RUNNING)	(:ALREADY-RUNNING)	
+00593	12	same	(:STOPPED)	(:STOPPED)	
+00594	0	diff	(#<CLASS EMPLOYEE {}>)	(#<STANDARD-CLASS EMPLOYEE>)	
+00594	1	same	(*EMP*)	(*EMP*)	
+00594	2	same	...	...	
+00595	0	diff	(#<CLASS MANAGER {}>)	(#<STANDARD-CLASS MANAGER>)	
+00595	1	same	(*MGR*)	(*MGR*)	
+00596	0	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD DESCRIBE-ROLE (EMPLOYEE) {}>)	
+00596	1	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD DESCRIBE-ROLE (MANAGER) {}>)	
+00596	2	same	...	...	
+00596	3	same	...	...	
+00597	0	diff	(#<STANDARD-METHOD {}>)	...	
+00597	1	diff	(#<STANDARD-METHOD {}>)	...	
+00597	2	same	(550000)	(550000)	
+00598	0	diff	(#<STANDARD-GENERIC-FUNCTION MEETING>)	(#<STANDARD-GENERIC-FUNCTION MEETING (0)>)	
+00598	1	diff	(#<STANDARD-METHOD {}>)	...	
+00598	2	diff	(#<STANDARD-METHOD {}>)	...	
+00598	3	diff	(#<STANDARD-METHOD {}>)	...	
+00598	4	same	...	...	
+00598	5	same	...	...	
+00600	0	same	(*TEST-TEXT*)	(*TEST-TEXT*)	
+00600	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00600	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00600	3	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00600	4	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00600	5	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00600	6	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00600	7	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00600	8	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00601	0	same	(*JAPANESE-TEXT*)	(*JAPANESE-TEXT*)	
+00601	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00601	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00601	3	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00601	4	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00602	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00602	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00602	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00602	3	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00602	4	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00602	5	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00602	6	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00604	0	both	SIMPLE-FILE-ERROR	SIMPLE-FILE-ERROR	
+00604	1	both	SIMPLE-READER-ERROR	UNDEFINED-FUNCTION	
+00606	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00606	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00607	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00608	0	same	(UNIQUE-LINES)	(UNIQUE-LINES)	
+00609	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00610	0	same	(SORT-LINES)	(SORT-LINES)	
+00611	0	same	(COUNT-CHAR-TYPES)	(COUNT-CHAR-TYPES)	
+00611	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00612	0	same	(TRIM-BLANK-LINES)	(TRIM-BLANK-LINES)	
+00612	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00613	0	same	(SIMPLE-DIFF)	(SIMPLE-DIFF)	
+00613	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00614	0	same	(*PERSON*)	(*PERSON*)	
+00615	0	same	...	...	
+00615	1	same	...	...	
+00615	2	same	(NIL)	(NIL)	
+00615	3	same	(NIL)	(NIL)	
+00616	0	same	(*DATA*)	(*DATA*)	
+00616	1	same	...	...	
+00617	0	same	(*PERSON2*)	(*PERSON2*)	
+00617	1	same	...	...	
+00617	2	same	...	...	
+00618	0	same	(*PERSON3*)	(*PERSON3*)	
+00618	1	same	...	...	
+00618	2	same	(31)	(31)	
+00619	0	same	(ALIST-GET)	(ALIST-GET)	
+00619	1	same	(ALIST-SET)	(ALIST-SET)	
+00619	2	same	(ALIST-KEYS)	(ALIST-KEYS)	
+00619	3	same	(ALIST-VALUES)	(ALIST-VALUES)	
+00620	0	same	...	...	
+00620	1	same	...	...	
+00620	2	same	((:NAME :AGE :CITY))	((:NAME :AGE :CITY))	
+00620	3	same	...	...	
+00620	4	same	...	...	
+00621	0	same	(SPLIT-STRING)	(SPLIT-STRING)	
+00622	0	same	...	...	
+00622	1	same	...	...	
+00622	2	same	...	...	
+00622	3	same	...	...	
+00623	0	same	(READ-CSV-FILE)	(READ-CSV-FILE)	
+00624	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00625	0	same	(READ-CSV-WITH-HEADER)	(READ-CSV-WITH-HEADER)	
+00625	1	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00626	0	same	(STRING-TO-KEYWORD)	(STRING-TO-KEYWORD)	
+00627	0	same	(:名前 NIL)	(:名前 NIL)	
+00627	1	same	(:|age| NIL)	(:|age| NIL)	
+00627	2	same	(T)	(T)	
+00628	0	same	(PARSE-VALUE)	(PARSE-VALUE)	
+00629	0	same	(22)	(22)	
+00629	1	same	...	...	
+00629	2	same	(NIL)	(NIL)	
+00630	0	same	(ROW-TO-ALIST)	(ROW-TO-ALIST)	
+00631	0	same	...	...	
+00632	0	same	(CSV-TO-ALISTS)	(CSV-TO-ALISTS)	
+00633	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00633	1	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00634	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00634	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00634	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00634	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00635	0	same	...	...	
+00635	1	same	...	...	
+00635	2	same	...	...	
+00636	0	same	(ALIST-TO-CSV-ROW)	(ALIST-TO-CSV-ROW)	
+00637	0	same	...	...	
+00638	0	same	(ALISTS-TO-CSV)	(ALISTS-TO-CSV)	
+00639	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00639	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00639	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00640	0	same	(PARSE-CSV-LINE)	(PARSE-CSV-LINE)	
+00641	0	same	...	...	
+00641	1	same	...	...	
+00641	2	same	...	...	
+00641	3	same	...	...	
+00642	0	same	(NEEDS-QUOTING-P)	(NEEDS-QUOTING-P)	
+00642	1	same	(QUOTE-CSV-VALUE)	(QUOTE-CSV-VALUE)	
+00643	0	same	...	...	
+00643	1	same	...	...	
+00643	2	same	...	...	
+00644	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00644	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00644	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00645	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00645	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00646	0	same	(CREATE-TEST-CSV)	(CREATE-TEST-CSV)	
+00646	1	same	(DISPLAY-STUDENTS)	(DISPLAY-STUDENTS)	
+00646	2	same	(FILTER-BY-AGE)	(FILTER-BY-AGE)	
+00646	3	same	(TASK1-MAIN)	(TASK1-MAIN)	
+00647	0	same	(CSV-SUM)	(CSV-SUM)	
+00647	1	same	(CSV-AVERAGE)	(CSV-AVERAGE)	
+00647	2	same	(CSV-MAX-BY)	(CSV-MAX-BY)	
+00647	3	same	(CSV-MIN-BY)	(CSV-MIN-BY)	
+00648	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00648	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00648	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00648	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00648	4	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00649	0	same	(CSV-FIND-BY)	(CSV-FIND-BY)	
+00649	1	same	(CSV-FIND-FIRST)	(CSV-FIND-FIRST)	
+00649	2	same	(CSV-FILTER)	(CSV-FILTER)	
+00649	3	same	(CSV-SORT)	(CSV-SORT)	
+00650	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00650	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00650	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00650	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00651	0	same	(CREATE-QUOTED-CSV)	(CREATE-QUOTED-CSV)	
+00651	1	same	(READ-QUOTED-CSV-FILE)	(READ-QUOTED-CSV-FILE)	
+00651	2	same	(QUOTED-CSV-TO-ALISTS)	(QUOTED-CSV-TO-ALISTS)	
+00651	3	same	(TEST-QUOTED-CSV)	(TEST-QUOTED-CSV)	
+00652	0	same	(*CONFIG*)	(*CONFIG*)	
+00653	0	same	(*CONFIG*)	(*CONFIG*)	
+00653	1	same	...	...	
+00654	0	same	...	...	
+00654	1	same	(8080)	(8080)	
+00654	2	same	(NIL)	(NIL)	
+00654	3	same	(30)	(30)	
+00655	0	same	...	...	
+00655	1	same	(8080)	(8080)	
+00655	2	same	(T)	(T)	
+00655	3	same	(NIL)	(NIL)	
+00655	4	same	(30)	(30)	
+00656	0	same	(*ALIST*)	(*ALIST*)	
+00656	1	same	...	...	
+00656	2	both	SIMPLE-PROGRAM-ERROR	TYPE-ERROR	
+00656	3	same	...	...	
+00656	4	same	...	...	
+00657	0	same	(3000)	(3000)	
+00657	1	same	...	...	
+00657	2	same	(60)	(60)	
+00657	3	same	...	...	
+00657	4	same	(T)	(T)	
+00657	5	same	...	...	
+00658	0	same	(*SETTINGS*)	(*SETTINGS*)	
+00658	1	same	...	...	
+00658	2	same	(20)	(20)	
+00658	3	same	...	...	
+00658	4	same	(T)	(T)	
+00658	5	same	...	...	
+00658	6	same	(T)	(T)	
+00658	7	same	((:ACTIVE T :COUNT 20))	((:ACTIVE T :COUNT 20))	
+00659	0	same	(ALIST-TO-PLIST)	(ALIST-TO-PLIST)	
+00659	1	same	(PLIST-TO-ALIST)	(PLIST-TO-ALIST)	
+00660	0	same	(*MY-ALIST*)	(*MY-ALIST*)	
+00660	1	same	((:A 1 :B 2 :C 3))	((:A 1 :B 2 :C 3))	
+00660	2	same	(*MY-PLIST*)	(*MY-PLIST*)	
+00660	3	same	(((:X . 10) (:Y . 20) (:Z . 30)))	(((:X . 10) (:Y . 20) (:Z . 30)))	
+00660	4	same	...	...	
+00661	0	same	(SKIP-WHITESPACE)	(SKIP-WHITESPACE)	
+00661	1	same	(STRING-TO-KEYWORD)	(STRING-TO-KEYWORD)	
+00662	0	same	(3)	(3)	
+00662	1	same	(0)	(0)	
+00662	2	same	(2)	(2)	
+00662	3	same	(:|name| NIL)	(:|name| NIL)	
+00662	4	same	(T)	(T)	
+00663	0	same	(PARSE-JSON-STRING)	(PARSE-JSON-STRING)	
+00664	0	same	...	...	
+00664	1	same	...	...	
+00664	2	same	...	...	
+00665	0	same	(PARSE-JSON-NUMBER)	(PARSE-JSON-NUMBER)	
+00666	0	same	(42 2)	(42 2)	
+00666	1	same	(-123 4)	(-123 4)	
+00666	2	same	(3.14159 7)	(3.14159 7)	
+00666	3	same	(1.5e10 6)	(1.5e10 6)	
+00666	4	same	(100 3)	(100 3)	
+00667	0	same	(PARSE-JSON-VALUE)	(PARSE-JSON-VALUE)	
+00668	0	same	...	...	
+00668	1	same	(42 2)	(42 2)	
+00668	2	same	(T 4)	(T 4)	
+00668	3	same	(NIL 5)	(NIL 5)	
+00668	4	same	(NIL 4)	(NIL 4)	
+00668	5	same	(123 6)	(123 6)	
+00669	0	same	(PARSE-JSON-OBJECT)	(PARSE-JSON-OBJECT)	
+00670	0	same	(NIL 2)	(NIL 2)	
+00670	1	same	...	...	
+00670	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00670	3	same	...	...	
+00670	4	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00670	5	same	(28)	(28)	
+00671	0	same	(PARSE-JSON-ARRAY)	(PARSE-JSON-ARRAY)	
+00672	0	same	(NIL 2)	(NIL 2)	
+00672	1	same	((1 2 3) 9)	((1 2 3) 9)	
+00672	2	same	...	...	
+00672	3	same	(((1 2) (3 4)) 16)	(((1 2) (3 4)) 16)	
+00673	0	same	(PARSE-JSON)	(PARSE-JSON)	
+00674	0	same	...	...	
+00674	1	same	((1 2 3))	((1 2 3))	
+00674	2	same	...	...	
+00674	3	same	(((:|active| . T) (:|deleted|) (:|data|)))	(((:|active| . T) (:|deleted|) (:|data|)))	
+00674	4	same	...	...	
+00675	0	same	(ESCAPE-JSON-STRING)	(ESCAPE-JSON-STRING)	
+00675	1	same	(TO-JSON-OBJECT)	(TO-JSON-OBJECT)	
+00675	2	same	(TO-JSON-ARRAY)	(TO-JSON-ARRAY)	
+00676	0	same	...	...	
+00676	1	same	...	...	
+00676	2	same	...	...	
+00676	3	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00676	4	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00677	0	same	(TO-JSON)	(TO-JSON)	
+00678	0	same	...	...	
+00678	1	same	...	...	
+00678	2	same	...	...	
+00678	3	same	...	...	
+00678	4	same	...	...	
+00678	5	same	...	...	
+00678	6	same	...	...	
+00678	7	same	...	...	
+00678	8	same	...	...	
+00678	9	same	...	...	
+00678	10	same	...	...	
+00679	0	same	(CSV-TO-JSON)	(CSV-TO-JSON)	
+00680	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00680	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00681	0	same	(JSON-TO-CSV)	(JSON-TO-CSV)	
+00682	0	same	...	...	
+00682	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00683	0	same	(PARSE-CONFIG-VALUE)	(PARSE-CONFIG-VALUE)	
+00684	0	same	(T)	(T)	
+00684	1	same	(NIL)	(NIL)	
+00684	2	same	(T)	(T)	
+00684	3	same	(NIL)	(NIL)	
+00684	4	same	(8080)	(8080)	
+00684	5	same	(NIL)	(NIL)	
+00684	6	same	...	...	
+00684	7	same	...	...	
+00684	8	same	(NIL)	(NIL)	
+00686	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00686	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00686	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00686	3	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00687	0	same	(PARSE-INI-LINE)	(PARSE-INI-LINE)	
+00688	0	same	(NIL)	(NIL)	
+00688	1	same	(NIL)	(NIL)	
+00688	2	same	(NIL)	(NIL)	
+00688	3	same	...	...	
+00688	4	same	...	...	
+00688	5	same	...	...	
+00688	6	same	...	...	
+00688	7	same	...	...	
+00689	0	same	(READ-INI-FILE)	(READ-INI-FILE)	
+00690	0	same	(CONFIG-GET)	(CONFIG-GET)	
+00691	0	both	SIMPLE-FILE-ERROR	FILE-DOES-NOT-EXIST	
+00691	1	same	...	...	
+00691	2	both	TYPE-ERROR	TYPE-ERROR	
+00691	3	both	TYPE-ERROR	TYPE-ERROR	
+00691	4	both	TYPE-ERROR	TYPE-ERROR	
+00691	5	both	TYPE-ERROR	TYPE-ERROR	
+00691	6	both	TYPE-ERROR	TYPE-ERROR	
+00691	7	both	TYPE-ERROR	TYPE-ERROR	
+00691	8	both	TYPE-ERROR	TYPE-ERROR	
+00691	9	both	TYPE-ERROR	TYPE-ERROR	
+00692	0	same	(GROUP-BY)	(GROUP-BY)	
+00693	0	same	(*SALES*)	(*SALES*)	
+00693	1	same	...	...	
+00693	2	same	...	...	
+00694	0	same	(SUM-BY)	(SUM-BY)	
+00694	1	same	(COUNT-BY)	(COUNT-BY)	
+00694	2	same	(AVERAGE-BY)	(AVERAGE-BY)	
+00695	0	same	(((NIL . 0)))	(((NIL . 0)))	
+00695	1	same	(((NIL . 0)))	(((NIL . 0)))	
+00695	2	same	(((NIL . 5)))	(((NIL . 5)))	
+00695	3	same	(((NIL . 5)))	(((NIL . 5)))	
+00695	4	same	(((NIL . 0)))	(((NIL . 0)))	
+00695	5	same	(((NIL . 0.0)))	(((NIL . 0.0)))	
+00696	0	same	(CSV-FILTER)	(CSV-FILTER)	
+00696	1	same	(CSV-SORT)	(CSV-SORT)	
+00697	0	both	TYPE-ERROR	TYPE-ERROR	
+00697	1	same	(NIL)	(NIL)	
+00697	2	both	TYPE-ERROR	TYPE-ERROR	
+00697	3	both	TYPE-ERROR	TYPE-ERROR	
+00697	4	both	TYPE-ERROR	TYPE-ERROR	
+00698	0	same	(ALIST-TO-HASH)	(ALIST-TO-HASH)	
+00698	1	same	(HASH-TO-ALIST)	(HASH-TO-ALIST)	
+00699	0	same	(*PERSON-ALIST*)	(*PERSON-ALIST*)	
+00699	1	same	(*PERSON-HASH*)	(*PERSON-HASH*)	
+00699	2	same	...	...	
+00699	3	same	(30 T)	(30 T)	
+00699	4	same	(NIL NIL)	(NIL NIL)	
+00699	5	same	...	...	
+00699	6	same	...	...	
+00699	7	same	...	...	
+00700	0	same	(((:|pi| . 3.14) (:|negative| . -42)))	(((:|pi| . 3.14) (:|negative| . -42)))	
+00701	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00702	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00703	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00704	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00705	0	same	(PARSE-JSON-NUMBER)	(PARSE-JSON-NUMBER)	
+00706	0	same	(3.14159 7)	(3.14159 7)	
+00706	1	same	(-42 3)	(-42 3)	
+00706	2	same	(1.5e10 6)	(1.5e10 6)	
+00706	3	same	...	...	
+00707	0	same	(ALIST-MERGE)	(ALIST-MERGE)	
+00708	0	same	(((:A . 1) (:B . 3) (:C . 4)))	(((:A . 1) (:B . 3) (:C . 4)))	
+00709	0	same	(NESTED-GET)	(NESTED-GET)	
+00710	0	same	...	...	
+00710	1	same	(42)	(42)	
+00710	2	same	(5432)	(5432)	
+00711	0	same	(VALIDATE-JSON)	(VALIDATE-JSON)	
+00712	0	same	((:EMAIL))	((:EMAIL))	
+00712	1	same	(NIL)	(NIL)	
+00712	2	same	(NIL)	(NIL)	
+00713	0	same	(->)	(->)	
+00714	0	same	...	...	
+00714	1	same	...	...	
+00714	2	same	(NIL)	(NIL)	
+00714	3	both	TYPE-ERROR	TYPE-ERROR	
+00714	4	both	TYPE-ERROR	TYPE-ERROR	
+00726	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00726	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00735	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00735	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00754	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00756	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00762	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00762	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00764	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00765	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00766	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00768	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00769	0	same	(PRETTY-JSON)	(PRETTY-JSON)	
+00770	0	same	(NIL)	(NIL)	
+00779	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00780	0	same	(PERSON)	(PERSON)	
+00781	0	same	...	...	
+00781	1	same	(*USER1*)	(*USER1*)	
+00781	2	same	...	...	
+00781	3	same	...	...	
+00782	0	same	(1)	(1)	
+00782	1	same	...	...	
+00782	2	same	(30)	(30)	
+00782	3	same	...	...	
+00782	4	same	(31)	(31)	
+00782	5	same	(31)	(31)	
+00782	6	same	(T)	(T)	
+00782	7	same	(NIL)	(NIL)	
+00783	0	same	(PRODUCT)	(PRODUCT)	
+00784	0	same	(PRODUCT)	(PRODUCT)	
+00784	1	diff	...	...	
+00784	2	diff	...	...	
+00785	0	same	(*USER2*)	(*USER2*)	
+00785	1	same	...	...	
+00785	2	same	(NIL)	(NIL)	
+00785	3	same	...	...	
+00785	4	same	...	...	
+00786	0	same	(DB-TABLE)	(DB-TABLE)	
+00787	0	same	(DB-TABLE)	(DB-TABLE)	
+00787	1	same	(*USERS-TABLE*)	(*USERS-TABLE*)	
+00787	2	same	...	...	
+00788	0	same	(DATABASE)	(DATABASE)	
+00789	0	same	(DATABASE)	(DATABASE)	
+00789	1	same	(*DB*)	(*DB*)	
+00789	2	same	...	...	
+00790	0	same	(RECORD)	(RECORD)	
+00791	0	same	(RECORD)	(RECORD)	
+00791	1	same	...	...	
+00792	0	same	(DB-INSERT)	(DB-INSERT)	
+00793	0	same	(DB-GET)	(DB-GET)	
+00793	1	same	(DB-GET-ALL)	(DB-GET-ALL)	
+00793	2	same	(DB-COUNT)	(DB-COUNT)	
+00794	0	same	(DB-UPDATE)	(DB-UPDATE)	
+00795	0	same	(DB-DELETE)	(DB-DELETE)	
+00796	0	same	(CREATE-INDEX)	(CREATE-INDEX)	
+00796	1	same	(UPDATE-INDEXES)	(UPDATE-INDEXES)	
+00796	2	same	(DB-FIND-BY)	(DB-FIND-BY)	
+00797	0	same	(*USERS*)	(*USERS*)	
+00797	1	same	(1)	(1)	
+00797	2	same	(2)	(2)	
+00797	3	same	(3)	(3)	
+00797	4	same	(3)	(3)	
+00797	5	same	...	...	
+00797	6	same	...	...	
+00797	7	same	...	...	
+00797	8	same	(:AGE)	(:AGE)	
+00797	9	same	...	...	
+00797	10	same	...	...	
+00797	11	same	(T)	(T)	
+00797	12	same	(2)	(2)	
+00798	0	same	(DB-SELECT)	(DB-SELECT)	
+00799	0	same	...	...	
+00799	1	same	...	...	
+00799	2	same	...	...	
+00799	3	same	...	...	
+00800	0	same	(DB-AGGREGATE)	(DB-AGGREGATE)	
+00801	0	same	(4)	(4)	
+00801	1	same	(5)	(5)	
+00801	2	same	((:COUNT 4 :SUM 124 :AVG 31 :MIN 28 :MAX 35))	((:COUNT 4 :SUM 124 :AVG 31 :MIN 28 :MAX 35))	
+00801	3	same	...	...	
+00802	0	same	(TABLE-TO-LIST)	(TABLE-TO-LIST)	
+00802	1	same	(LIST-TO-TABLE)	(LIST-TO-TABLE)	
+00803	0	same	(SAVE-TABLE)	(SAVE-TABLE)	
+00803	1	same	(LOAD-TABLE)	(LOAD-TABLE)	
+00805	0	same	(*CURRENT-DB*)	(*CURRENT-DB*)	
+00805	1	same	(CREATE-DATABASE)	(CREATE-DATABASE)	
+00805	2	same	(CREATE-TABLE)	(CREATE-TABLE)	
+00805	3	same	(GET-TABLE)	(GET-TABLE)	
+00805	4	same	(LIST-TABLES)	(LIST-TABLES)	
+00806	0	same	...	...	
+00806	1	same	...	...	
+00806	2	same	...	...	
+00806	3	same	(NIL)	(NIL)	
+00806	4	same	(1)	(1)	
+00806	5	same	(2)	(2)	
+00806	6	same	(NIL)	(NIL)	
+00807	0	same	(SAVE-DATABASE)	(SAVE-DATABASE)	
+00807	1	same	(LOAD-DATABASE)	(LOAD-DATABASE)	
+00808	0	same	(NIL)	(NIL)	
+00808	1	same	...	...	
+00808	2	same	(NIL)	(NIL)	
+00809	0	same	(RECORD)	(RECORD)	
+00809	1	same	(DB-TABLE)	(DB-TABLE)	
+00809	2	same	(DATABASE)	(DATABASE)	
+00809	3	same	(*CURRENT-DB*)	(*CURRENT-DB*)	
+00809	4	same	(UPDATE-INDEXES)	(UPDATE-INDEXES)	
+00809	5	same	(CREATE-INDEX)	(CREATE-INDEX)	
+00809	6	same	(DB-INSERT)	(DB-INSERT)	
+00809	7	same	(DB-GET)	(DB-GET)	
+00809	8	same	(DB-GET-ALL)	(DB-GET-ALL)	
+00809	9	same	(DB-COUNT)	(DB-COUNT)	
+00809	10	same	(DB-UPDATE)	(DB-UPDATE)	
+00809	11	same	(DB-DELETE)	(DB-DELETE)	
+00809	12	same	(DB-FIND-BY)	(DB-FIND-BY)	
+00809	13	same	(DB-SELECT)	(DB-SELECT)	
+00809	14	same	(CREATE-DATABASE)	(CREATE-DATABASE)	
+00809	15	same	(CREATE-TABLE)	(CREATE-TABLE)	
+00809	16	same	(GET-TABLE)	(GET-TABLE)	
+00809	17	same	(LIST-TABLES)	(LIST-TABLES)	
+00809	18	same	(TABLE-TO-LIST)	(TABLE-TO-LIST)	
+00809	19	same	(LIST-TO-TABLE)	(LIST-TO-TABLE)	
+00809	20	same	(SAVE-DATABASE)	(SAVE-DATABASE)	
+00809	21	same	(LOAD-DATABASE)	(LOAD-DATABASE)	
+00810	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00811	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00812	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00812	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00813	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00814	0	same	(DB-INSERT-WITH-VALIDATION)	(DB-INSERT-WITH-VALIDATION)	
+00815	0	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00815	1	same	(6)	(6)	
+00816	0	same	(COPY-TABLE-STATE)	(COPY-TABLE-STATE)	
+00816	1	same	(RESTORE-TABLE-STATE)	(RESTORE-TABLE-STATE)	
+00816	2	same	(WITH-TRANSACTION)	(WITH-TRANSACTION)	
+00817	0	same	(5)	(5)	
+00817	1	same	(NIL)	(NIL)	
+00817	2	same	(5)	(5)	
+00819	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00819	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00820	0	same	(COMPILE-QUERY)	(COMPILE-QUERY)	
+00820	1	same	(DB-QUERY)	(DB-QUERY)	
+00821	0	same	...	...	
+00821	1	both	TYPE-ERROR	TYPE-ERROR	
+00821	2	both	TYPE-ERROR	TYPE-ERROR	
+00830	0	same	(TOKENIZE)	(TOKENIZE)	
+00831	0	same	((3 + 4))	((3 + 4))	
+00831	1	same	((3 + 4 * 2))	((3 + 4 * 2))	
+00831	2	same	((LPAREN 3 + 4 RPAREN * 2))	((LPAREN 3 + 4 RPAREN * 2))	
+00831	3	same	((X = 10))	((X = 10))	
+00831	4	same	((3.14 * R * R))	((3.14 * R * R))	
+00831	5	same	((RESULT = X + Y * 2))	((RESULT = X + Y * 2))	
+00832	0	same	((- 5))	((- 5))	
+00833	0	same	(PARSE)	(PARSE)	
+00834	0	same	((+ 3 4))	((+ 3 4))	
+00834	1	same	((+ 3 (* 4 2)))	((+ 3 (* 4 2)))	
+00834	2	same	((* (+ 3 4) 2))	((* (+ 3 4) 2))	
+00834	3	same	((+ (+ 1 2) 3))	((+ (+ 1 2) 3))	
+00834	4	same	((NEG 5))	((NEG 5))	
+00834	5	same	((+ 3 (NEG 4)))	((+ 3 (NEG 4)))	
+00834	6	same	((SETQ X 10))	((SETQ X 10))	
+00834	7	same	((SETQ Y (+ X 1)))	((SETQ Y (+ X 1)))	
+00835	0	same	(PRINT-AST)	(PRINT-AST)	
+00836	0	same	(NIL)	(NIL)	
+00836	1	same	(NIL)	(NIL)	
+00837	0	same	(*GLOBAL-ENV*)	(*GLOBAL-ENV*)	
+00837	1	same	(ENV-SET)	(ENV-SET)	
+00837	2	same	(ENV-GET)	(ENV-GET)	
+00837	3	same	(ENV-DEFINED-P)	(ENV-DEFINED-P)	
+00838	0	same	(*ENV*)	(*ENV*)	
+00838	1	same	(((X . 10)))	(((X . 10)))	
+00838	2	same	(((Y . 20) (X . 10)))	(((Y . 20) (X . 10)))	
+00838	3	same	(10)	(10)	
+00838	4	same	(20)	(20)	
+00838	5	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00839	0	same	(*ENV*)	(*ENV*)	
+00839	1	same	(CALC-EVAL)	(CALC-EVAL)	
+00840	0	same	(NIL)	(NIL)	
+00840	1	same	(42)	(42)	
+00840	2	same	(7)	(7)	
+00840	3	same	(12)	(12)	
+00840	4	same	(11)	(11)	
+00840	5	same	(-5)	(-5)	
+00840	6	same	(10)	(10)	
+00840	7	same	(10)	(10)	
+00840	8	same	(20)	(20)	
+00840	9	same	(15)	(15)	
+00840	10	same	(25)	(25)	
+00840	11	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00841	0	same	(CALC)	(CALC)	
+00842	0	same	(NIL)	(NIL)	
+00842	1	same	(7)	(7)	
+00842	2	same	(11)	(11)	
+00842	3	same	(14)	(14)	
+00842	4	same	(10)	(10)	
+00842	5	same	(15)	(15)	
+00842	6	same	(150)	(150)	
+00842	7	same	(-2)	(-2)	
+00843	0	same	(CALC-REPL)	(CALC-REPL)	
+00844	0	same	(SHOW-ENV)	(SHOW-ENV)	
+00844	1	same	(CALC-REPL-EXTENDED)	(CALC-REPL-EXTENDED)	
+00845	0	same	(*ENV*)	(*ENV*)	
+00845	1	same	(ENV-SET)	(ENV-SET)	
+00845	2	same	(ENV-GET)	(ENV-GET)	
+00845	3	same	(TOKENIZE)	(TOKENIZE)	
+00845	4	same	(PARSE)	(PARSE)	
+00845	5	same	(CALC-EVAL)	(CALC-EVAL)	
+00845	6	same	(CALC)	(CALC)	
+00845	7	same	(SHOW-ENV)	(SHOW-ENV)	
+00845	8	same	(CALC-REPL)	(CALC-REPL)	
+00846	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00846	1	same	(PARSE-POWER)	(PARSE-POWER)	
+00846	2	same	(PARSE-TERM)	(PARSE-TERM)	
+00846	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00847	0	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00847	1	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00847	2	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00847	3	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00848	0	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00848	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00848	2	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00848	3	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00848	4	same	(PARSE-EXPRESSION)	(PARSE-EXPRESSION)	
+00848	5	same	(PARSE-ADDITIVE)	(PARSE-ADDITIVE)	
+00848	6	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00848	7	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00848	8	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00848	9	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00848	10	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00848	11	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00849	0	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00849	1	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00849	2	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00849	3	same	(10)	(10)	
+00849	4	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00849	5	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00850	0	same	(PARSE-FACTOR)	(PARSE-FACTOR)	
+00850	1	both	SIMPLE-PROGRAM-ERROR	SIMPLE-PROGRAM-ERROR	
+00850	2	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00851	0	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00851	1	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00851	2	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00851	3	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00851	4	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00851	5	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00851	6	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00852	0	same	(USER-FUNCTION)	(USER-FUNCTION)	
+00852	1	same	(PARSE-STATEMENT)	(PARSE-STATEMENT)	
+00852	2	both	SIMPLE-PROGRAM-ERROR	ARG-COUNT-ERROR	
+00852	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00853	0	same	(NIL)	(NIL)	
+00853	1	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00853	2	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00853	3	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00853	4	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00853	5	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00853	6	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00853	7	both	SIMPLE-ERROR	SIMPLE-ERROR	
+00854	0	same	(COMPILE-TO-LISP)	(COMPILE-TO-LISP)	
+00854	1	same	((+ 3 (* 4 2)))	((+ 3 (* 4 2)))	
+00854	2	same	(11)	(11)	
+00861	0	same	(*DISPLAY*)	(*DISPLAY*)	
+00861	1	same	(*EXPRESSION*)	(*EXPRESSION*)	
+00861	2	same	(*MEMORY*)	(*MEMORY*)	
+00861	3	same	(*LAST-RESULT*)	(*LAST-RESULT*)	
+00861	4	same	(*JUST-CALCULATED*)	(*JUST-CALCULATED*)	
+00864	0	same	(*ENV*)	(*ENV*)	
+00864	1	same	(ENV-SET)	(ENV-SET)	
+00864	2	same	(ENV-GET)	(ENV-GET)	
+00864	3	same	(TOKENIZE)	(TOKENIZE)	
+00864	4	same	(PARSE)	(PARSE)	
+00864	5	same	(CALC-EVAL)	(CALC-EVAL)	
+00864	6	same	(CALC)	(CALC)	
+00865	0	same	(CALCULATE)	(CALCULATE)	
+00865	1	same	(FORMAT-NUMBER)	(FORMAT-NUMBER)	
+00866	0	same	(MEMORY-CLEAR)	(MEMORY-CLEAR)	
+00866	1	same	(MEMORY-RECALL)	(MEMORY-RECALL)	
+00866	2	same	(MEMORY-ADD)	(MEMORY-ADD)	
+00866	3	same	(MEMORY-SUBTRACT)	(MEMORY-SUBTRACT)	
+00867	0	same	(CLEAR-ALL)	(CLEAR-ALL)	
+00867	1	same	(BACKSPACE)	(BACKSPACE)	
+00867	2	same	(TOGGLE-SIGN)	(TOGGLE-SIGN)	
+00867	3	same	(INSERT-FUNCTION)	(INSERT-FUNCTION)	
+00867	4	same	(SQUARE)	(SQUARE)	
+00867	5	same	(RECIPROCAL)	(RECIPROCAL)	
+00868	0	same	(CREATE-BUTTONS)	(CREATE-BUTTONS)	
+00877	0	diff	(#<CLASS PERSON {}>)	(#<STANDARD-CLASS PERSON>)	
+00879	0	same	(*ALICE*)	(*ALICE*)	
+00879	1	same	...	...	
+00879	2	same	(25)	(25)	
+00879	3	same	(26)	(26)	
+00879	4	same	(26)	(26)	
+00879	5	same	...	...	
+00880	0	diff	(#<CLASS EMPLOYEE {}>)	(#<STANDARD-CLASS EMPLOYEE>)	
+00880	1	same	(*BOB*)	(*BOB*)	
+00880	2	same	...	...	
+00880	3	same	...	...	
+00881	0	diff	(#<CLASS MANAGER {}>)	(#<STANDARD-CLASS MANAGER>)	
+00882	0	diff	(#<STANDARD-GENERIC-FUNCTION GREET>)	(#<STANDARD-GENERIC-FUNCTION GREET (0)>)	
+00882	1	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD GREET (PERSON) {}>)	
+00882	2	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD GREET (EMPLOYEE) {}>)	
+00882	3	same	...	...	
+00882	4	same	...	...	
+00883	0	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD GREET :BEFORE (PERSON) {}>)	
+00883	1	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD GREET :AFTER (PERSON) {}>)	
+00883	2	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD GREET :AROUND (EMPLOYEE) {}>)	
+00884	0	diff	(#<STANDARD-METHOD {}>)	...	
+00884	1	same	(#<PERSON {}>)	(#<PERSON {}>)	
+00885	0	diff	(#<STANDARD-METHOD {}>)	...	
+00885	1	same	(#<PERSON Alice (age 26)>)	(#<PERSON Alice (age 26)>)	
+00886	0	diff	(#<CLASS GAME-OBJECT {}>)	(#<STANDARD-CLASS GAME-OBJECT>)	
+00886	1	diff	(#<STANDARD-METHOD {}>)	...	
+00887	0	diff	(#<CLASS GAME-ROOM {}>)	(#<STANDARD-CLASS GAME-ROOM>)	
+00888	0	diff	(#<STANDARD-METHOD {}>)	...	
+00889	0	diff	(#<CLASS ITEM {}>)	(#<STANDARD-CLASS ITEM>)	
+00890	0	diff	(#<CLASS CONTAINER {}>)	(#<STANDARD-CLASS CONTAINER>)	
+00891	0	diff	(#<CLASS NPC {}>)	(#<STANDARD-CLASS NPC>)	
+00891	1	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD TALK-TO (NPC) {}>)	
+00892	0	diff	(#<CLASS PLAYER {}>)	(#<STANDARD-CLASS PLAYER>)	
+00893	0	diff	(#<CLASS GAME-WORLD {}>)	(#<STANDARD-CLASS GAME-WORLD>)	
+00894	0	same	(*WORLD*)	(*WORLD*)	
+00894	1	same	(*COMMANDS*)	(*COMMANDS*)	
+00894	2	same	(*SYNONYMS*)	(*SYNONYMS*)	
+00895	0	same	(GET-ROOM)	(GET-ROOM)	
+00895	1	same	(GET-ITEM)	(GET-ITEM)	
+00895	2	same	(GET-NPC)	(GET-NPC)	
+00895	3	same	(GET-ITEM-NAME)	(GET-ITEM-NAME)	
+00895	4	same	(GET-NPC-NAME)	(GET-NPC-NAME)	
+00895	5	same	(CURRENT-ROOM)	(CURRENT-ROOM)	
+00895	6	same	(GET-FLAG)	(GET-FLAG)	
+00895	7	same	(SET-FLAG)	(SET-FLAG)	
+00895	8	same	(HAS-ITEM-P)	(HAS-ITEM-P)	
+00895	9	same	(GAME-ROOM-HAS-ITEM-P)	(GAME-ROOM-HAS-ITEM-P)	
+00896	0	same	(SPLIT-STRING)	(SPLIT-STRING)	
+00896	1	same	(REPLACE-ALL)	(REPLACE-ALL)	
+00896	2	same	(EXPAND-PARTICLES)	(EXPAND-PARTICLES)	
+00896	3	same	(NOISE-WORD-P)	(NOISE-WORD-P)	
+00896	4	same	(REORDER-JAPANESE)	(REORDER-JAPANESE)	
+00896	5	same	(PARSE-INPUT)	(PARSE-INPUT)	
+00897	0	same	(ADD-SYNONYM)	(ADD-SYNONYM)	
+00897	1	same	(RESOLVE-SYNONYM)	(RESOLVE-SYNONYM)	
+00897	2	same	(SETUP-SYNONYMS)	(SETUP-SYNONYMS)	
+00898	0	same	...	...	
+00898	1	same	...	...	
+00898	2	same	...	...	
+00899	0	same	(DEFCOMMAND)	(DEFCOMMAND)	
+00899	1	same	(FIND-COMMAND)	(FIND-COMMAND)	
+00900	0	diff	(#<FUNCTION (LAMBDA (&OPTIONAL TARGET)) {}>)	...	
+00900	1	diff	(#<FUNCTION (LAMBDA (&OPTIONAL TARGET)) {}>)	...	
+00901	0	same	(FIND-ITEM-BY-NAME)	(FIND-ITEM-BY-NAME)	
+00901	1	same	(FIND-NPC-BY-NAME)	(FIND-NPC-BY-NAME)	
+00902	0	diff	(#<FUNCTION (LAMBDA (DIRECTION &REST ARGS)) {}>)	...	
+00902	1	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00902	2	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00902	3	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00902	4	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00902	5	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00902	6	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00903	0	diff	...	...	
+00904	0	diff	(#<FUNCTION (LAMBDA (ITEM-NAME &REST ARGS)) {}>)	...	
+00904	1	diff	(#<FUNCTION (LAMBDA (ITEM-NAME &REST ARGS)) {}>)	...	
+00904	2	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00905	0	diff	(#<FUNCTION (LAMBDA (ITEM-NAME &REST ARGS)) {}>)	...	
+00905	1	diff	(#<FUNCTION (LAMBDA (NPC-NAME &REST ARGS)) {}>)	...	
+00906	0	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00906	1	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00907	0	same	(HASH-TABLE-TO-ALIST)	(HASH-TABLE-TO-ALIST)	
+00907	1	same	(SERIALIZE-WORLD)	(SERIALIZE-WORLD)	
+00907	2	diff	(#<FUNCTION (LAMBDA (FILENAME &REST ARGS)) {}>)	...	
+00907	3	same	(DESERIALIZE-WORLD)	(DESERIALIZE-WORLD)	
+00907	4	diff	(#<FUNCTION (LAMBDA (FILENAME &REST ARGS)) {}>)	...	
+00908	0	both	SIMPLE-PROGRAM-ERROR	UNDEFINED-FUNCTION	
+00909	0	same	(GAME-LOOP)	(GAME-LOOP)	
+00910	0	same	(CREATE-CASTLE-WORLD)	(CREATE-CASTLE-WORLD)	
+00911	0	same	(CREATE-CASTLE-ROOMS)	(CREATE-CASTLE-ROOMS)	
+00912	0	same	(:HALL)	(:HALL)	
+00912	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00912	2	same	(:EXITS)	(:EXITS)	
+00912	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00912	4	both	SIMPLE-PROGRAM-ERROR	TYPE-ERROR	
+00912	5	same	(:CORRIDOR)	(:CORRIDOR)	
+00912	6	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00912	7	same	(:EXITS)	(:EXITS)	
+00912	8	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00912	9	both	SIMPLE-PROGRAM-ERROR	TYPE-ERROR	
+00913	0	same	(CREATE-CASTLE-ITEMS)	(CREATE-CASTLE-ITEMS)	
+00915	0	same	(CREATE-CASTLE-NPCS)	(CREATE-CASTLE-NPCS)	
+00919	0	same	(USE-RUSTY-KEY)	(USE-RUSTY-KEY)	
+00920	0	same	(USE-SILVER-KEY)	(USE-SILVER-KEY)	
+00921	0	same	(USE-GOLDEN-GOBLET)	(USE-GOLDEN-GOBLET)	
+00922	0	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00922	1	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00922	2	same	(T)	(T)	
+00922	3	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00922	4	both	UNBOUND-VARIABLE	UNBOUND-VARIABLE	
+00922	5	same	(T)	(T)	
+00923	0	same	(GAME-LOOP)	(GAME-LOOP)	
+00924	0	same	(START-GAME)	(START-GAME)	
+00925	0	same	(PLAY-CASTLE)	(PLAY-CASTLE)	
+00926	0	same	(PLAY-SPACE-STATION)	(PLAY-SPACE-STATION)	
+00927	0	same	(*WORLD*)	(*WORLD*)	
+00927	1	same	(*COMMANDS*)	(*COMMANDS*)	
+00927	2	same	(*SYNONYMS*)	(*SYNONYMS*)	
+00927	3	diff	(#<CLASS GAME-OBJECT {}>)	(#<STANDARD-CLASS GAME-OBJECT>)	
+00927	4	diff	(#<STANDARD-METHOD {}>)	...	
+00927	5	diff	(#<CLASS GAME-ROOM {}>)	(#<STANDARD-CLASS GAME-ROOM>)	
+00927	6	diff	(#<STANDARD-METHOD {}>)	...	
+00927	7	diff	(#<CLASS ITEM {}>)	(#<STANDARD-CLASS ITEM>)	
+00927	8	diff	(#<CLASS CONTAINER {}>)	(#<STANDARD-CLASS CONTAINER>)	
+00927	9	diff	(#<CLASS NPC {}>)	(#<STANDARD-CLASS NPC>)	
+00927	10	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD TALK-TO (NPC) {}>)	
+00927	11	diff	(#<CLASS PLAYER {}>)	(#<STANDARD-CLASS PLAYER>)	
+00927	12	diff	(#<CLASS GAME-WORLD {}>)	(#<STANDARD-CLASS GAME-WORLD>)	
+00927	13	same	(GET-ROOM)	(GET-ROOM)	
+00927	14	same	(GET-ITEM)	(GET-ITEM)	
+00927	15	same	(GET-NPC)	(GET-NPC)	
+00927	16	same	(GET-ITEM-NAME)	(GET-ITEM-NAME)	
+00927	17	same	(GET-NPC-NAME)	(GET-NPC-NAME)	
+00927	18	same	(CURRENT-ROOM)	(CURRENT-ROOM)	
+00927	19	same	(GET-FLAG)	(GET-FLAG)	
+00927	20	same	(SET-FLAG)	(SET-FLAG)	
+00927	21	same	(HAS-ITEM-P)	(HAS-ITEM-P)	
+00927	22	same	(GAME-ROOM-HAS-ITEM-P)	(GAME-ROOM-HAS-ITEM-P)	
+00927	23	same	(SPLIT-STRING)	(SPLIT-STRING)	
+00927	24	same	(REPLACE-ALL)	(REPLACE-ALL)	
+00927	25	same	(EXPAND-PARTICLES)	(EXPAND-PARTICLES)	
+00927	26	same	(NOISE-WORD-P)	(NOISE-WORD-P)	
+00927	27	same	(ADD-SYNONYM)	(ADD-SYNONYM)	
+00927	28	same	(RESOLVE-SYNONYM)	(RESOLVE-SYNONYM)	
+00927	29	same	(REORDER-JAPANESE)	(REORDER-JAPANESE)	
+00927	30	same	(PARSE-INPUT)	(PARSE-INPUT)	
+00927	31	same	(FIND-COMMAND)	(FIND-COMMAND)	
+00927	32	same	(DEFCOMMAND)	(DEFCOMMAND)	
+00927	33	same	(SETUP-SYNONYMS)	(SETUP-SYNONYMS)	
+00927	34	same	(FIND-ITEM-BY-NAME)	(FIND-ITEM-BY-NAME)	
+00927	35	same	(FIND-NPC-BY-NAME)	(FIND-NPC-BY-NAME)	
+00927	36	diff	(#<FUNCTION (LAMBDA (DIRECTION &REST ARGS)) {}>)	...	
+00927	37	diff	...	...	
+00927	38	diff	(#<FUNCTION (LAMBDA (ITEM-NAME &REST ARGS)) {}>)	...	
+00927	39	diff	(#<FUNCTION (LAMBDA (ITEM-NAME &REST ARGS)) {}>)	...	
+00927	40	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	41	diff	(#<FUNCTION (LAMBDA (ITEM-NAME &REST ARGS)) {}>)	...	
+00927	42	diff	(#<FUNCTION (LAMBDA (NPC-NAME &REST ARGS)) {}>)	...	
+00927	43	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	44	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	45	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	46	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	47	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	48	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	49	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	50	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	51	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	52	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	53	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	54	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	55	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	56	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00927	57	same	(HASH-TABLE-TO-ALIST)	(HASH-TABLE-TO-ALIST)	
+00927	58	same	(SERIALIZE-WORLD)	(SERIALIZE-WORLD)	
+00927	59	same	(DESERIALIZE-WORLD)	(DESERIALIZE-WORLD)	
+00927	60	diff	(#<FUNCTION (LAMBDA (FILENAME &REST ARGS)) {}>)	...	
+00927	61	diff	(#<FUNCTION (LAMBDA (FILENAME &REST ARGS)) {}>)	...	
+00927	62	same	(USE-RUSTY-KEY)	(USE-RUSTY-KEY)	
+00927	63	same	(USE-SILVER-KEY)	(USE-SILVER-KEY)	
+00927	64	same	(USE-GOLDEN-GOBLET)	(USE-GOLDEN-GOBLET)	
+00927	65	same	(CREATE-CASTLE-WORLD)	(CREATE-CASTLE-WORLD)	
+00927	66	same	(GAME-LOOP)	(GAME-LOOP)	
+00927	67	same	(START-GAME)	(START-GAME)	
+00927	68	same	(PLAY-CASTLE)	(PLAY-CASTLE)	
+00928	0	diff	(#<CLASS COMBAT-PLAYER {}>)	(#<STANDARD-CLASS COMBAT-PLAYER>)	
+00928	1	diff	(#<CLASS ENEMY {}>)	(#<STANDARD-CLASS ENEMY>)	
+00928	2	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD ENEMY-ALIVE-P (ENEMY) {}>)	
+00928	3	diff	(#<CLASS COMBAT-WORLD {}>)	(#<STANDARD-CLASS COMBAT-WORLD>)	
+00928	4	same	(GET-ENEMY)	(GET-ENEMY)	
+00928	5	diff	(#<CLASS COMBAT-ROOM {}>)	(#<STANDARD-CLASS COMBAT-ROOM>)	
+00928	6	same	(CALCULATE-DAMAGE)	(CALCULATE-DAMAGE)	
+00928	7	same	(FIND-ENEMY-BY-NAME)	(FIND-ENEMY-BY-NAME)	
+00928	8	diff	...	...	
+00928	9	same	...	...	
+00928	10	same	...	...	
+00929	0	diff	(#<CLASS GAME-TIME {}>)	(#<STANDARD-CLASS GAME-TIME>)	
+00929	1	diff	(#<STANDARD-METHOD {}>)	...	
+00929	2	diff	(#<STANDARD-METHOD {}>)	(#<STANDARD-METHOD FORMAT-TIME (GAME-TIME) {}>)	
+00929	3	diff	(#<CLASS TIMED-WORLD {}>)	(#<STANDARD-CLASS TIMED-WORLD>)	
+00929	4	same	(TIMED-EVENT)	(TIMED-EVENT)	
+00929	5	same	(CHECK-TIMED-EVENTS)	(CHECK-TIMED-EVENTS)	
+00929	6	diff	(#<CLASS CONSUMABLE-ITEM {}>)	(#<STANDARD-CLASS CONSUMABLE-ITEM>)	
+00929	7	diff	(#<STANDARD-METHOD {}>)	...	
+00929	8	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00930	0	diff	(#<CLASS MAPPED-ROOM {}>)	(#<STANDARD-CLASS MAPPED-ROOM>)	
+00930	1	same	(FIND-ROOM-AT)	(FIND-ROOM-AT)	
+00930	2	same	(DRAW-MAP)	(DRAW-MAP)	
+00930	3	diff	(#<FUNCTION (LAMBDA (&REST ARGS)) {}>)	...	
+00930	4	same	...	...	
+00930	5	same	...	...	
+00932	0	same	(CREATE-SPACE-STATION-WORLD)	(CREATE-SPACE-STATION-WORLD)	
+00933	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00933	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00933	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00933	3	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00934	0	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00934	1	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00934	2	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00934	3	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	
+00934	4	both	UNDEFINED-FUNCTION	UNDEFINED-FUNCTION	

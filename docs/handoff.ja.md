@@ -46,7 +46,7 @@
 
 残りの順（tque に依存として登録済み。範囲と受け入れ条件はレモンが承認済み）：
 
-1. #3941 — 章の連続実行の比較（`.work/p30/chain.js`）を `tools` に入れ、受け入れの確認と 3 つの OS の全段の試験、リリース版での起動時間の計測を行う（Debug では 5 段目で約 202 → 219 ms に増えた）。
+1. #3941 — 残りは 3 つの OS の全段の試験。道具（`zig build chain-check`）と教材の受け入れの確認は済んだ。macOS（#4033）は、接続先をレモンに尋ねている。リリース版の起動時間は、3 段目の 23.3 ms から 6 段目の 26.0 ms（中央値）。
 2. #3947 — `ldb`・`dpb`・`byte` などのビット操作、`decode-float` など、浮動小数の定数、`constantp` の残り（環境の引数と SBCL との比較）。教材の 32 ブロックには含まれない。順番は変えられる。
 
 **受け入れ条件（#323）**：SBCL だけが成功する 32 ブロックが SBCL と一致し、新しい違いがないこと。`sb-mop` を使う 00581・00589 は対象外と記録する。
@@ -57,7 +57,7 @@
    `Get-Content <依頼.md> -Raw -Encoding utf8 | codex exec -C D:\home\source\zig\zilisp -s workspace-write --color never -o <結果.md> - *> <ログ>`
    手直しを頼むときは `… resume <session id> -`（id はログの `session id:` の行）。背景で実行する。
 2. 差分を読み、自分で作った例を SBCL と比べる。章の連続実行も比べる。
-3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。今は追記 41 まで）。
+3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。今は追記 42 まで）。
 4. Windows の全段の試験を 3 つ同時に実行する。試験の間はソースを変えない（続けて直すときは別の worktree を使う）。
    `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test`、`… -Steps lang-test`、`… -Steps native-test`（native-test は約 25 分）
 5. 成功したらコミット・プッシュし、tque を完了にする。CI は待たない。
@@ -66,7 +66,7 @@
 ### 道具と記録（`.work/p30/`。git の対象外で、この Windows 機だけにある）
 
 - `request1.md`〜`request6b.md`・`result*.md`：Codex への依頼と報告。
-- `chain.js`：章の連続実行の比較（数秒）。`eval-check.tsv` が同じフォルダに要る。`chain-6.txt` は 6 段目の後の結果。
+- 章の連続実行の比較は `zig build chain-check -Dsbcl="C:/Program Files/Steel Bank Common Lisp/sbcl.exe"`（`.work/samples` が要る）。結果は `compatibility/chain-status.md`。元になった `chain.js` は、違いの中身を長く表示したいときに使う。
   `node .work/p30/chain.js <zilisp.exe> "C:/Program Files/Steel Bank Common Lisp/sbcl.exe" <.work/samples の絶対パス> <.work/p30/chainwork の絶対パス> <結果.txt>`
 - `gen4.js`・`forms*.txt`・`review*.lisp`：4・5 段目のレビューに使った式。`repl6.txt`・`repl6b.txt` は REPL の比較の入力（SBCL はエラーのたびに読み込み済みの入力を捨てるので、1 行ずつ間を空けて渡す）。
 - `gen.js`：式を並べて、Zilisp と SBCL の結果を比べるスクリプトを作る例（3 段目のレビュー用）。

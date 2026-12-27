@@ -403,8 +403,8 @@ seq	id	outcome	detail
 00412	chapters/16-Level 12.md#L48	both-error	
 00413	chapters/16-Level 12.md#L66	match	
 00414	chapters/16-Level 12.md#L86	match	
-00416	chapters/16-Level 12.md#L126	zilisp-error	未実装の関数：RATIONALIZE
-00417	chapters/16-Level 12.md#L151	zilisp-error	READER-ERROR
+00416	chapters/16-Level 12.md#L126	match	
+00417	chapters/16-Level 12.md#L151	match	
 00418	chapters/16-Level 12.md#L168	match	
 00419	chapters/16-Level 12.md#L179	match	
 00420	chapters/16-Level 12.md#L195	both-error	
@@ -412,19 +412,19 @@ seq	id	outcome	detail
 00422	chapters/16-Level 12.md#L251	match	
 00423	chapters/16-Level 12.md#L267	match	
 00424	chapters/16-Level 12.md#L287	match	
-00425	chapters/16-Level 12.md#L304	zilisp-error	READER-ERROR
-00426	chapters/16-Level 12.md#L325	zilisp-error	未実装：結果が複素数になる演算は未実装です
+00425	chapters/16-Level 12.md#L304	match	
+00426	chapters/16-Level 12.md#L325	match	
 00427	chapters/16-Level 12.md#L345	match	
 00428	chapters/16-Level 12.md#L359	match	
-00429	chapters/16-Level 12.md#L380	zilisp-error	未実装の関数：SINH
-00430	chapters/16-Level 12.md#L397	zilisp-error	未実装の関数：RANDOM
-00431	chapters/16-Level 12.md#L411	zilisp-error	未実装の変数：*RANDOM-STATE*
-00432	chapters/16-Level 12.md#L427	zilisp-error	未実装の関数：RANDOM
+00429	chapters/16-Level 12.md#L380	match	
+00430	chapters/16-Level 12.md#L397	match	
+00431	chapters/16-Level 12.md#L411	match	
+00432	chapters/16-Level 12.md#L427	match	
 00433	chapters/16-Level 12.md#L459	match	
-00434	chapters/16-Level 12.md#L479	zilisp-error	未実装の関数：LOGBITP
+00434	chapters/16-Level 12.md#L479	match	
 00436	chapters/16-Level 12.md#L516	match	
 00437	chapters/16-Level 12.md#L545	match	
-00438	chapters/16-Level 12.md#L576	zilisp-error	未実装："FOR"
+00438	chapters/16-Level 12.md#L576	match	
 00439	chapters/16-Level 12.md#L624	match	
 00440	chapters/16-Level 12.md#L647	match	
 00441	chapters/16-Level 12.md#L689	both-error	
@@ -434,7 +434,7 @@ seq	id	outcome	detail
 00445	chapters/16-Level 12.md#L733	both-error	
 00446	chapters/16-Level 12.md#L740	match	
 00447	chapters/16-Level 12.md#L754	both-error	
-00448	chapters/16-Level 12.md#L761	zilisp-error	未実装の関数：COMPLEX
+00448	chapters/16-Level 12.md#L761	match	
 00449	chapters/16-Level 12.md#L789	both-error	
 00450	chapters/16-Level 12.md#L796	match	
 00451	chapters/16-Level 12.md#L811	both-error	
@@ -472,26 +472,26 @@ seq	id	outcome	detail
 00484	chapters/18-Level 13.md#L704	match	
 00485	chapters/18-Level 13.md#L732	both-error	
 00486	chapters/19-Level 14.md#L19	both-error	
-00488	chapters/19-Level 14.md#L64	zilisp-error	未定義の関数：QUIT
+00488	chapters/19-Level 14.md#L64	match	
 00489	chapters/19-Level 14.md#L79	both-error	
-00490	chapters/19-Level 14.md#L111	zilisp-error	未実装の関数：DESCRIBE
-00491	chapters/19-Level 14.md#L133	zilisp-error	未実装の関数：INSPECT
-00492	chapters/19-Level 14.md#L148	zilisp-error	未実装の関数：APROPOS
-00493	chapters/19-Level 14.md#L168	zilisp-error	未実装の関数：DOCUMENTATION
-00494	chapters/19-Level 14.md#L190	zilisp-error	未実装：TRACE
-00495	chapters/19-Level 14.md#L221	zilisp-error	未実装：TRACE
+00490	chapters/19-Level 14.md#L111	output-diff	
+00491	chapters/19-Level 14.md#L133	output-diff	
+00492	chapters/19-Level 14.md#L148	output-diff	
+00493	chapters/19-Level 14.md#L168	match	
+00494	chapters/19-Level 14.md#L190	match	
+00495	chapters/19-Level 14.md#L221	match	
 00496	chapters/19-Level 14.md#L244	both-error	
 00497	chapters/19-Level 14.md#L258	both-error	
 00499	chapters/19-Level 14.md#L336	both-error	
-00500	chapters/19-Level 14.md#L356	zilisp-error	未実装：DECLAIM
+00500	chapters/19-Level 14.md#L356	match	
 00501	chapters/19-Level 14.md#L407	both-error	
 00502	chapters/19-Level 14.md#L421	match	
 00503	chapters/19-Level 14.md#L435	both-error	
 00504	chapters/19-Level 14.md#L473	both-error	
-00505	chapters/19-Level 14.md#L490	zilisp-error	未実装：TIME
-00506	chapters/19-Level 14.md#L500	zilisp-error	未実装："FOR"
-00507	chapters/19-Level 14.md#L525	zilisp-error	未実装の関数：ROOM
-00508	chapters/19-Level 14.md#L546	zilisp-error	未実装の関数：DISASSEMBLE
+00505	chapters/19-Level 14.md#L490	output-diff	
+00506	chapters/19-Level 14.md#L500	output-diff	
+00507	chapters/19-Level 14.md#L525	output-diff	
+00508	chapters/19-Level 14.md#L546	output-diff	
 00509	chapters/19-Level 14.md#L560	match	
 00510	chapters/19-Level 14.md#L572	both-error	
 00511	chapters/19-Level 14.md#L635	match	
@@ -504,10 +504,10 @@ seq	id	outcome	detail
 00518	chapters/19-Level 14.md#L778	match	
 00519	chapters/19-Level 14.md#L792	match	
 00520	chapters/19-Level 14.md#L810	match	
-00521	chapters/19-Level 14.md#L835	zilisp-error	未実装：TRACE
+00521	chapters/19-Level 14.md#L835	match	
 00522	chapters/19-Level 14.md#L853	both-error	
 00523	chapters/19-Level 14.md#L862	match	
-00524	chapters/19-Level 14.md#L883	zilisp-error	未実装の関数：GET-INTERNAL-REAL-TIME
+00524	chapters/19-Level 14.md#L883	match	
 00525	chapters/19-Level 14.md#L904	both-error	
 00526	chapters/19-Level 14.md#L925	match	
 00527	chapters/20-Level 15.md#L30	match	
@@ -543,30 +543,30 @@ seq	id	outcome	detail
 00567	chapters/20-Level 15.md#L850	both-error	
 00569	chapters/20-Level 15.md#L890	match	
 00570	chapters/21-Level 16.md#L41	both-error	
-00571	chapters/21-Level 16.md#L59	zilisp-error	未実装：DEFCLASS
-00572	chapters/21-Level 16.md#L82	zilisp-error	未実装：DEFCLASS
+00571	chapters/21-Level 16.md#L59	match	
+00572	chapters/21-Level 16.md#L82	match	
 00573	chapters/21-Level 16.md#L103	both-error	
 00574	chapters/21-Level 16.md#L123	both-error	
 00575	chapters/21-Level 16.md#L142	both-error	
 00576	chapters/21-Level 16.md#L159	both-error	
-00577	chapters/21-Level 16.md#L171	zilisp-error	未実装：DEFCLASS
+00577	chapters/21-Level 16.md#L171	match	
 00578	chapters/21-Level 16.md#L197	both-error	
-00579	chapters/21-Level 16.md#L221	zilisp-error	未実装：DEFCLASS
+00579	chapters/21-Level 16.md#L221	match	
 00580	chapters/21-Level 16.md#L250	both-error	
 00581	chapters/21-Level 16.md#L280	both-error	
-00582	chapters/21-Level 16.md#L308	zilisp-error	未実装：DEFCLASS
+00582	chapters/21-Level 16.md#L308	match	
 00583	chapters/21-Level 16.md#L340	both-error	
-00584	chapters/21-Level 16.md#L368	zilisp-error	未実装：DEFCLASS
+00584	chapters/21-Level 16.md#L368	sbcl-error	
 00585	chapters/21-Level 16.md#L404	both-error	
-00586	chapters/21-Level 16.md#L421	zilisp-error	未実装：DEFMETHOD
-00587	chapters/21-Level 16.md#L436	zilisp-error	未実装：DEFCLASS
+00586	chapters/21-Level 16.md#L421	sbcl-error	
+00587	chapters/21-Level 16.md#L436	match	
 00588	chapters/21-Level 16.md#L461	both-error	
 00589	chapters/21-Level 16.md#L485	both-error	
 00590	chapters/21-Level 16.md#L506	both-error	
-00591	chapters/21-Level 16.md#L528	zilisp-error	未実装：DEFCLASS
-00592	chapters/21-Level 16.md#L565	zilisp-error	未実装：DEFCLASS
-00593	chapters/21-Level 16.md#L607	zilisp-error	未実装：DEFCLASS
-00594	chapters/21-Level 16.md#L659	zilisp-error	未実装：DEFCLASS
+00591	chapters/21-Level 16.md#L528	match	
+00592	chapters/21-Level 16.md#L565	match	
+00593	chapters/21-Level 16.md#L607	match	
+00594	chapters/21-Level 16.md#L659	match	
 00595	chapters/21-Level 16.md#L686	both-error	
 00596	chapters/21-Level 16.md#L708	both-error	
 00597	chapters/21-Level 16.md#L732	both-error	
@@ -766,22 +766,22 @@ seq	id	outcome	detail
 00866	chapters/30-Level 20-B.md#L656	match	
 00867	chapters/30-Level 20-B.md#L680	match	
 00868	chapters/30-Level 20-B.md#L729	match	
-00877	chapters/31-Level 21-A.md#L86	zilisp-error	未実装：DEFCLASS
+00877	chapters/31-Level 21-A.md#L86	match	
 00879	chapters/31-Level 21-A.md#L122	both-error	
 00880	chapters/31-Level 21-A.md#L142	both-error	
-00881	chapters/31-Level 21-A.md#L165	zilisp-error	未実装：DEFCLASS
+00881	chapters/31-Level 21-A.md#L165	match	
 00882	chapters/31-Level 21-A.md#L175	both-error	
 00883	chapters/31-Level 21-A.md#L199	both-error	
 00884	chapters/31-Level 21-A.md#L223	both-error	
 00885	chapters/31-Level 21-A.md#L236	both-error	
-00886	chapters/31-Level 21-A.md#L306	zilisp-error	未実装：DEFCLASS
-00887	chapters/31-Level 21-A.md#L345	zilisp-error	未実装：DEFCLASS
+00886	chapters/31-Level 21-A.md#L306	match	
+00887	chapters/31-Level 21-A.md#L345	match	
 00888	chapters/31-Level 21-A.md#L396	both-error	
-00889	chapters/31-Level 21-A.md#L436	zilisp-error	未実装：DEFCLASS
-00890	chapters/31-Level 21-A.md#L504	zilisp-error	未実装：DEFCLASS
-00891	chapters/31-Level 21-A.md#L542	zilisp-error	未実装：DEFCLASS
-00892	chapters/31-Level 21-A.md#L607	zilisp-error	未実装：DEFCLASS
-00893	chapters/31-Level 21-A.md#L659	zilisp-error	未実装：DEFCLASS
+00889	chapters/31-Level 21-A.md#L436	match	
+00890	chapters/31-Level 21-A.md#L504	match	
+00891	chapters/31-Level 21-A.md#L542	match	
+00892	chapters/31-Level 21-A.md#L607	match	
+00893	chapters/31-Level 21-A.md#L659	match	
 00894	chapters/31-Level 21-A.md#L702	match	
 00895	chapters/31-Level 21-A.md#L718	match	
 00896	chapters/31-Level 21-A.md#L775	match	
@@ -813,7 +813,7 @@ seq	id	outcome	detail
 00924	chapters/32-Level 21-B.md#L595	match	
 00925	chapters/32-Level 21-B.md#L649	match	
 00926	chapters/32-Level 21-B.md#L673	match	
-00927	chapters/32-Level 21-B.md#L700	zilisp-error	未実装：DEFCLASS
+00927	chapters/32-Level 21-B.md#L700	match	
 00928	chapters/32-Level 21-B.md#L1394	both-error	
 00929	chapters/32-Level 21-B.md#L1486	both-error	
 00930	chapters/32-Level 21-B.md#L1562	both-error	

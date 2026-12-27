@@ -135,7 +135,8 @@ Comparing the curriculum with SBCL needs SBCL and the extracted code blocks:
 
 ```
 zig build extract-samples -- <CommonLispBasicMaster directory> .work/samples
-zig build eval-check -Dsbcl=<path to sbcl>
+zig build eval-check -Dsbcl=<path to sbcl>    # block by block
+zig build chain-check -Dsbcl=<path to sbcl>   # each chapter in sequence
 ```
 
 Release scripts (PowerShell): `scripts/build-release.ps1` builds the release binaries, and

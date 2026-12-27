@@ -608,3 +608,43 @@ sbcl = "大域だけでも環境は非 NIL。展開後にも保存した環境�
 zilisp = "大域だけなら NIL。展開が終わると Scope を切り離し、大域の環境として扱う"
 clhs = "3.1.1.4。動的エクステント外の利用には依存しない"
 since = "tque #341 / #3938"
+
+[[items]]
+id = "development-documentation"
+description = "標準関数の説明文字列"
+sbcl = "MAPCAR の説明文字列を返す（実測）"
+zilisp = "標準関数に説明文字列を付けない。利用者が設定するまでは NIL"
+clhs = "25.2 DOCUMENTATION"
+since = "tque #3939"
+
+[[items]]
+id = "development-output"
+description = "TIME、ROOM、DISASSEMBLE、DESCRIBE、INSPECT の表示と操作"
+sbcl = "ネイティブの命令、SBCL のメモリ領域や型情報を表示する（実測）"
+zilisp = "VM の命令、ヒープと GC の統計、クラスとスロットを表示する。INSPECT は番号、b、q を使う"
+clhs = "25.2 TIME, ROOM, DISASSEMBLE, DESCRIBE, INSPECT"
+since = "tque #3939"
+
+[[items]]
+id = "trace-options"
+description = "TRACE の拡張オプション"
+sbcl = ":condition などの拡張に対応"
+zilisp = "関数名だけを受け付け、オプションは PROGRAM-ERROR"
+clhs = "25.2 TRACE, UNTRACE"
+since = "tque #3939"
+
+[[items]]
+id = "trace-open-coded-calls"
+description = "TRACE の実行より前にコンパイルした標準関数の直接呼び出し"
+sbcl = "スクリプトのトップレベルの (trace car) の後の (car '(1 2)) は表示する（実測）"
+zilisp = "VM は同じ。ファイル全体を先にネイティブ化すると CAR 命令は関数セルを通らない。FDEFINITION 経由の呼び出しは表示する"
+clhs = "25.2 TRACE, UNTRACE"
+since = "tque #3939"
+
+[[items]]
+id = "trace-saved-closure"
+description = "TRACE の前に大域変数に保存した通常の関数オブジェクト"
+sbcl = "2.6.11 では保存した関数は FDEFINITION と EQ でなく、直接 FUNCALL しても表示しない。review5 の EVAL 内の局所変数経由では表示した"
+zilisp = "クロージャの同一性を保ち、保存したオブジェクト経由でも表示する"
+clhs = "25.2 TRACE, UNTRACE"
+since = "tque #3939"

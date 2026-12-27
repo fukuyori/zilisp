@@ -468,5 +468,7 @@
            :format-control "COMMON-LISP パッケージのシンボルに型は定義できません: ~S"
            :format-arguments (list name)))
   (when (find-class name nil) (setf (find-class name) nil))
+  (let ((doc (zl-sys::%function-info expander)))
+    (when doc (zl-sys::%save-doc name 'type doc)))
   (setf (get name 'zl-sys::%deftype) expander)
   name)

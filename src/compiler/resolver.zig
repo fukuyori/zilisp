@@ -484,6 +484,7 @@ pub const Resolver = struct {
             if (lookup(scope, sym, &expansion)) |v| {
                 if (!v.special) {
                     try r.reference(v, scope.lambda);
+                    if (v.owner.macro_env == v) v.owner.reads_env = true;
                     return r.node(.{ .lex_ref = v });
                 }
             } else {
@@ -775,6 +776,17 @@ pub const Resolver = struct {
         return r.failForm("関数の名前ではありません", name);
     }
 
+    fn lambdaDoc(r: *Resolver, parts: []Value) Value {
+        for (parts[1..], 1..) |f, i| {
+            if (i + 1 == parts.len) break;
+            if (f.isOther() and Runtime.kindOf(f) == .string) {
+                return f;
+            }
+            if (!f.isCons() or Runtime.consPtr(f).car != r.rt.syms.declare) break;
+        }
+        return Value.nil;
+    }
+
     fn resolveLambda(r: *Resolver, form: Value, scope: *const Scope) Error!*Lambda {
         const parts = try r.listItems(Runtime.consPtr(form).cdr, "LAMBDA の形が正しくありません");
         if (parts.len < 1) return r.fail(.program_error, "LAMBDA にはラムダリストが必要です", form);
@@ -924,6 +936,7 @@ pub const Resolver = struct {
         }
         // 必須の引数だけなら、resolveLambdaRequired が本体（宣言の後ろ）を block で囲む
         const result = try r.resolveLambdaRequired(params, body_parts, fn_name, fn_kind, scope, if (rest_sym == Value.nil) block_name else null);
+        result.documentation = r.lambdaDoc(parts);
         result.rest_param = rest_sym != Value.nil;
         return result;
     }
@@ -1006,6 +1019,12 @@ pub const Resolver = struct {
                     .else_ = set,
                 } }));
             }
+        }
+        if (args.len == 3) {
+            const docs = try r.arena.alloc(*Node, 2);
+            docs[0] = name_node;
+            docs[1] = try r.node(.{ .constant = args[2] });
+            try forms.append(r.arena, try r.node(.{ .call_global = .{ .sym = try r.rt.intern(r.rt.sys, "%VARIABLE-DOC"), .args = docs } }));
         }
         try forms.append(r.arena, name_node);
         return r.node(.{ .progn = forms.items });
@@ -1223,7 +1242,10 @@ pub const Resolver = struct {
         // load-time-value の副作用も二度起きる。
         if (toplevel_form and r.compile_file) {
             const b: macros.Builder = .{ .r = r };
-            const def_form = try b.list(&.{ setter, try b.quote(name), lam_form, try b.quote(args[1]) });
+            const doc = r.lambdaDoc(args[1..]);
+            const tail = Runtime.consPtr(Runtime.consPtr(lam_form).cdr);
+            const info = if (doc == Value.nil) lam_form else try b.list(&.{ r.rt.syms.lambda, tail.car, doc, Runtime.consPtr(tail.cdr).car });
+            const def_form = try b.list(&.{ setter, try b.quote(name), info, try b.quote(args[1]) });
             const eval_mod = @import("eval.zig");
             if (eval_mod.evalIn(r.th, def_form, scope) == Value.unwind) return error.LispError;
         }
@@ -1231,6 +1253,8 @@ pub const Resolver = struct {
         const parts = try r.listItems(Runtime.consPtr(lam_form).cdr, "LAMBDA の形が正しくありません");
         // 暗黙の block は macroLambda が本体に付けた（コンパイル時の定義と同じ形）
         const l = try r.resolveLambdaParts(parts, block, .macro, scope, null);
+        l.name = args[1];
+        l.documentation = r.lambdaDoc(args[1..]);
         // 3つ目の引数はラムダリスト（pretty printer が &body の位置を使う。Phase 24）
         const call_args = try r.arena.alloc(*Node, 3);
         call_args[0] = try r.node(.{ .constant = name });
@@ -1393,6 +1417,9 @@ pub const Resolver = struct {
                 v.* = .{ .name = parsed.name, .owner = l, .slot = l.newSlot() };
                 vars[i] = v;
             }
+            // macroLambda binds the user's &environment variable to parameter 1.
+            if (l.fn_kind == .macro and parsed.init_form == l.params[1].name)
+                l.macro_env = vars[i];
             const sc = try r.arena.create(Scope);
             sc.* = .{ .parent = cur, .lambda = l, .vars = vars[i .. i + 1] };
             cur = sc;

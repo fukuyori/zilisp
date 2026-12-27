@@ -2077,8 +2077,56 @@ test "P30 compiled program errors and type diagnostics" {
     , "(:BAD NIL)");
     try expectValue(&e, "(progn (defun p30-d (x) (declare (type integer x)) x) (handler-case (p30-d :x) (type-error () :bad)))", ":X");
     try expectValue(&e, "(progn (defmacro p30-out () (throw 'done 42)) (catch 'done (eval '(defun p30-aborted () (p30-out)))))", "42");
-    try expectValue(&e, "(progn (defmacro p30-missing () (describe 1)) (handler-case (eval '(defun p30-aborted () (p30-missing))) (zilisp:unimplemented () :caught)))", ":CAUGHT");
+    try expectValue(&e, "(progn (defmacro p30-missing () (dribble 1)) (handler-case (eval '(defun p30-aborted () (p30-missing))) (zilisp:unimplemented () :caught)))", ":CAUGHT");
     try expectValue(&e, "(progn (defun p30-empty () (macrolet () nil)) (p30-empty))", "NIL");
+}
+
+test "TRACE redirects the closure itself, including previously saved references" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(defun saved-g (x) x)
+        \\(defvar *saved-g* #'saved-g)
+        \\(let ((same nil))
+        \\  (let ((s (with-output-to-string (*trace-output*)
+        \\             (trace saved-g)
+        \\             (setq same (eq *saved-g* (fdefinition 'saved-g)))
+        \\             (funcall *saved-g* 1)
+        \\             (mapcar *saved-g* '(2))
+        \\             (untrace saved-g)
+        \\             (funcall *saved-g* 3))))
+        \\    (list same (eq *saved-g* #'saved-g)
+        \\          (equal s (format nil "  0: (SAVED-G 1)~%  0: SAVED-G returned 1~%  0: (SAVED-G 2)~%  0: SAVED-G returned 2~%")))))
+    , "(T T T)");
+}
+
+test "P30 development tools: implementation-specific behavior" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e, "(documentation 'mapcar 'function)", "NIL");
+    try expectValue(&e,
+        \\(list (handler-case (eval '(trace car :report t)) (program-error () :bad))
+        \\      (handler-case (eval '(trace car :condition t)) (program-error () :bad)))
+    , "(:BAD :BAD)");
+    try expectValue(&e,
+        \\(let ((s (with-output-to-string (*standard-output*) (disassemble '(lambda (x) x))))
+        \\      (n (with-output-to-string (*standard-output*) (disassemble #'car))))
+        \\  (list (not (null (search "load_local" s))) (not (null (search "no VM bytecode" n)))))
+    , "(T T)");
+    try expectValue(&e,
+        \\(defclass dev-slot () ((x :documentation "slot text" :initform 42)))
+        \\(let ((s (with-output-to-string (out) (describe (make-instance 'dev-slot) out))))
+        \\  (and (search "slot text" s) (search "42" s) t))
+    , "T");
+    try expectValue(&e,
+        \\(let ((s (with-output-to-string (*standard-output*)
+        \\           (with-input-from-string (*standard-input* (format nil "0~%b~%q~%"))
+        \\             (inspect '(11 22))))))
+        \\  (let ((i (search "0. CAR: 11" s)))
+        \\    (and i (search "0. CAR: 11" s :start2 (1+ i)) t)))
+    , "T");
 }
 
 test "P30 macro environment lifetime" {
@@ -2456,9 +2504,9 @@ test "conditions not handled reach the top level (Phase 25)" {
     try expectValue(&e, "(let ((*debugger-hook* (lambda (c h) (declare (ignore h)) (throw 'p25-done (princ-to-string c))))) (catch 'p25-done (error \"lisp ~A\" 1)))", "\"lisp 1\"");
     // 未実装の機能は error の下位でない zilisp:unimplemented：ignore-errors・error の handler では受け止めない
     // （基本設計 §3.1。2026-11-05 の決定）。トップレベルの報告は今までと同じ種類
-    try expectError(&e, "(ignore-errors (describe 1))", .undefined_function);
-    try expectError(&e, "(handler-case (describe 1) (error () :caught))", .undefined_function);
-    try expectValue(&e, "(handler-case (describe 1) (zilisp:unimplemented (c) (princ-to-string c)))", "\"関数 DESCRIBE は未実装です\"");
+    try expectError(&e, "(ignore-errors (dribble 1))", .undefined_function);
+    try expectError(&e, "(handler-case (dribble 1) (error () :caught))", .undefined_function);
+    try expectValue(&e, "(handler-case (dribble 1) (zilisp:unimplemented (c) (princ-to-string c)))", "\"関数 DRIBBLE は未実装です\"");
     // マクロの funcall、変数でない CL のシンボルの値は SBCL と同じ型
     try expectValue(&e, "(handler-case (funcall 'when 1) (undefined-function () :uf))", ":UF");
     try expectValue(&e, "(handler-case (symbol-value 'car) (unbound-variable () :ub))", ":UB");

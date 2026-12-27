@@ -127,3 +127,44 @@ const posix = struct {
         return .{ .east = t.offset, .dst = t.isDst() };
     }
 };
+
+pub fn realTime(th: *Thread, _: []const Value) Value {
+    const io = th.rt.io orelse return th.signal(.unimplemented, "時計がありません", Value.nil, Value.unbound);
+    th.mv_count = 1;
+    return Value.fromFixnum(@intCast(@divFloor(std.Io.Timestamp.now(io, .awake).nanoseconds, 1000)));
+}
+
+extern "kernel32" fn GetProcessTimes(process: usize, creation: *u64, exit: *u64, kernel: *u64, user: *u64) callconv(.winapi) c_int;
+
+pub fn runTime(th: *Thread, _: []const Value) Value {
+    th.mv_count = 1;
+    if (builtin.os.tag == .windows) {
+        var creation: u64 = undefined;
+        var exit: u64 = undefined;
+        var kernel: u64 = undefined;
+        var user: u64 = undefined;
+        if (GetProcessTimes(std.math.maxInt(usize), &creation, &exit, &kernel, &user) == 0)
+            return th.signal(.simple_error, "GetProcessTimes failed", Value.nil, Value.unbound);
+        return Value.fromFixnum(@intCast((kernel + user) / 10));
+    }
+    const io = th.rt.io orelse return th.signal(.unimplemented, "時計がありません", Value.nil, Value.unbound);
+    return Value.fromFixnum(@intCast(@divFloor(std.Io.Timestamp.now(io, .cpu_process).nanoseconds, 1000)));
+}
+
+pub fn sleepUs(th: *Thread, args: []const Value) Value {
+    const io = th.rt.io orelse return th.signal(.unimplemented, "時計がありません", Value.nil, Value.unbound);
+    if (!args[0].isFixnum() or args[0].asFixnum() < 0) return th.typeError(args[0], th.rt.syms.integer);
+    std.Io.sleep(io, .fromMicroseconds(args[0].asFixnum()), .awake) catch
+        return th.signal(.simple_error, "Sleep canceled", Value.nil, Value.unbound);
+    th.mv_count = 1;
+    return Value.nil;
+}
+
+pub fn heapStats(th: *Thread, _: []const Value) Value {
+    const s = th.rt.heap.stats;
+    th.mv_count = 4;
+    th.mv[1] = Value.fromFixnum(@intCast(s.pause_ns_total / 1000));
+    th.mv[2] = Value.fromFixnum(@intCast(s.collections));
+    th.mv[3] = Value.fromFixnum(@intCast(s.live_bytes + s.bytes_since_gc));
+    return Value.fromFixnum(@intCast(s.bytes_allocated));
+}

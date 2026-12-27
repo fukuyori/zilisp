@@ -20,6 +20,12 @@
   and the macros that take places (`setf`, `incf`, `push` and others) expand local macros. `(setf macro-function)`.
 - `define-compiler-macro` and `compiler-macro-function`, `define-modify-macro`, and `compile`.
 - `with-slots` and `with-accessors`. `slot-value` also works on structure instances.
+- Time: `time`, `sleep`, `get-internal-real-time`, `get-internal-run-time` and `internal-time-units-per-second`.
+- `documentation` and `(setf documentation)`. Documentation strings of functions, variables, types, classes, methods, packages
+  and others are kept (standard functions have none).
+- `describe`, `describe-object`, `inspect`, `apropos`, `apropos-list`, `room` and `disassemble` (VM bytecode).
+- `trace` and `untrace` (the same output format as SBCL; options are not supported).
+- `defconstant` and `constantp`.
 
 ### Changed
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during

@@ -1,0 +1,102 @@
+
+"recursive"
+"macro"
+"setter"
+"variable"
+"var"
+"constant"
+"type"
+"struct"
+"struct"
+"class"
+"condition"
+"place"
+"compiler"
+"generic"
+"recursive"
+"macro"
+"class"
+"method"
+"package"
+"lambda"
+(T T T)
+"changed"
+"changed"
+"class2"
+"class2"
+("CLRHASH" "GETHASH" "HASH-TABLE" "HASH-TABLE-COUNT" "HASH-TABLE-P" "HASH-TABLE-REHASH-SIZE" "HASH-TABLE-REHASH-THRESHOLD" "HASH-TABLE-SIZE" "HASH-TABLE-TEST" "MAKE-HASH-TABLE" "MAPHASH" "REMHASH" "SXHASH" "WITH-HASH-TABLE-ITERATOR")
+("BASE-STRING" "DIRECTORY-NAMESTRING" "ENOUGH-NAMESTRING" "FILE-NAMESTRING" "FILE-STRING-LENGTH" "GET-OUTPUT-STREAM-STRING" "HOST-NAMESTRING" "MAKE-STRING" "MAKE-STRING-INPUT-STREAM" "MAKE-STRING-OUTPUT-STREAM" "NAMESTRING" "NSTRING-CAPITALIZE" "NSTRING-DOWNCASE" "NSTRING-UPCASE" "PARSE-NAMESTRING" "PRIN1-TO-STRING" "PRINC-TO-STRING" "READ-FROM-STRING" "SIMPLE-BASE-STRING" "SIMPLE-STRING" "SIMPLE-STRING-P" "STRING" "STRING-CAPITALIZE" "STRING-DOWNCASE" "STRING-EQUAL" "STRING-GREATERP" "STRING-LEFT-TRIM" "STRING-LESSP" "STRING-NOT-EQUAL" "STRING-NOT-GREATERP" "STRING-NOT-LESSP" "STRING-RIGHT-TRIM" "STRING-STREAM" "STRING-TRIM" "STRING-UPCASE" "STRING/=" "STRING<" "STRING<=" "STRING=" "STRING>" "STRING>=" "STRINGP" "WITH-INPUT-FROM-STRING" "WITH-OUTPUT-TO-STRING" "WRITE-STRING" "WRITE-TO-STRING")
+T
+T
+T
+T
+T
+T
+T
+T
+T
+T
+(NIL T)
+"combination"
+"combination"
+(DEV-F DEV-M (SETF DEV-S) DEV-G)
+(DEV-F DEV-M (SETF DEV-S) DEV-G)
+(T T T NIL)
+"  0: (DEV-F 1)
+    1: (DEV-F 0)
+    1: DEV-F returned :A :B
+  0: DEV-F returned :A :B
+  0: (DEV-F 1)
+    1: (DEV-F 0)
+    1: DEV-F returned :A :B
+  0: DEV-F returned :A :B
+  0: ((MACRO-FUNCTION DEV-M) (DEV-M 9) #<unused argument>)
+  0: DEV-M returned 9
+  0: ((MACRO-FUNCTION DEV-M) (DEV-M 10) #<unused argument>)
+  0: DEV-M returned 10
+  0: ((MACRO-FUNCTION DEV-M) (DEV-M (QUOTE QUOTED)) #<unused argument>)
+  0: DEV-M returned 'QUOTED
+  0: ((SETF DEV-S) 1 2)
+  0: (SETF DEV-S) returned
+  0: (DEV-G 1)
+  0: DEV-G exited non-locally
+"
+(DEV-F)
+(DEV-F DEV-M (SETF DEV-S) DEV-G)
+NIL
+"  0: (DEV-F 42)
+  0: DEV-F returned 42
+"
+T
+T
+NIL
+NIL
+(DEV-ENV)
+"  0: ((MACRO-FUNCTION DEV-ENV) (DEV-ENV) NIL)
+  0: DEV-ENV returned :GLOBAL
+"
+(CAR)
+"  0: (CAR (1 2))
+  0: CAR returned 1
+"
+("variable" "class2" "generic")
+(NIL "type" NIL NIL NIL NIL)
+("  0: (TR-G 1)
+  0: TR-G returned 1
+  0: (TR-G 2)
+  0: TR-G returned 2
+  0: (TR-G 3)
+  0: TR-G returned 3
+  0: (TR-G 4)
+  0: TR-G returned 4
+" T)
+("first" "counter")
+"  0: (DEV-COUNT 1)
+  0: DEV-COUNT returned 2
+  0: (DEV-COUNT 2)
+  0: DEV-COUNT returned 4
+  0: (DEV-COUNT 3)
+  0: DEV-COUNT returned 7
+"
+(T 12 20)
+(NIL "counter")

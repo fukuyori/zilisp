@@ -169,6 +169,8 @@
                              (list temps (cdr place) (list store)
                                    (cons ',update (append temps (list store)))
                                    (cons ',access temps)))))
+           ,@(if (fboundp 'zl-sys::%save-doc)
+                 `((zl-sys::%save-doc ',access 'setf ,(cadr rest))) nil)
            ',access))
       (destructuring-bind (lambda-list store-vars &body body) rest
         (let ((env (cadr (member '&environment lambda-list))) (raw (gensym)))
@@ -183,6 +185,8 @@
                                             ,(if env `(cons ,raw temps) 'temps)
                                           ,@body))))
                                (list temps (cdr place) stores store-form (cons ',access temps)))))
+             ,@(if (fboundp 'zl-sys::%save-doc)
+                   `((zl-sys::%save-doc ',access 'setf ,(and (cdr body) (stringp (car body)) (car body)))) nil)
              ',access)))))
 
 ;; 標準の場所
@@ -1348,9 +1352,10 @@
       (zl-sys::%defpackage-disjoint ":import-from" import-names ":intern" interns)
       (zl-sys::%defpackage-disjoint ":intern" interns ":export" exports))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
-       (zl-sys::%defpackage ,(string name) ',nicknames ',use ',use-p ',shadow
+       (zl-sys::%package-doc ,(cadr (assoc :documentation options))
+         (zl-sys::%defpackage ,(string name) ',nicknames ',use ',use-p ',shadow
                             ',(reverse shadowing-imports) ',(reverse imports) ',interns ',exports
-                            ',(reverse local-nicknames)))))
+                            ',(reverse local-nicknames))))))
 
 ;; (do-symbols (変数 &optional パッケージ 結果) 本体...)：アクセスできるシンボルを1つずつ
 (defmacro do-symbols ((var &optional (package '*package*) result) &body body)
@@ -1525,8 +1530,9 @@
           (if e
               (progn
                 (dolist (a (cadr d)) (unless (member a (cadr e)) (setf (cadr e) (append (cadr e) (list a)))))
+                (when (fourth d) (setf (fourth e) (fourth d)))
                 (if (caddr d) (setf (caddr e) (caddr d))))
-              (setq slots (append slots (list (list (car d) (copy-list (cadr d)) (caddr d)))))))))
+              (setq slots (append slots (list (list (car d) (copy-list (cadr d)) (caddr d) (fourth d)))))))))
     slots))
 
 (defun zl-sys::%effective-default-initargs (cpl)
@@ -1614,14 +1620,14 @@
         default)))
 
 ;; (define-condition 名前 (上位 …) (スロット …) オプション …)：スロットのオプションは :initarg・:initform・:reader・
-;; :writer・:accessor（:type・:documentation・:allocation は受け付けて使わない）。オプションは :report・:default-initargs・
+;; :writer・:accessor・:documentation（:type・:allocation は受け付けて使わない）。オプションは :report・:default-initargs・
 ;; :documentation
 (defun zl-sys::%condition-reader-type (name) name)
 (defmacro define-condition (name parent-types slot-specs &rest options)
   (let ((slots nil) (functions nil) (report nil) (defaults nil) (guard (gensym)))
     (dolist (spec slot-specs)
       (let ((sname (if (consp spec) (car spec) spec))
-            (initargs nil) (initform nil) (has-initform nil))
+            (initargs nil) (initform nil) (has-initform nil) (slot-doc nil))
         (do ((o (if (consp spec) (cdr spec) nil) (cddr o)))
             ((null o))
           (let ((key (car o)) (val (cadr o)))
@@ -1635,9 +1641,10 @@
                    (push `(defun ,val (condition) (zl-sys::%condition-slot condition ',sname ,guard)) functions)
                    (push `(defun (setf ,val) (value condition) (zl-sys::%set-condition-slot value condition ',sname ,guard))
                          functions))
-                  ((member key '(:type :documentation :allocation)))
+                  ((eq key :documentation) (setq slot-doc val))
+                  ((member key '(:type :allocation)))
                   (t (zl-sys::%macro-form-error "DEFINE-CONDITION のスロットのオプションが正しくありません" spec)))))
-        (push `(list ',sname ',(reverse initargs) ,(if has-initform `(lambda () ,initform) nil)) slots)))
+        (push `(list ',sname ',(reverse initargs) ,(if has-initform `(lambda () ,initform) nil) ,slot-doc) slots)))
     (dolist (o options)
       (cond ((not (consp o)) (zl-sys::%macro-form-error "DEFINE-CONDITION のオプションが正しくありません" o))
             ((eq (car o) :report)
@@ -1657,6 +1664,8 @@
             (t (zl-sys::%macro-form-error "DEFINE-CONDITION のオプションが正しくありません" o))))
     `(progn
        (zl-sys::%define-condition-class ',name ',parent-types (list ,@(reverse slots)) ,report (list ,@defaults))
+       ,@(when (fboundp 'zl-sys::%save-doc)
+           `((zl-sys::%save-doc ',name 'type ,(cadr (assoc :documentation options)))))
        (let ((,guard (zl-sys::%condition-reader-type ',name))) ,@(reverse functions))
        ',name)))
 
@@ -2544,6 +2553,7 @@
 
 (defun zl-sys::%expand-defstruct (name-and-options slot-descriptions)
   (let* ((name (if (consp name-and-options) (car name-and-options) name-and-options))
+         (doc (and (stringp (car slot-descriptions)) (car slot-descriptions)))
          (options (if (consp name-and-options) (cdr name-and-options) nil))
          (conc-name nil) (conc-name-p nil)
          (constructors nil) (constructor-p nil)
@@ -2676,6 +2686,7 @@
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (zl-sys::%define-structure ',name ',include ',slots
                                     ',(dolist (c constructors nil) (if (null (cdr c)) (return (car c))))))
+       ,@(when doc `((zl-sys::%save-doc ',name 'type ,doc)))
        ,@(if printer-p `((zl-sys::%set-structure-printer ',name ,printer)) nil)
        ;; 標準の構築子があり、型のあるスロットがあれば、読み取り用の構築子も置く
        ,@(if (and (dolist (c constructors nil) (if (null (cdr c)) (return t)))

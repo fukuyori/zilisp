@@ -51,6 +51,8 @@ pub const Code = extern struct {
     bytecode: [*]u8,
     /// 定数表（simple-vector。定数がなければ NIL）
     consts: Value,
+    documentation: Value = Value.nil,
+    lambda_list: Value = Value.nil,
     /// 印字用の名前。lambda なら (LAMBDA ラムダリスト)
     name: Value,
     /// 必須の引数の個数
@@ -62,8 +64,9 @@ pub const Code = extern struct {
     /// 値スタックの最大の深さ（局所変数を除く）
     max_stack: u32,
     /// 真なら、必須の引数（nparams 個）の後ろの引数をリストにまとめて、局所変数 nparams に置く（Phase 17）
+    reads_env: bool = false,
     rest: bool = false,
-    _pad: [7]u8 = @splat(0),
+    _pad: [6]u8 = @splat(0),
 
     pub fn code(c: *const Code) []const u8 {
         return c.bytecode[0..c.header.len];
@@ -109,6 +112,7 @@ pub const NativeFunction = extern struct {
 };
 
 comptime {
+    std.debug.assert(@sizeOf(Closure) == 24);
     std.debug.assert(@offsetOf(GenericFunction, "entry") == @offsetOf(FunctionHeader, "entry"));
     std.debug.assert(@offsetOf(Closure, "entry") == @offsetOf(FunctionHeader, "entry"));
     std.debug.assert(@offsetOf(NativeFunction, "entry") == @offsetOf(FunctionHeader, "entry"));
@@ -164,11 +168,14 @@ pub const CodeSpec = struct {
     bytecode: []const u8,
     /// 定数表（simple-vector、または NIL）
     consts: Value,
+    documentation: Value = Value.nil,
+    lambda_list: Value = Value.nil,
     name: Value,
     nparams: u32,
     nlocals: u32,
     ncaptured: u32,
     max_stack: u32,
+    reads_env: bool = false,
     rest: bool = false,
 };
 
@@ -180,6 +187,9 @@ pub fn makeCode(rt: *Runtime, spec: CodeSpec) Error!Value {
         .bytecode = undefined,
         .consts = spec.consts,
         .name = spec.name,
+        .documentation = spec.documentation,
+        .lambda_list = spec.lambda_list,
+        .reads_env = spec.reads_env,
         .nparams = spec.nparams,
         .nlocals = spec.nlocals,
         .ncaptured = spec.ncaptured,

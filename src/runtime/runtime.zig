@@ -278,8 +278,24 @@ pub const Runtime = struct {
     pprint_builtins: [@typeInfo(@import("../printer/pprint.zig").Std).@"enum".field_names.len]Value = @splat(Value.nil),
     /// 標準ライブラリ（src/lisp/boot.lisp）を読み込んでいる間は真（CL のシンボルにマクロ・関数を定義してよい）
     booting: bool = false,
+
+    // Weak keys. GC follows these values only when scanning a live closure.
+    closure_info: std.AutoHashMapUnmanaged(usize, ClosureInfo) = .empty,
+
     /// 実行中のスレッド（GC のルートとして走査する。1.0 は単一スレッド）
     thread: ?*thread_mod.Thread = null,
+
+    pub const ClosureInfo = struct {
+        doc: Value = Value.unbound,
+        marker: Value = Value.nil,
+        wrapper: Value = Value.nil,
+    };
+
+    pub fn closureInfo(rt: *Runtime, f: Value) Error!*ClosureInfo {
+        const slot = try rt.closure_info.getOrPut(rt.gpa, @intFromPtr(f.pointer()));
+        if (!slot.found_existing) slot.value_ptr.* = .{};
+        return slot.value_ptr;
+    }
 
     pub fn create(gpa: std.mem.Allocator) Error!*Runtime {
         _ = @import("stack.zig").init();
@@ -339,6 +355,7 @@ pub const Runtime = struct {
         rt.pending_packages.deinit(rt.gpa);
         rt.roots.deinit();
         rt.handles.deinit();
+        rt.closure_info.deinit(rt.gpa);
         rt.heap.deinit();
     }
 
@@ -512,6 +529,7 @@ pub const Runtime = struct {
             .{ "LAMBDA-PARAMETERS-LIMIT", 1024 },
             .{ "MULTIPLE-VALUES-LIMIT", thread_mod2.mv_limit },
             .{ "CHAR-CODE-LIMIT", 0x110000 },
+            .{ "INTERNAL-TIME-UNITS-PER-SECOND", 1_000_000 },
         };
         for (fixnums) |c| rt.symbolPtr((rt.findSymbol(rt.cl, c[0]) orelse unreachable).symbol).value = Value.fromFixnum(c[1]);
         // pi は long-float。Zilisp の long-float は double-float と同じ（CLHS 12.1.4.1.1 で許される）

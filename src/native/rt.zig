@@ -292,6 +292,9 @@ pub const LambdaSpec = struct {
     kind: enum { none, global, flet, labels, macro },
     /// 関数の名前（kind が none 以外）、またはラムダリスト（none）の定数の番号
     name_k: u32,
+    doc_k: u32,
+    ll_k: u32,
+    reads_env: bool,
     /// Code を置く定数の番号
     code_k: u32,
     /// 捕捉のない lambda なら、前もって作った closure を置く定数の番号
@@ -371,6 +374,9 @@ fn loadUpTo(th: *Thread, prog: *const Program, ld: *Loader, nconsts: usize, nlam
             .bytecode = &.{},
             .consts = Value.nil,
             .name = name,
+            .documentation = K[l.doc_k],
+            .lambda_list = K[l.ll_k],
+            .reads_env = l.reads_env,
             .nparams = l.nparams,
             .nlocals = l.nparams,
             .ncaptured = 0,

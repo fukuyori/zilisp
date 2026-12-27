@@ -5,6 +5,24 @@
   `(handler-case (print (multiple-value-list ,form))
      (error (c) (format t "~%ERR ~A" (typep c 'type-error)))))
 
+(defmacro check-clock (form)
+  `(handler-case (format t "~%~S" (multiple-value-list ,form))
+     (type-error () (format t "~%TYPE-ERROR"))))
+
+;; Values and non-local exits, without a machine-dependent time limit.
+(check-clock (list internal-time-units-per-second (constantp 'internal-time-units-per-second)))
+(check-clock (let ((start (get-internal-real-time)) (cpu (get-internal-run-time)))
+       (list (sleep 0) (sleep 1/1000) (sleep 0.001)
+             (<= 0 start (get-internal-real-time)) (<= 0 cpu (get-internal-run-time)))))
+(dolist (x '(-1 -1/3 -0.1 #c(2 3) a)) (check-clock (sleep x)))
+(check-clock (let ((result nil))
+       (let ((output (with-output-to-string (*trace-output*)
+                       (setq result (multiple-value-list (time (values 1 2 3)))))))
+         (list result (not (null (search "real time" output :test #'char-equal)))
+               (not (null (search "bytes" output)))))))
+(check-clock (plusp (length (with-output-to-string (*trace-output*)
+                      (catch 'out (time (throw 'out 1)))))))
+
 (try (decode-universal-time 0 0))
 (try (decode-universal-time 3944123456 -9))
 (try (decode-universal-time 3944123456 0))

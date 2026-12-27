@@ -20,6 +20,7 @@ const function = @import("function.zig");
 const Heap = heap_mod.Heap;
 
 const Marker = struct {
+    rt: *Runtime,
     heap: *Heap,
     gpa: std.mem.Allocator,
     /// マークしたが中身をまだたどっていないオブジェクトの先頭のアドレス（cons なら最下位ビットを 1 にする）
@@ -83,11 +84,20 @@ const Marker = struct {
                 .code => {
                     const c: *function.Code = @ptrFromInt(e);
                     m.markValue(c.consts);
+                    m.markValue(c.documentation);
+                    m.markValue(c.lambda_list);
                     m.markValue(c.name);
                 },
                 .closure => {
                     const c: *function.Closure = @ptrFromInt(e);
                     m.markValue(c.code);
+                    if (c.header.flags != 0) {
+                        if (m.rt.closure_info.get(e)) |info| {
+                            m.markValue(info.doc);
+                            m.markValue(info.marker);
+                            m.markValue(info.wrapper);
+                        }
+                    }
                     for (c.captured()) |x| m.markValue(x);
                 },
                 .native_function => {
@@ -381,7 +391,7 @@ pub fn collect(rt: *Runtime) void {
         lo = @min(lo, @intFromPtr(c.mem.ptr));
         hi = @max(hi, @intFromPtr(c.mem.ptr) + c.mem.len);
     }
-    var m: Marker = .{ .heap = h, .gpa = rt.gpa, .lo = lo, .hi = hi };
+    var m: Marker = .{ .rt = rt, .heap = h, .gpa = rt.gpa, .lo = lo, .hi = hi };
     defer m.stack.deinit(rt.gpa);
 
     // 正確なルート
@@ -401,6 +411,14 @@ pub fn collect(rt: *Runtime) void {
     scanStack(&m, stackTop(rt));
 
     m.drain();
+    // Drop dead keys before the allocator can reuse their addresses.
+    var keys = rt.closure_info.keyIterator();
+    while (keys.next()) |key| {
+        if (h.findObject(key.*)) |ref| {
+            if (Heap.isMarked(ref)) continue;
+        }
+        _ = rt.closure_info.remove(key.*);
+    }
     // 回収されるストリームの状態を閉じて解放する（ファイルの出力は書き出してから閉じる。§3.2）
     @import("../primitives/streams.zig").finalizeDead(rt);
     h.afterMark(m.live_bytes, m.live_objects);

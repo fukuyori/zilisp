@@ -157,6 +157,7 @@ pub const table = [_]Entry{
     .{ .name = "SPECIAL-OPERATOR-P", .impl = functions.specialOperatorP, .min = 1, .max = 1 },
     .{ .name = "SYMBOL-FUNCTION", .impl = functions.symbolFunction, .min = 1, .max = 1 },
     // 特殊変数の値（Phase 14）
+    .{ .name = "CONSTANTP", .impl = functions.constantp, .min = 1, .max = 2 },
     .{ .name = "BOUNDP", .impl = functions.boundp, .min = 1, .max = 1 },
     .{ .name = "SYMBOL-VALUE", .impl = functions.symbolValue, .min = 1, .max = 1 },
     .{ .name = "SET", .impl = functions.set, .min = 2, .max = 2 },
@@ -486,6 +487,8 @@ pub const table = [_]Entry{
     // 時刻（time.zig。decode-universal-time などは boot.lisp）
     // 構造体（Phase 26。structures.zig。defstruct は boot.lisp）
     .{ .name = "COPY-STRUCTURE", .impl = structures.copyStructure, .min = 1, .max = 1 },
+    .{ .name = "GET-INTERNAL-REAL-TIME", .impl = time_mod.realTime, .min = 0, .max = 0 },
+    .{ .name = "GET-INTERNAL-RUN-TIME", .impl = time_mod.runTime, .min = 0, .max = 0 },
     .{ .name = "GET-UNIVERSAL-TIME", .impl = time_mod.getUniversalTime, .min = 0, .max = 0 },
 };
 
@@ -569,6 +572,16 @@ pub const sys_table = [_]Entry{
     .{ .name = "%CHECK-SLOT-TYPE", .impl = structures.sysCheckSlotType, .min = 2, .max = 2 },
     .{ .name = "%PRINT-DEPTH", .impl = structures.sysPrintDepth, .min = 0, .max = 0 },
     .{ .name = "%PRINT-DESCEND", .impl = structures.sysPrintDescend, .min = 1, .max = 1 },
+    .{ .name = "%SLEEP-US", .impl = time_mod.sleepUs, .min = 1, .max = 1 },
+    .{ .name = "%HEAP-STATS", .impl = time_mod.heapStats, .min = 0, .max = 0 },
+    .{ .name = "%FUNCTION-INFO", .impl = functions.functionInfo, .min = 1, .max = 2 },
+    .{ .name = "%DISASSEMBLY", .impl = functions.disassembly, .min = 1, .max = 1 },
+    .{ .name = "%TRACE-CLOSURE", .impl = functions.traceClosure, .min = 1, .max = 3 },
+    .{ .name = "%TRACE-CELL", .impl = functions.traceCell, .min = 2, .max = 3 },
+    .{ .name = "%TRACE-APPLY", .impl = functions.apply, .min = 2, .max = 2 },
+    .{ .name = "%TRACE-VALUES", .impl = functions.valuesList, .min = 1, .max = 1 },
+    .{ .name = "%DISPATCHER", .impl = functions.dispatcher, .min = 1, .max = 2 },
+    .{ .name = "%DEFCONSTANT", .impl = functions.defconstant, .min = 2, .max = 2 },
     .{ .name = "%TIMEZONE", .impl = time_mod.sysTimezone, .min = 1, .max = 1 },
 };
 

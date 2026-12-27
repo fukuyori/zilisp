@@ -31,13 +31,13 @@ pub fn sysDefmacro(th: *Thread, args: []const Value) Value {
         while (x.isCons() and Runtime.consPtr(x).cdr.isCons()) : (x = Runtime.consPtr(Runtime.consPtr(x).cdr).cdr) {
             if (Runtime.consPtr(x).car == key) {
                 Runtime.consPtr(Runtime.consPtr(x).cdr).car = args[2];
-                return name;
+                return @import("functions.zig").refreshTrace(th, name, name);
             }
         }
         const tail = rt.cons(args[2], s.plist) catch return th.outOfMemory();
         rt.symbolPtr(name).plist = rt.cons(key, tail) catch return th.outOfMemory();
     }
-    return name;
+    return @import("functions.zig").refreshTrace(th, name, name);
 }
 
 /// ZILISP-SYSTEM::%DBIND-ERROR 種類 ラムダリスト：分解束縛の引数の数の誤り（CLHS 3.5.1.2・3.5.1.3 の program-error）

@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記39） | 2026-12-27 | Phase 30 の 5 段目：`time`・`sleep` などの時間、説明文字列、`describe`・`inspect`・`apropos`・`room`・`disassemble`、`trace`、`defconstant`・`constantp`（§2.4・§11.2） |
 | 0.2（追記38） | 2026-12-27 | Phase 30 の 4 段目：`macrolet`・`symbol-macrolet`・`define-symbol-macro`、環境のオブジェクト、compiler-macro、`with-slots`・`with-accessors`（§5.2・§8.1） |
 | 0.2（追記37） | 2026-12-26 | Phase 30 の 3 段目：複素数、`rationalize`、乱数（§2.4） |
 | 0.2（追記36） | 2026-12-26 | Phase 30 の 2 段目：関数の中の誤ったフォームを実行時のエラーにする、`locally`・`load-time-value`（§5.2）、`the`（§5.3） |
@@ -241,7 +242,7 @@ pub const ObjHeader = packed struct(u64) {
 | `hash_table` | other | 比較関数、キーと値の配列、バケットの表と鎖、ハッシュ値の配列（Phase 21.6。§2.6） | `hash-table` |
 | `raw_vector` | other | u32 か u64 を本体内に直接配置（GC は中を走査しない。Phase 21.6） | （内部：ハッシュ表のバケットの表・鎖・ハッシュ値） |
 | `package` | other | §8 | `package` |
-| `code` | other | バイトコード、定数表、ラムダリスト記述子、行番号表、**ネイティブの入口**（ネイティブ化が済んでいれば。§7A.6） | （内部。同じ lambda から作った closure すべてが共有する） |
+| `code` | other | バイトコード、定数表、ラムダリスト記述子、行番号表、説明文字列、**ネイティブの入口**（ネイティブ化が済んでいれば。§7A.6） | （内部。同じ lambda から作った closure すべてが共有する） |
 | `closure` | function | 入口アドレス、code、捕捉値の配列（並べ方は VM とネイティブで共通。§7A.6） | `function` |
 | `native_function` | function | 入口アドレス、名前、ラムダリスト記述子 | `function`（ネイティブコード・プリミティブ） |
 | `value_cell` | other | Value 1つ | （内部：捕捉され、かつ代入される変数の箱） |
@@ -1130,7 +1131,7 @@ pub const Package = struct {
 - クラスの記述は Lisp で作る simple-vector：`#(名前 CPL 直接の上位 スロット report 既定の initarg 直接のスロット)`。クラスの名前のシンボルの属性 `zl-sys::%class` に置く。Zig が読むのは位置 0（名前。印字）と位置 1（CPL。`typep`）だけ。スロットは `(名前 initarg のリスト initform の関数)` のリストで、上位のクラスのスロットを含む（値のベクタはこの順）。
 - CPL は、深さ優先・左から右に並べ、重なりは最後のものを残す（CLHS 4.3.5 の計算ではないが、標準の condition の階層の菱形（`reader-error`）では同じ結果になる。CLOS の Phase で CLHS の計算にする）。
 - 標準の condition 型の階層は、`src/lisp/boot.lisp` の `define-condition` で作る（ブートストラップ時に Zig の表から作る予定を変えた）。Zig で見つけたエラーのうち説明の文を持つものには、Zilisp の型を使う（`zl-sys::simple-program-error`・`simple-control-error`・`simple-parse-error`・`simple-reader-error`・`simple-package-error`・`simple-stream-error`・`simple-end-of-file`・`simple-file-error`・`simple-storage-condition`。SBCL の `SB-INT:SIMPLE-PROGRAM-ERROR` などに当たる）。未実装の機能は `zilisp:unimplemented`（`simple-condition` と `serious-condition` の下位。**`error` の下位にしない**：`ignore-errors`・`(handler-case … (error …))` が未実装を黙って受け止めないように。基本設計 §3.1。2026-11-05 の決定）。COMMON-LISP パッケージの未実装の関数（未実装の印のあるシンボル）と、値のない CL の特殊変数も、handler には `zilisp:unimplemented` として通知する（トップレベルの報告は今までどおり undefined-function・unbound-variable の文面）。
-- `define-condition` は、スロットの `:initarg`・`:initform`・`:reader`・`:writer`・`:accessor`（`:type`・`:documentation`・`:allocation` は受け付けて使わない）、オプションの `:report`（文字列・関数の名前・lambda 式）・`:default-initargs`・`:documentation` を扱う。`make-condition` は、initarg、既定の initarg、initform の順に値を決める。値のないスロットを読むと `unbound-slot`。
+- `define-condition` は、スロットの `:initarg`・`:initform`・`:reader`・`:writer`・`:accessor`・`:documentation`（`:type`・`:allocation` は受け付けて使わない）、オプションの `:report`（文字列・関数の名前・lambda 式）・`:default-initargs`・`:documentation` を扱う。`make-condition` は、initarg、既定の initarg、initform の順に値を決める。値のないスロットを読むと `unbound-slot`。
 - **report の文面は SBCL 2.6.7 と同じ**（2026-11-05 決定）：`type-error` は `~@<The value ~@:_~2@T~S ~@:_is not of type ~@:_~2@T~S~:@>`、`arithmetic-error` は `arithmetic error ~S signalled` と、演算があれば `Operation was (…).`、`undefined-function` はパッケージ付きの名前（`*package*` を KEYWORD に束縛して印字。SBCL の `print-symbol-with-prefix`）、report のない型は `Condition ~S was signalled.`（`*package*` は COMMON-LISP）など。印字（`*print-escape*` が真）も SBCL と同じ形：`#<SIMPLE-ERROR "制御文字列" {アドレス}>`、`#<TYPE-ERROR expected-type: 型 datum: 値>`、`#<UNBOUND-VARIABLE 名前 {アドレス}>`、`#<型 {アドレス}>`。`*print-readably*` なら `print-not-readable`。
 - 印字は Lisp の `zl-sys::%print-record` が行う。Zig の印字の入口（pprint の `outputUgly`。pretty でないときも、condition・restart は pretty printer の経路に回す：`streams.emitPrinted`・`printTo`・`format` の `printed`）がそれを呼ぶ。Phase 26 から、condition・restart を中に含むリスト・ベクタも、`*print-pretty*` が NIL のときに pretty printer の経路に回す（`streams.hasLispPrinted`。§10.5）ので、リストの中の condition も SBCL と同じ形で印字する（Phase 25 では Zig の既定の形 `#<型 {アドレス}>` だった）。
 - **Zig で見つけたエラーの condition**：エラーの種類（`ErrorKind`）から型を決める（`zl-sys::%zig-condition`）。type-error（説明がなく期待する型があるとき）・unbound-variable・undefined-function・division-by-zero（`:operation` と `:operands`。0 除算の箇所が `expected` に `(演算 被演算子…)` を渡す。SBCL と同じく `floor`・`mod` なども演算は `/`）・floating-point-overflow などは、値を持つ標準の型で、report は SBCL の文面。そのほかは上の Zilisp の型で、report は今までの説明の文（日本語）と値。
@@ -1477,7 +1478,13 @@ Phase 24 の後に、Phase 19〜24 の変更を agy（Antigravity CLI。5 回の
   - その土地の時刻との差（`zl-sys::%timezone`。Unix の時刻を受け取り、UTC からの西向きの秒数（夏時間を含む）と、夏時間かどうかを返す。SBCL の `sb-unix::get-timezone` と同じ値）：Windows は `SystemTimeToTzSpecificLocalTime` と `GetTimeZoneInformation`（1970 年より前は 1970 年として扱う。SBCL 2.6.7 の Windows 版と同じ）、ほかの OS は `/etc/localtime`（TZif）の切り替わりの表（`std.tz`。読めなければ UTC。**環境変数 `TZ` は見ない**）。
   - 引数の型は SBCL 2.6.7 と同じ（universal-time は `unsigned-byte`、time-zone は `(or null (rational -24 24))`、年は `(or (mod 100) (integer 1899))` など。合わなければ type-error。結果が負なら type-error）。2 桁の年は今の年の前後 50 年。`time-zone` を指定したら夏時間は考えない。
   - 32 ビットの `time_t` の範囲の外の時刻は、その年の 3 月 1 日からの秒数を 2035 年（後ろ）・1903 年（前）の 3 月 1 日に足した時刻の規則を使う（SBCL の方式）。
-  - `get-internal-real-time`・`get-internal-run-time`・`internal-time-units-per-second`・`sleep` は未実装のまま。
+  - `get-internal-real-time`・`get-internal-run-time`・`internal-time-units-per-second`・`sleep` は Phase 30 で加えた（下）。
+- **開発用の機能**（Phase 30、tque #3939。`src/lisp/development.lisp` と `src/primitives/functions.zig`・`time.zig`）：
+  - **時間**：単位は 1 マイクロ秒（`internal-time-units-per-second` は 1000000。SBCL と同じ）。実時間は単調に増える時計、CPU 時間はプロセス全体の値。`time` は `*trace-output*` に、実時間・CPU 時間・GC の時間・確保したバイト数を出し、フォームの多値を返す。非局所脱出のときも出す。
+  - **説明文字列**：関数・マクロの説明文字列とラムダリストは、コンパイルのときに `Code` に入れる（クロージャを大きくしない。実行時の呼び出しもない）。変数・型・クラス・`setf`・パッケージなどは表 `zl-sys::*docs*`、総称関数とメソッドは自分の記述に置く。`(setf documentation)` でクロージャに設定した値は、そのクロージャだけのもの。標準の関数の説明文字列は付けない（NIL）。
+  - **クロージャごとの付加情報**：`(setf documentation)` の値、マクロの印、トレースの包みは、使ったときだけ `Runtime.closure_info`（キーはクロージャのアドレス）に置き、クロージャのヘッダーの `flags` を 1 にする。GC は、マークの後で、届かなくなったクロージャの項目を取り除く。
+  - **trace**：関数オブジェクトの同一性を保ち、入口（`entry`）だけを差し替える。先に取り出した `#'f` の呼び出しも表示する。総称関数はディスパッチの関数を、組み込みの関数は関数セルを差し替える。再定義してもトレースは続く。出力の書式は SBCL と同じ。オプション（`:report` など）は `program-error`。トレースしていない関数の呼び出しに判定は加えない。ネイティブのコンパイルで命令に置き換えた標準関数（`car` など）の呼び出しは表示しない。
+  - `describe`・`inspect`・`room`・`disassemble` の表示は独自の形。`inspect` は番号で部分に進み、`b` で戻り、`q` か入力の終わりで終わる。`disassemble` は VM のバイトコードを出し、ネイティブの関数と総称関数では、出せないことを知らせる。
 - **試験**：言語試験 `defstruct.lisp`・`time.lisp`（SBCL 2.6.7 と同じ出力。GC stress の版とネイティブでも同じ。Linux（WSL）でも同じ）。`time.lisp` は、その土地の時刻と今の年によって変わるものは値の形だけを確かめる。
 - **Codex のレビューの修正（Phase 26、1回目）**、5 件（どれも SBCL 2.6.7 と照合した）：
   - `#1=#S(node :next #1#)` のように `#n#` で自分（や外側のオブジェクト）を指す構造体：reader の `#n#` の置き換え（`value_builder.zig` の `patch`）が構造体のスロットをたどっていなかったので、仮の値がスロットに残っていた。`patch` が構造体のスロットも置き換える。`#n=` の仮の値は car が unbound の cons にして、ほかの cons と区別できるようにした。型の検査は、仮の値が置き換わった後で行う（方法は 2 回目の修正で変えた。下）。

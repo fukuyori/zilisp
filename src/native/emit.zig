@@ -172,7 +172,7 @@ pub const Emitter = struct {
                 .macro => "macro",
             };
             const name_k = try e.constant(if (l.fn_kind == .none) l.name else l.fn_name);
-            try w.print("    .{{ .entry = &@\"{s}\", .nparams = {d}, .kind = .{s}, .name_k = {d}, .code_k = CODE_BASE + {d}, .closure_k = ", .{ li.fn_name, l.params.len, kind, name_k, li.id });
+            try w.print("    .{{ .entry = &@\"{s}\", .nparams = {d}, .kind = .{s}, .name_k = {d}, .doc_k = {d}, .ll_k = {d}, .reads_env = {}, .code_k = CODE_BASE + {d}, .closure_k = ", .{ li.fn_name, l.params.len, kind, name_k, try e.constant(l.documentation), try e.constant(l.name), l.reads_env, li.id });
             if (l.parent != null and l.captures.items.len == 0) {
                 try w.print("CLOSURE_BASE + {d} }},\n", .{li.id});
             } else {
@@ -206,6 +206,8 @@ pub const Emitter = struct {
     pub fn registerNamesFrom(e: *Emitter, start: usize) Error!void {
         for (e.lambdas.items[start..]) |li| {
             const l = li.lambda;
+            _ = try e.constant(l.documentation);
+            _ = try e.constant(l.name);
             _ = try e.constant(if (l.fn_kind == .none) l.name else l.fn_name);
         }
     }

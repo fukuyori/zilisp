@@ -41,10 +41,14 @@ pub const Lambda = struct {
     name: Value = Value.nil,
     /// defun・flet・labels で付けた関数の名前（シンボル）。NIL なら無名の lambda
     fn_name: Value = Value.nil,
+    documentation: Value = Value.nil,
     /// 名前の付け方（印字用の名前：global は 名前、flet・labels は (FLET 名前)・(LABELS 名前)）
     fn_kind: FnKind = .none,
     /// 最後の引数が、必須の引数の後ろの引数をまとめたリスト（&optional・&rest・&key・&aux があるとき。Phase 17）
     rest_param: bool = false,
+    /// TRACE distinguishes a referenced &environment from an unused argument.
+    macro_env: ?*Var = null,
+    reads_env: bool = false,
     /// この lambda の中の block（Phase 18）。脱出先のエントリが要る block の識別子の局所変数は、本体を解決した後で割り当てる
     blocks: std.ArrayList(*Block) = .empty,
     /// この lambda の中の tagbody（Phase 19）

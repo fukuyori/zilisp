@@ -18,6 +18,12 @@
   `setf`・`incf`・`push` など場所を受け取るマクロが、局所のマクロを展開する。`(setf macro-function)`。
 - `define-compiler-macro`・`compiler-macro-function`、`define-modify-macro`、`compile`。
 - `with-slots`・`with-accessors`。`slot-value` は構造体のインスタンスにも使える。
+- 時間の `time`・`sleep`・`get-internal-real-time`・`get-internal-run-time`・`internal-time-units-per-second`。
+- `documentation`・`(setf documentation)`。関数・変数・型・クラス・メソッド・パッケージなどの説明文字列を保存する
+  （標準の関数の説明文字列はない）。
+- `describe`・`describe-object`・`inspect`・`apropos`・`apropos-list`・`room`・`disassemble`（VM のバイトコード）。
+- `trace`・`untrace`（出力の書式は SBCL と同じ。オプションは未対応）。
+- `defconstant`・`constantp`。
 
 ### Changed
 - 関数の中の誤ったフォーム（形の誤り、見えない `return-from`・`go`、マクロの展開中のエラー）があっても関数を定義し、

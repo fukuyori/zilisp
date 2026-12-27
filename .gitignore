@@ -19,3 +19,6 @@ Thumbs.db
 
 # Local work area (curriculum clone, temporary outputs)
 .work/
+
+# Private ROMs and game data (never publish)
+roms/

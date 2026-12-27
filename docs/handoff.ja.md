@@ -1,4 +1,4 @@
-# Zilisp 引き継ぎ（2026-12-26）
+# Zilisp 引き継ぎ（2026-12-27）
 
 作業を引き継いだら、この文書を最新の状態に書き直すこと（古い状態を残さない）。
 報告の前に必ず `git status -sb`・`git log --oneline -3`・`gh release list`・`git ls-remote --tags origin`・`tque ls --root 323 --tree` で確かめ直すこと。
@@ -13,9 +13,9 @@
   - 約 100 行の関数（命令を `case` で分ける解釈ループ）をネイティブにコンパイルすると、Zig が「evaluation exceeded 1000 backwards branches」のエラーを出した（`src/native/rt.zig` の inline 関数の呼び出しが多い関数。原因は未調査。Phase 43 の対象）。
   - 同じ作者の Forth 処理系 ForthSigma に、6502・Z80・ARM7 の解釈の測定と、窓・音・入力のホスト層がある。手法を参考にし、実装は独自に行う（写せるコードは写してよい）。
 
-## 1. 今の状態（2026-12-26）
+## 1. 今の状態（2026-12-27）
 
-- **0.5（tque #322）の #323（P30）を進めている。** 7 段のうち 3 段目まで終わった。次は 4 段目（§2）。
+- **0.5（tque #322）の #323（P30）を進めている。** 6 段目まで終わった。残りは #3941 と #3947（§2）。
 - 版の番号は 0.4.0 のまま。0.5 の変更は CHANGELOG（英日）の `## Unreleased` に書いている。
 
 | 段 | tque | コミット | 内容 |
@@ -23,13 +23,18 @@
 | 1 | #3935・#350 | `5536b73` | `declaim`・`proclaim`、`rotatef`・`shiftf`、`loop` の for/with の `and`、`logbitp`・`logtest`、`exit`・`quit` |
 | 2 | #3936 | `53ff225` | 関数の中の誤ったフォームを実行時のエラーにする、`locally`・`the`・`load-time-value` |
 | 3 | #3937 | `4a5e3c7` | 複素数、乱数、双曲線関数、`signum`、`rationalize` |
+| 4 | #341・#3938 | `27268f6` | `macrolet`・`symbol-macrolet`・環境オブジェクト・compiler-macro・`define-modify-macro`・`compile`、`with-slots`・`with-accessors` |
+| 5 | #3939 | `18164ab` | `time`・`sleep`、`documentation`、`describe`・`inspect`・`apropos`・`room`・`disassemble`、`trace`、`defconstant`・`constantp` |
+| 6 | #3940 | `6d79796` | REPL での restart の選択と REPL の変数、GC の時間の計測 |
 
 - **試験**
-  - Windows（3 段目）：fmt・test 148/148（145 秒）・lang-test 99/99（279 秒）・native-test 57/57（1,167 秒）がすべて成功（2026-12-26）。test のログには `failed command` の行が出るが、試験が警告を標準エラーに出すために Zig が添える表示で、失敗ではない。
-  - Linux：1 段目（`5536b73`）は fmt・test（218 秒）・lang-test（250 秒）・native-test（2,647 秒）がすべて成功。**2・3 段目は Linux で未実施。**
-  - macOS：1〜3 段目は未実施。受け入れの段（#3941）で 3 つの OS を行う予定。
-- **教材（Level 1〜21）を章ごとに続けて実行した比較**：Zilisp だけがエラーになる式は 67（1 段目の前）→ 51（2 段目の後）→ 29（3 段目の後）。残りのブロックは 00194・00490〜00495・00505〜00508・00521・00524・00581・00589。
+  - Windows（6 段目）：fmt・test 164/164（257 秒）・lang-test 101/101（342 秒）・native-test 58/58（1,741 秒）がすべて成功（2026-12-27）。 test のログには `failed command` の行が出るが、試験が警告を標準エラーに出すために Zig が添える表示で、失敗ではない。
+  - Linux：1 段目（`5536b73`）は fmt・test（218 秒）・lang-test（250 秒）・native-test（2,647 秒）がすべて成功。2〜6 段目の分は #3941 でまとめて行う。
+  - macOS：1〜6 段目の分を #3941 で行う。
+- **教材（Level 1〜21）を章ごとに続けて実行した比較**：Zilisp だけがエラーになる式は 67（1 段目の前）→ 51（2 段目）→ 29（3・4 段目）→ 2（5・6 段目）。残る 2 つは `sb-mop` を使う対象外の 00581・00589。時刻を表示する式は、秒の境目で SBCL と 1 秒ずれることがある。
   - この比較で確かめていないもの：教材のデータファイルがない箇所と、両方の処理系が途中で終わる一部のブロック（00489・00496・00497・00499・00529・00536〜00538・00562・00563・00565）。
+- **GC の時間は基準の 20% を超えた**（詳細設計書 §13.2 に表）：残るデータ 5 万件で 24.9%、REPL で定義と評価を続けて 35.8%、最長の停止 236 ms。計測は `.work/p30/gcbench.lisp`。
+- **メモリ管理の方針を決めた（2026-12-27、レモンが承認）**：速度が必要な処理は GC に頼らず、残りを GC が受け持つ。外部メモリ（Phase 31）→ マークの改善・書き込みの集約・世代別 GC の試作と採否（Phase 41 の前。#4024）→ スタックへの確保とアリーナ（Phase 41・42）→ GC の実行の制御（Phase 44）。基本設計書 §5.4、詳細設計書 §3.8。採否の基準は仮の値。検討の材料は `.work/p30/` の `memory-idea.md`・`request-mem.md`・`result-mem.md`・`markfast.py`・`markbench.lisp`。
 - **3 段目で SBCL と違うまま残るもの**：single の最下位の桁（double で計算してから丸めるため）、複素数の `expt` の誤差（Codex の測定で最大 217 ULP）、非正規化数の `rationalize`（`1e-40` など）、`(atanh 1)` の無限大の印字、`log` の底が `#C(1.0 ±0.0)` のときのエラーの種類、乱数の列の値。
 
 ### 0.4.0
@@ -41,18 +46,10 @@
 
 残りの順（tque に依存として登録済み。範囲と受け入れ条件はレモンが承認済み）：
 
-1. **4 段目：#341 と #3938** — `macrolet`・`symbol-macrolet`・`define-symbol-macro`・`&environment`・`define-compiler-macro`、`with-slots`・`with-accessors`。**依頼書はできていて、Codex にはまだ渡していない**：`.work/p30/request4.md`。
-2. #3939 — `time`・`get-internal-real-time`、`documentation`、`describe`、`apropos`、`trace`・`untrace`、`inspect`、`room`、`disassemble`。処理系で出力が違うものは、エラーなく動けば合格。`trace` の基本はここで作り、#1590 は外部ツールとの連携に絞る。
-3. #3940 — REPL の番号による restart の選択と、GC の時間の計測（実行時間の 20% を超えたら世代別 GC を再検討する）。
-4. #3941 — 章の連続実行の比較を `tools` に入れ、受け入れの確認と 3 つの OS の全段の試験を行う。
-5. #3947 — `ldb`・`dpb`・`byte` などのビット操作、`decode-float` など、浮動小数の定数、`constantp`。教材の 32 ブロックには含まれない。依存は #3937 だけなので、順番は変えられる。
+1. #3941 — 章の連続実行の比較（`.work/p30/chain.js`）を `tools` に入れ、受け入れの確認と 3 つの OS の全段の試験、リリース版での起動時間の計測を行う（Debug では 5 段目で約 202 → 219 ms に増えた）。
+2. #3947 — `ldb`・`dpb`・`byte` などのビット操作、`decode-float` など、浮動小数の定数、`constantp` の残り（環境の引数と SBCL との比較）。教材の 32 ブロックには含まれない。順番は変えられる。
 
 **受け入れ条件（#323）**：SBCL だけが成功する 32 ブロックが SBCL と一致し、新しい違いがないこと。`sb-mop` を使う 00581・00589 は対象外と記録する。
-
-4 段目の要点（詳しくは依頼書）：
-- 今は `&environment` の値がいつも NIL で、`setf` 系のマクロが使う `zl-sys::%setf-expansion`（`src/lisp/boot.lisp`）は環境を受け取らない。使っている箇所を全部直す必要がある。
-- マクロの展開は `src/compiler/resolver.zig` の `macroexpand`、環境の引数の束縛は `src/compiler/macros.zig`。
-- シンボルのヘッダーのフラグ 8 個は使い切っている（依頼書に書いた前提）。
 
 ### 1 段の進め方
 
@@ -60,17 +57,18 @@
    `Get-Content <依頼.md> -Raw -Encoding utf8 | codex exec -C D:\home\source\zig\zilisp -s workspace-write --color never -o <結果.md> - *> <ログ>`
    手直しを頼むときは `… resume <session id> -`（id はログの `session id:` の行）。背景で実行する。
 2. 差分を読み、自分で作った例を SBCL と比べる。章の連続実行も比べる。
-3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。今は追記 37 まで）。
-4. Windows の全段の試験を 2 組に分けて同時に実行する。試験の間はソースを変えない。
-   `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test,lang-test` と `… -Steps native-test`（native-test は約 20 分）
+3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。今は追記 41 まで）。
+4. Windows の全段の試験を 3 つ同時に実行する。試験の間はソースを変えない（続けて直すときは別の worktree を使う）。
+   `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test`、`… -Steps lang-test`、`… -Steps native-test`（native-test は約 25 分）
 5. 成功したらコミット・プッシュし、tque を完了にする。CI は待たない。
 6. Linux は `./scripts/test-prepush.ps1 -SkipWindows -AllowDirty`（コミット済みの HEAD を試験。約 50 分）。接続先は環境変数 `ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO` をコマンドの中で設定する。
 
 ### 道具と記録（`.work/p30/`。git の対象外で、この Windows 機だけにある）
 
-- `request1.md`〜`request4.md`・`result*.md`：Codex への依頼と報告。
-- `chain.js`：章の連続実行の比較（数秒）。`eval-check.tsv` が同じフォルダに要る。`chain-3.txt` は 3 段目の後の結果。
+- `request1.md`〜`request6b.md`・`result*.md`：Codex への依頼と報告。
+- `chain.js`：章の連続実行の比較（数秒）。`eval-check.tsv` が同じフォルダに要る。`chain-6.txt` は 6 段目の後の結果。
   `node .work/p30/chain.js <zilisp.exe> "C:/Program Files/Steel Bank Common Lisp/sbcl.exe" <.work/samples の絶対パス> <.work/p30/chainwork の絶対パス> <結果.txt>`
+- `gen4.js`・`forms*.txt`・`review*.lisp`：4・5 段目のレビューに使った式。`repl6.txt`・`repl6b.txt` は REPL の比較の入力（SBCL はエラーのたびに読み込み済みの入力を捨てるので、1 行ずつ間を空けて渡す）。
 - `gen.js`：式を並べて、Zilisp と SBCL の結果を比べるスクリプトを作る例（3 段目のレビュー用）。
 - 比べる相手は SBCL 2.6.11（Windows）。ソースは `D:\home\source\lisp\sbcl`（読むだけ）。
 
@@ -83,8 +81,10 @@
 - **グラフィックとサウンドは、ForthSigma（`D:\home\source\zig\forthz`）の実装を参考にする**（2026-12-26）。対象は Phase 45（#3355）で、参照先のファイルは備考に書いた。着手は今の順番のまま。
 - 保留（レモンから話が出るまで尋ねない）：PS3 の扱い、最初の機種、機種の一覧、実行ファイルの縮小（`--no-eval` など）。
 
-## 4. 残る制限・未確認
+## 4. 残る制限
 
+- REPL の restart：未定義関数・読み戻せない値の印字・余分な閉じ括弧で SBCL が出す独自の restart はない。スタックの溢れとヒープの不足では止まらない。`--load` の後の REPL も止まらない（従来の動作のまま）。
+- `trace` のオプションは未対応。ネイティブのコンパイルで命令に置き換えた標準関数の呼び出しは表示しない。`disassemble` は VM のバイトコードだけ。
 - `the` は型を検査するが、速くはならない（Phase 41〜43）。`declare` の型は検査しない。`*exit-hooks*` はない。
 - backquote のコンマがふつうのリストなので、展開を印字すると SBCL と違う場合がある（#1584）。
 - handler の中の recursive な `read` が外側のラベルを参照できない（#1583）。
@@ -96,6 +96,11 @@
 - SBCL との意図した違いの一覧は `tests/differential/impl-dependent.toml`。
 
 ## 5. 実装の注意（該当する箇所を変えるとき）
+
+### REPL の停止と関数の付加情報（5・6 段目）
+
+- `th.debugger` があるときだけ、`Thread.stopBeforeUnwind` が巻き戻しの前に `DebugLoop` を呼ぶ。`clearError` はトップレベル専用なので、止まっている間は呼ばない（外側の後始末や脱出先が消える）。
+- クロージャは 24 バイトのまま保つ。説明文字列とラムダリストは `Code` に、使ったときだけの情報は `Runtime.closure_info` に置く。`trace` は入口（`entry`）を差し替える。
 
 ### 数（3 段目）
 

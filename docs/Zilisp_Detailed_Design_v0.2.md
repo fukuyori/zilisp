@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 41) | 2026-12-27 | Plan for memory management: external memory, the steps and provisional criteria for prototyping a generational GC, and controlling when the GC runs (new §3.8, §13.2) |
 | 0.2 (addendum 40) | 2026-12-27 | Sixth step of Phase 30: choosing restarts in the REPL, the REPL variables, and the results of measuring GC time (§9.2–§9.4, §13.2) |
 | 0.2 (addendum 39) | 2026-12-27 | Fifth step of Phase 30: `time`, `sleep` and other time functions, documentation strings, `describe`, `inspect`, `apropos`, `room` and `disassemble`, `trace`, `defconstant` and `constantp` (§2.4, §11.2) |
 | 0.2 (addendum 38) | 2026-12-27 | Fourth step of Phase 30: `macrolet`, `symbol-macrolet` and `define-symbol-macro`, environment objects, compiler macros, `with-slots` and `with-accessors` (§5.2, §8.1) |
@@ -605,6 +606,37 @@ defer rt.roots.unregister(h);
 - `--gc-stress`: run a GC on every allocation.
 - poison (debug builds): fill swept areas with 0xAA.
 - Statistics: GC count, pause time (ns), allocated bytes, live bytes, number of references found by the conservative scan. Shown with `(zilisp:gc-statistics)` and `--gc-stats`.
+
+### 3.8 Plan for memory management (decided 2026-12-27; not implemented)
+
+The steps of the policy in basic design §5.4: work that needs speed and a steady period does not rely on the GC, and the GC takes care of the rest. Reflects the findings of the Codex review (tque #4012).
+
+**External memory (Phase 31)**: holds only raw data such as numbers, outside the managed heap. The detailed API is decided in `docs/ffi.md`.
+
+- It is referred to by a pair of index and generation number (the same idea as the handles in §3.6). Use after free, double free, out-of-range access and overflow in size calculations are checked and signal conditions.
+- The owner and the parts borrowed from it (views) are distinguished. Freeing the owner also invalidates the views.
+- A buffer in use by audio or screen output cannot be freed until the output is done with it.
+- The current amount, the peak amount and the number of blocks not yet freed are counted separately from the GC heap.
+
+**GC improvements and a prototype of a generational GC (before Phase 41)**: recording writes affects the compiler output, so this is decided before Phases 41–43. The steps are:
+
+1. Prepare measurements of the distribution of pauses (median, 99.9th percentile, maximum) and comparisons with an equal amount of work.
+2. Make small improvements to marking. Today even exact references go through the binary search and division of `findObject` every time. In a trial that remembers the last chunk and follows the cdr of conses without pushing it on the stack, the median marking time for a list of 200,000 records went from 41–42 ms to 31–33 ms (no change for vectors; measured while another test was running). The time still grows with the amount of data.
+3. Gather the writes of references into the heap in common functions. They cover the VM, native output and its constant table, symbols, conses, arrays, hash tables, CLOS, `closure_info`, the Reader, readtables and the pretty printer (at least 132 places by a static count by Codex). A missed record means that an object in use is reclaimed. In a checking build, the whole heap is traversed right before collecting the young generation and compared with the records.
+4. Prototype a non-moving generational GC. Today sweeping clears the marks, so simply keeping the marks does not give generations. Compare with a design that keeps separate generation bits. The full scan of `finalizable` and the reclassification of all pages are also limited to the young generation.
+5. Decide on adoption by the criteria below. The share of GC time and the pause time are judged separately.
+
+Adoption criteria (**provisional**; fixed after the measurements of step 1):
+
+| Item | Provisional criterion |
+|---|---|
+| Correctness | No wrong reclamation and no missed record when compared with a traversal of the whole heap |
+| Share of GC time | At most 15% in each of the 50,000-record, 200,000-record and REPL workloads (§13.2) |
+| Pause of the young generation | At most 1 ms at the 99.9th percentile and 2 ms at most |
+| Cost of recording writes | At most 5% slower in a write-heavy workload where GC hardly occurs |
+| Memory | Peak use at most 1.5 times the current one for the same work |
+
+**Controlling when the GC runs (Phase 44)**: a section that holds off the GC has a limit on the amount that may be allocated, and a defined behavior when it is exceeded. The goal for a loop equivalent to an emulator is 0 bytes allocated in the managed heap and no frame over 16 ms because of the GC in 100,000 frames (provisional). If the pauses of a full collection are long, marking in small steps is added. **It needs different records from a generational GC** (a generational GC records references from old objects to young ones; marking in small steps records writes into objects already scanned, or the values before they are overwritten). Only the common entry points of writes gathered in step 3 can be shared.
 
 ---
 
@@ -1627,6 +1659,7 @@ Passing the same tests with the VM only and with native code only does not find 
     | Short-lived conses only | 9.7% | 0.82 ms |
 
   - Raising the threshold that starts a GC from 2 to 4 times the live size lowers the 50,000-record, 200,000-record and REPL workloads to 15.3%, 16.5% and 21.2%, but the pauses do not get shorter and peak memory grows from 1,092 MB to 2,817 MB. The implementation has not been changed.
+  - Based on these results, a generational GC is prototyped before Phase 41 and its adoption is decided then (§3.8).
 - **Criterion for GC pause time** (basic design v0.4 §5.2): for real-time work (an emulator outputs a picture and sound about every 16 milliseconds, once per frame), Phase 44 measures the time of one pause and sets the criterion.
 
 ---

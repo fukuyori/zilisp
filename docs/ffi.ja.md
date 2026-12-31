@@ -175,7 +175,7 @@ OS ごとの違いは `src/platform/` に置く。関数は `zilisp` パッケ�
 
 [ASDF の公開文書](https://asdf.common-lisp.dev/asdf.html)をもとに Lisp で独自に実装した。本体は初回利用時に読み込む。起動時から `(require :asdf)` は成功し、`*features*` に `:asdf` は入れない。
 
-- `defsystem` は `:components`（`:file`・`:module`・`:static-file`）、`:depends-on`、`:serial`、`:pathname`、`:in-order-to` と `:perform` のうち `test-op`、`:version`・`:description`・`:author`・`:license` を扱う。ほかの指定と循環依存はエラー。名前は文字列ならそのまま、シンボルなら小文字にする。`:file` は拡張子のないパス名オブジェクトにも `.lisp` を補う。
+- `defsystem` は `:components`（`:file`・`:module`・`:static-file`）、`:depends-on`、`:serial`、`:pathname`、`:in-order-to` と `:perform` のうち `test-op`、`:version`・`:description`・`:author`・`:license` を扱う。システム定義に限り、`:licence` は `:license` の別表記として扱い、`:homepage`・`:bug-tracker`・`:source-control`・`:mailto`・`:maintainer`・`:long-name`・`:long-description` は値を読み飛ばす。ほかの指定と循環依存はエラー。名前は文字列ならそのまま、シンボルなら小文字にする。`:file` は拡張子のないパス名オブジェクトにも `.lisp` を補う。
 - `find-system` は `*central-registry*`、カレントディレクトリの順に探す。第 2 引数が `nil` なら見つからないときに `nil` を返す。`x/tests` も `x.asd` から探す。`load-asd` は `ASDF-USER` で定義を読み、検索時に更新日時が変わっていれば読み直す。
 - `load-system` と `compile-system` は同じ動作で、ソースの更新日時（秒）が変わったときと依存先を読み直したときに再ロードする。`test-system` は毎回 `test-op` を実行する。UIOP は `symbol-call` だけを提供する。
 - `component-name`・`component-version`・`system-source-directory`・`system-relative-pathname` を提供する。教材の `system-version` は公式マニュアルに公開関数として記載がなく、提供しない。

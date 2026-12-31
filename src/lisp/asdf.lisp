@@ -34,11 +34,14 @@
 
 (defun %check-options (kind options)
   (do ((tail options (cddr tail)) (seen nil)) ((null tail))
-    (let ((key (car tail)))
+    (let ((key (if (and (eq kind :system) (eq (car tail) :licence)) :license (car tail))))
       (unless (and (consp (cdr tail)) (not (member key seen))
                    (or (member key '(:pathname :depends-on :version :description :author :license))
                        (and (member kind '(:system :module)) (member key '(:components :serial)))
-                       (and (eq kind :system) (member key '(:in-order-to :perform)))))
+                       (and (eq kind :system)
+                            (member key '(:in-order-to :perform :homepage :bug-tracker
+                                          :source-control :mailto :maintainer :long-name
+                                          :long-description)))))
         (error "DEFSYSTEM の ~S の指定が正しくありません: ~S" kind tail))
       (push key seen)))
   (unless (member (getf options :serial) '(nil t))
@@ -79,7 +82,7 @@
                     :version (getf options :version)
                     :description (getf options :description)
                     :author (getf options :author)
-                    :license (getf options :license)
+                    :license (getf options :license (getf options :licence))
                     :tests (%tests (getf options :in-order-to)))))
 
 (defun %define-system (name options perform)

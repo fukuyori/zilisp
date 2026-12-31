@@ -50,7 +50,22 @@ pub const ObjKind = enum(u8) {
     generic_function,
     method,
     environment,
+    foreign_pointer,
     _,
+};
+
+/// 生のアドレスは GC の走査対象にしない。ライブラリと関数は内部専用。
+/// 外部メモリに由来するポインタの持ち主・世代・範囲もここに追加する。
+pub const ForeignPointer = extern struct {
+    header: ObjHeader,
+    address: usize,
+    role: Role,
+
+    pub const Role = enum(u8) { data, library, function };
+
+    pub fn of(v: Value) *ForeignPointer {
+        return @ptrCast(@alignCast(v.pointer()));
+    }
 };
 
 /// cons 以外のオブジェクトの先頭に置く 8 バイトのヘッダ

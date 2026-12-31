@@ -30,6 +30,7 @@ const time_mod = @import("time.zig");
 const structures = @import("structures.zig");
 const clos = @import("clos.zig");
 const generic = @import("generic.zig");
+const ffi = @import("ffi.zig");
 
 const any = function.any_args;
 
@@ -521,6 +522,15 @@ pub const table = [_]Entry{
 
 /// ZILISP-SYSTEM パッケージのプリミティブ（コンパイラが展開先として使う内部の関数）
 pub const sys_table = [_]Entry{
+    .{ .name = "%FFI-OPEN", .impl = ffi.open, .min = 1, .max = 1 },
+    .{ .name = "%FFI-LOOKUP", .impl = ffi.lookup, .min = 2, .max = 2 },
+    .{ .name = "%FFI-CHECK", .impl = ffi.check, .min = 1, .max = 1 },
+    .{ .name = "%FFI-CALL", .impl = ffi.call, .min = 2, .max = 18 },
+    .{ .name = "%FFI-NULL", .impl = ffi.nullPointer, .min = 0, .max = 0 },
+    .{ .name = "%FFI-POINTER-P", .impl = ffi.pointerP, .min = 1, .max = 1 },
+    .{ .name = "%FFI-ADDRESS", .impl = ffi.address, .min = 1, .max = 1 },
+    .{ .name = "%FFI-STRING", .impl = ffi.string, .min = 3, .max = 3 },
+    .{ .name = "%FFI-ERROR", .impl = ffi.lastError, .min = 0, .max = 0 },
     .{ .name = "%CHECK-BYTE", .impl = numbers.checkByte, .min = 2, .max = 2 },
     .{ .name = "%LDB", .impl = numbers.makeField(.ldb, true), .min = 3, .max = 3 },
     .{ .name = "%LDB-TEST", .impl = numbers.makeField(.ldb_test, true), .min = 3, .max = 3 },
@@ -542,6 +552,7 @@ pub const sys_table = [_]Entry{
     .{ .name = "%MACRO-FORM-ERROR", .impl = macros.sysMacroFormError, .min = 2, .max = 2 },
     .{ .name = "%MACRO-SIMPLE-ERROR", .impl = macros.sysMacroSimpleError, .min = 2, .max = 2 },
     .{ .name = "%UNIMPLEMENTED-ERROR", .impl = macros.sysUnimplementedError, .min = 2, .max = 2 },
+    .{ .name = "%ASDF-SOURCE", .impl = load_mod.asdfSource, .min = 0, .max = 0 },
     // setf の展開先（値を返す）
     .{ .name = "%SET-CAR", .impl = lists.sysSetCar, .min = 2, .max = 2 },
     .{ .name = "%SET-CDR", .impl = lists.sysSetCdr, .min = 2, .max = 2 },

@@ -305,6 +305,12 @@ const P = struct {
                 return w.writeByte(')');
             },
             .environment => return w.writeAll("#<ENVIRONMENT>"),
+            .foreign_pointer => {
+                if (p.s.readably) return p.notReadable(v);
+                const ptr = @import("../values/object.zig").ForeignPointer.of(v);
+                if (ptr.role != .data) return w.writeAll("#<FOREIGN-HANDLE>");
+                return w.print("#<FOREIGN-POINTER #x{X}>", .{ptr.address});
+            },
             .random_state => {
                 try w.writeAll("#S(COMMON-LISP:RANDOM-STATE");
                 for (Runtime.statePtr(v).words) |word| try w.print(" #x{X}", .{word});

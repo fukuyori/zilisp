@@ -171,7 +171,7 @@ pub const Options = struct {
     default_float: number.FloatFormat = .single,
     /// true なら read-preserving-whitespace と同じく、トークンの後ろの空白を読まない
     preserve_whitespace: bool = false,
-    /// *features*（キーワードの名前。大文字）
+    /// Runtime のない Reader の *features*（キーワードの名前。大文字）
     features: []const []const u8 = features.default,
     /// readtable-case（Phase 24）
     case: Case = .upcase,
@@ -798,6 +798,19 @@ pub fn Reader(comptime Builder: type) type {
 
         /// #+ / #- の機能式を読んで評価する（CLHS 24.1.2.1）
         fn featureExpr(self: *Self, start: SourceLoc) Error!bool {
+            if (comptime @hasDecl(Builder, "evalFeature")) {
+                // 通常の Reader を使い、パッケージ修飾・エスケープなどを他のシンボルと同じように扱う。
+                const expr = blk: {
+                    const saved = self.suppress;
+                    self.suppress = false;
+                    defer self.suppress = saved;
+                    const bindings = try self.builder.beginFeature();
+                    defer self.builder.endFeature(bindings);
+                    break :blk try self.readRequired(start, "#+ / #- の機能式");
+                };
+                return self.builder.evalFeature(&self.diagnostic, start, expr);
+            }
+            // Runtime を使わない構文検査などでは、従来どおりキーワード名だけで判定する。
             while (true) {
                 const ch = (try self.peek()) orelse return self.eof(start, "#+ / #- の機能式がありません");
                 switch (self.syntaxOf(ch.cp)) {

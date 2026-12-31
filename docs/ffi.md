@@ -9,7 +9,7 @@
 | Parent documents | Basic design v0.4 §5.4, §10.2, §11; detailed design §3.6, §3.8, §6.1 |
 | Acceptance | The same Lisp program runs on Windows x86-64, Linux x86-64 and macOS AArch64. Use after free, double free and out-of-range access of external memory become conditions (the extent of the guarantee is in §4.2) |
 
-This document is a design; the implementation follows. The calling conventions of §3.2 are checked on each OS in stage 2 of §7.
+Sections 3.1 and 3.2 reflect the stage 2 implementation. Section 3.3 onward describes later stages.
 
 ## 1. Decisions (approved by Lemon on 2026-12-31)
 
@@ -28,7 +28,7 @@ Because of F1, the distribution does not run on Linux systems with a glibc older
 
 ## 3. Calling C functions
 
-The package is `zilisp-ffi`.
+The example assumes `(use-package :zilisp-ffi)`.
 
 ```lisp
 (define-foreign-library libm
@@ -47,6 +47,8 @@ The package is `zilisp-ffi`.
 - `define-foreign-function` defines a Lisp function. The address of the C function is looked up on the first call and remembered.
 - A missing library or function signals `foreign-library-error` or `foreign-function-error` (both subtypes of `error`).
 - A library given by name only follows the search rules of the OS. On Windows the current directory is excluded from the search.
+- Omitting `:library` signals `program-error` at definition time. Libraries are keyed by symbol. Redefinition replaces the function cache, so existing functions resolve their addresses again on the next call. The old library stays open.
+- Windows converts paths with a directory component to absolute paths and also searches that directory for dependencies. Linux builds without libc signal `zilisp:unimplemented` when opening a library.
 
 ### 3.1 Types
 
@@ -56,13 +58,16 @@ The package is `zilisp-ffi`.
 | `:int`, `:uint`, `:long`, `:ulong`, `:size` | integer | `:long` is 32 bits on Windows and 64 bits elsewhere |
 | `:float`, `:double` | `single-float`, `double-float` | no automatic conversion |
 | `:boolean` | `NIL` or anything else | C `int` |
-| `:pointer` | pointer object, external memory | NULL is `(null-pointer)` |
+| `:pointer` | `foreign-pointer` (external memory in stage 3) | NULL is `(null-pointer)` |
 | `:string` | string | arguments only. A NUL-terminated UTF-8 copy is passed and freed after the call |
 | `:wide-string` | string | arguments only. NUL-terminated UTF-16 (for the Windows API) |
-| `:void` | none | return value only |
+| `:void` | zero values | return value only |
 
 - A string containing NUL is an error.
 - A string returned by C is received as `:pointer` and copied with `(foreign-string pointer &key length encoding)`. It is not converted automatically, because who frees the C memory differs per function.
+- `:encoding` accepts `:utf-8` (default) or `:utf-16`. Copying stops before NUL unless `:length` specifies an exact number of code units (bytes for UTF-8, 16-bit units for UTF-16). NULL and invalid encodings signal errors. The caller must ensure the range is readable.
+- Pointers print as in `#<FOREIGN-POINTER #x0>`. Both `eql` and `equal` compare object identity. Use `pointer-address` for the integer address and `null-pointer-p` to test for NULL.
+- A wrong argument count signals `program-error`. Wrong types and out-of-range integers signal `type-error`. Definitions with more than 16 arguments are rejected.
 - Not supported: structures passed by value, functions with variable arguments, `long double` and vector types. They are errors at definition time.
 
 ### 3.2 How calls are made
@@ -161,20 +166,19 @@ Differences between the OSes are kept in `src/platform/`. The functions are in t
 
 ### 6.1 Standard features
 
-- `*features*` becomes a variable. The reader reads its current value every time it decides a feature expression and compares symbols by identity (`(pushnew :x *features*)` takes effect from the next form; symbols other than keywords can be used). In native compilation, only values changed under `:compile-toplevel` of `eval-when` affect reading of the same file.
-- `*load-pathname*` and `*load-truename*` are bound. `:verbose` and `:print` of `load`, and `*load-verbose*` and `*load-print*`, are supported.
-- `provide`, `require` and `*modules*`. When the name is not yet in `*modules*`, `require` loads only the files of the second argument in order if it is given, and otherwise looks for an `asdf` system. Not finding any is an error.
+- The reader reads feature expressions in the `KEYWORD` package and compares symbols by identity against the current `*features*`. This supports `#+cl-user::foo`. A non-list signals an error at the point of use. For native compilation, put changes that affect reading the same file in `eval-when` with `:compile-toplevel`.
+- `load` binds `*load-pathname*` to the name merged with `*default-pathname-defaults*` and `*load-truename*` to the resolved absolute path. It reads streams from their current position. Both bindings are `nil` for unnamed streams such as standard input and string streams. Nested loads and errors restore the previous bindings. The defaults for `:verbose` and `:print` are `*load-verbose*` and `*load-print*`, both initially `nil`.
+- `provide` and `require` convert names to strings and check `*modules*` with `string=`. For an absent module, `require` loads only the specified files in order and leaves registration to `provide` in those files. With no second argument, it loads and registers the corresponding ASDF system or signals an error if none exists.
 - `compile-file` is outside the scope of this document.
 
 ### 6.2 Minimal `asdf`
 
-It is implemented independently, without copying code.
+This independent Lisp implementation follows the [ASDF manual](https://asdf.common-lisp.dev/asdf.html). The implementation loads on first use. `(require :asdf)` succeeds from startup and `*features*` omits `:asdf`.
 
-- `defsystem`: `:components` (`:file`, `:module`, `:static-file`), `:depends-on`, `:serial`, `:pathname`, `test-op` of `:in-order-to` and `:perform`, `:version`, `:description`, `:author` and `:license`. Any other option is an error, so that nothing is silently ignored with a different result.
-- `load-system`, `compile-system` (same behavior as `load-system`), `test-system`, `find-system`, `component-version`, `system-source-directory` and `system-relative-pathname`. The `system-version` that appears in the curriculum is compared with the ASDF documentation in stage 6 before deciding.
-- Search for `.asd`: the directories of `*central-registry*`, then the current directory.
-- Circular dependencies are an error. A loaded file is loaded again when its modification time has changed or when a file it depends on was loaded again (so that changes to macros take effect). `test-op` runs every time it is requested.
-- `:asdf` is not put in `*features*`, so that programs do not assume the real ASDF. `asdf` counts as provided from startup, so `(require :asdf)` succeeds.
+- `defsystem` accepts `:components` (`:file`, `:module`, `:static-file`), `:depends-on`, `:serial`, `:pathname`, `test-op` in `:in-order-to` and `:perform`, `:version`, `:description`, `:author` and `:license`. Other options and dependency cycles signal errors. String names retain their case and symbol names become lowercase. A `:file` gets the default extension `.lisp` even for a pathname object without an extension.
+- `find-system` searches `*central-registry*` then the current directory. A second argument of `nil` makes a failed lookup return `nil`. The search for `x/tests` also uses `x.asd`. `load-asd` reads definitions in `ASDF-USER`. A lookup reloads them if the modification time has changed.
+- `load-system` and `compile-system` both reload sources when their modification time (in seconds) changes or a dependency has been reloaded. `test-system` runs `test-op` on every request. UIOP provides only `symbol-call`.
+- The query functions are `component-name`, `component-version`, `system-source-directory` and `system-relative-pathname`. The manual does not document the curriculum's `system-version` as a public function, so it is omitted.
 
 ## 7. Implementation stages
 

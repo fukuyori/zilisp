@@ -202,6 +202,8 @@ pub const Thread = struct {
     stack_limit: usize = 0,
     /// 直前に返った値の個数（§6.2）
     mv_count: u32 = 1,
+    /// 直前の C 関数から戻った時点の errno / GetLastError
+    last_foreign_error: u32 = 0,
     fault: Fault = .none,
     err: LispError = .{},
     vm: vm_mod.Vm,

@@ -130,6 +130,7 @@ pub const Syms = struct {
     @"*print-radix*": Value,
     @"*print-readably*": Value,
     @"*print-right-margin*": Value,
+    @"*features*": Value,
     @"*read-base*": Value,
     @"*read-default-float-format*": Value,
     @"*read-eval*": Value,
@@ -167,6 +168,15 @@ fn initPrinterVariables(rt: *Runtime) Error!void {
     set(rt, y.@"*read-default-float-format*", y.@"single-float");
     set(rt, y.@"*read-eval*", rt.t);
     set(rt, y.@"*read-suppress*", Value.nil);
+    // 道具用の Reader と初期値を共有し、実行時はこのリストを動的に束縛できる。
+    const names = @import("../reader/features.zig").default;
+    var list = Value.nil;
+    var i = names.len;
+    while (i > 0) {
+        i -= 1;
+        list = try rt.cons(try rt.internKeyword(names[i]), list);
+    }
+    set(rt, y.@"*features*", list);
 }
 
 /// main が記録するスタックの先頭（Windows 以外で、GC の保守的走査の範囲に使う。§3.4）
@@ -424,6 +434,8 @@ pub const Runtime = struct {
         rt.symbolPtr(rt.t).value = rt.t;
         rt.package_sym = (rt.findSymbol(rt.cl, "*PACKAGE*") orelse unreachable).symbol;
         rt.symbolPtr(rt.package_sym).value = rt.cl_user.obj;
+        for ([_][]const u8{ "*LOAD-PATHNAME*", "*LOAD-TRUENAME*", "*LOAD-VERBOSE*", "*LOAD-PRINT*" }) |name|
+            rt.symbolPtr(rt.findSymbol(rt.cl, name).?.symbol).value = Value.nil;
 
         inline for (@typeInfo(Syms).@"struct".field_names) |field| {
             const name = comptime upperName(field);

@@ -1,0 +1,6 @@
+(T T T T ("X" "foo" "FOO"))
+NIL
+("demo")
+NIL
+NIL
+((:FIRST :SECOND :FIRST) ("demo" "X" "foo" "FOO"))

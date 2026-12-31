@@ -9,7 +9,7 @@
 | 上位の文書 | 基本設計書 v0.4 §5.4・§10.2・§11、詳細設計書 §3.6・§3.8・§6.1 |
 | 受け入れの条件 | 同じ Lisp のプログラムが Windows x86-64・Linux x86-64・macOS AArch64 で動く。外部メモリの解放後の使用・二重の解放・範囲外の読み書きが condition になる（保証の範囲は §4.2） |
 
-本書は設計で、実装はこれから行う。§3.2 の呼び出し規約は、§7 の段 2 で OS ごとに確かめる。
+§3.1・§3.2 は段 2 の実装を反映した。§3.3 以降は後続の段の設計。
 
 ## 1. 決定（2026-12-31、レモンが承認）
 
@@ -28,7 +28,7 @@ F1 により、glibc 2.28 より古い Linux と、glibc のない Linux（Alpin
 
 ## 3. C の関数の呼び出し
 
-パッケージは `zilisp-ffi`。
+パッケージは `zilisp-ffi`。例では `(use-package :zilisp-ffi)` を実行しておく。
 
 ```lisp
 (define-foreign-library libm
@@ -47,6 +47,8 @@ F1 により、glibc 2.28 より古い Linux と、glibc のない Linux（Alpin
 - `define-foreign-function`：Lisp の関数を定義する。関数のアドレスは最初の呼び出しで調べて覚える。
 - ライブラリや関数が見つからなければ、`foreign-library-error`・`foreign-function-error`（どちらも `error` の下位）を通知する。
 - 名前だけのライブラリは OS の検索の規則に従う。Windows ではカレントディレクトリを検索から外す。
+- `:library` は必須。省略すると定義時に `program-error`。ライブラリ名はシンボルで区別し、再定義すると関数の表も置き換える。既存の関数も次の呼び出しで解決し直す。以前のライブラリは閉じない。
+- Windows でディレクトリを含むパスは絶対パスに直し、依存 DLL の検索にはそのディレクトリも使う。libc なしの Linux では、ライブラリを開く時点で `zilisp:unimplemented` を通知する。
 
 ### 3.1 型
 
@@ -56,13 +58,16 @@ F1 により、glibc 2.28 より古い Linux と、glibc のない Linux（Alpin
 | `:int`・`:uint`・`:long`・`:ulong`・`:size` | 整数 | `:long` は Windows で 32 ビット、ほかは 64 ビット |
 | `:float`・`:double` | `single-float`・`double-float` | 自動の変換はしない |
 | `:boolean` | `NIL` とそれ以外 | C の `int` |
-| `:pointer` | ポインタのオブジェクト、外部メモリ | NULL は `(null-pointer)` |
+| `:pointer` | `foreign-pointer`（外部メモリは段 3） | NULL は `(null-pointer)` |
 | `:string` | 文字列 | 引数だけ。UTF-8・NUL 終端の複製を渡し、呼び出しの後に解放する |
 | `:wide-string` | 文字列 | 引数だけ。UTF-16・NUL 終端（Windows の API 用） |
-| `:void` | なし | 戻り値だけ |
+| `:void` | 値を 0 個返す | 戻り値だけ |
 
 - 文字列の途中に NUL があればエラーにする。
 - C が返す文字列は `:pointer` で受け、`(foreign-string ポインタ &key length encoding)` で複製する。C のメモリを誰が解放するかは関数ごとに違うため、自動では変換しない。
+- `:encoding` は `:utf-8`（既定）または `:utf-16`。長さを省略すると NUL の手前まで、`:length` を指定するとその数の符号単位（UTF-8 はバイト、UTF-16 は 16 ビット単位）を複製する。NULL や不正な符号列はエラー。読み取れる範囲は呼び出し側が保証する。
+- ポインタは `#<FOREIGN-POINTER #x0>` のように印字する。`eql` と `equal` は同じオブジェクトのときだけ真。アドレスは `pointer-address` で整数として取得し、NULL は `null-pointer-p` で判定する。
+- 引数の個数の誤りは `program-error`、型の違いと整数の範囲外は `type-error`。17 個以上の引数は定義時に拒否する。
 - 対象外：構造体の値渡し、可変長引数の関数、`long double`、ベクトル型。定義の時点でエラーにする。
 
 ### 3.2 呼び出しの方法
@@ -161,20 +166,19 @@ OS ごとの違いは `src/platform/` に置く。関数は `zilisp` パッケ�
 
 ### 6.1 標準の機能
 
-- `*features*` を変数にする。Reader は機能式を判定するたびに変数の今の値を読み、シンボルの同一性で比べる（`(pushnew :x *features*)` の次のフォームから効く。キーワード以外のシンボルも使える）。ネイティブのコンパイルでは、`eval-when` の `:compile-toplevel` で変えた値だけが、同じファイルの読み取りに効く。
-- `*load-pathname*`・`*load-truename*` を束縛する。`load` の `:verbose`・`:print` と `*load-verbose*`・`*load-print*` に対応する。
-- `provide`・`require`・`*modules*`。名前がまだ `*modules*` にないとき、`require` は、第 2 引数があればそのファイルだけを順に読み、なければ `asdf` のシステムを探して読む。見つからなければエラー。
+- Reader は機能式を `KEYWORD` パッケージで読み、その都度 `*features*` のシンボルと同一性で比べる。`#+cl-user::foo` も使える。リスト以外の値は判定時にエラーになる。ネイティブでは、同じファイルの読み取りに効く変更は `eval-when` の `:compile-toplevel` に書く。
+- `load` は `*default-pathname-defaults*` と併合した名前と実際の絶対パスを `*load-pathname*`・`*load-truename*` に束縛する。ストリームは現在位置から読み、標準入力や文字列などファイル名がない場合は両方とも `nil`。入れ子やエラーでも束縛を戻す。`:verbose`・`:print` の既定値は `*load-verbose*`・`*load-print*`（初期値はともに `nil`）。
+- `provide` と `require` は名前を文字列にして `*modules*` と `string=` で照合する。未登録なら `require` は第 2 引数のファイルだけを順に読み、登録はファイル内の `provide` に任せる。省略時は同名の ASDF システムをロードして登録し、見つからなければエラーにする。
 - `compile-file` は本書の範囲に含めない。
 
 ### 6.2 最小の `asdf`
 
-コードは写さず、独自に実装する。
+[ASDF の公開文書](https://asdf.common-lisp.dev/asdf.html)をもとに Lisp で独自に実装した。本体は初回利用時に読み込む。起動時から `(require :asdf)` は成功し、`*features*` に `:asdf` は入れない。
 
-- `defsystem`：`:components`（`:file`・`:module`・`:static-file`）、`:depends-on`、`:serial`、`:pathname`、`:in-order-to` と `:perform` のうち `test-op`、`:version`・`:description`・`:author`・`:license`。ほかの指定はエラーにする（無視して違う結果になるのを防ぐ）。
-- `load-system`・`compile-system`（`load-system` と同じ動作）・`test-system`・`find-system`・`component-version`・`system-source-directory`・`system-relative-pathname`。教材に出てくる `system-version` は、段 6 で ASDF の文書と照合してから決める。
-- `.asd` の検索：`*central-registry*` のディレクトリ、カレントディレクトリの順。
-- 依存関係の循環はエラーにする。読み込んだファイルは、更新の日時が変わったとき、または依存先のファイルを読み直したときに読み直す（依存先のマクロの変更を反映するため）。`test-op` は求められるたびに実行する。
-- `*features*` に `:asdf` は入れない（本物の ASDF があると誤解されるのを防ぐ）。`asdf` は起動時から `provide` 済みとし、`(require :asdf)` は成功する。
+- `defsystem` は `:components`（`:file`・`:module`・`:static-file`）、`:depends-on`、`:serial`、`:pathname`、`:in-order-to` と `:perform` のうち `test-op`、`:version`・`:description`・`:author`・`:license` を扱う。ほかの指定と循環依存はエラー。名前は文字列ならそのまま、シンボルなら小文字にする。`:file` は拡張子のないパス名オブジェクトにも `.lisp` を補う。
+- `find-system` は `*central-registry*`、カレントディレクトリの順に探す。第 2 引数が `nil` なら見つからないときに `nil` を返す。`x/tests` も `x.asd` から探す。`load-asd` は `ASDF-USER` で定義を読み、検索時に更新日時が変わっていれば読み直す。
+- `load-system` と `compile-system` は同じ動作で、ソースの更新日時（秒）が変わったときと依存先を読み直したときに再ロードする。`test-system` は毎回 `test-op` を実行する。UIOP は `symbol-call` だけを提供する。
+- `component-name`・`component-version`・`system-source-directory`・`system-relative-pathname` を提供する。教材の `system-version` は公式マニュアルに公開関数として記載がなく、提供しない。
 
 ## 7. 実装の段
 

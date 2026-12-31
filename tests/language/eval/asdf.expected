@@ -1,0 +1,7 @@
+(NIL NIL NIL)
+("demo/tests" "1.2.3" T T)
+(("demo") NIL T T T (:BASE :ONE :TWO :LAST :TEST :TEST))
+(NIL :MISSING :FILE)
+(:CYCLE :LOCAL :BAD)
+(("x") T :TEST)
+(:CYCLE :KEY :KIND)

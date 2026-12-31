@@ -161,6 +161,7 @@ test {
     _ = @import("runtime/cl_symbols.zig");
     _ = @import("printer/printer.zig");
     _ = @import("support/os_memory.zig");
+    _ = @import("platform/ffi_call.zig");
     _ = @import("support/std_handles.zig");
     _ = @import("runtime/roots.zig");
     _ = @import("runtime/gc.zig");

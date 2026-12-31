@@ -1,0 +1,9 @@
+(T T NIL)
+(A C E)
+(A D E)
+(A (:Y :X Y :|small|) B)
+:ERROR
+:ERROR
+T
+:TYPE-ERROR
+(RUNTIME)

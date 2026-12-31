@@ -1,9 +1,9 @@
 //! load（Phase 22。CLHS load）：ファイルのフォームを順に読んで評価する。
 //!
-//! - ファイルの指定はパス名指定子（文字列・パス名・ファイルストリーム）。*default-pathname-defaults* と併合する（Phase 23）。
-//! - 読み込みの間、*package* をその時点の値に束縛する（ファイルの中の in-package は、読み込みが終われば元に戻る）。
+//! - パス名指定子は *default-pathname-defaults* と併合する。入力ストリームは現在位置から読む。
+//! - 読み込みの間、*package*・*readtable*・*load-pathname*・*load-truename* を束縛する。
 //! - フォームは1つ読むごとに評価する（後のフォームの読み方を、in-package などが変えるため）。
-//! - :if-does-not-exist が NIL なら、ファイルがなければ NIL を返す。:verbose・:print を真にするのは未実装（エラー）。
+//! - :if-does-not-exist が NIL なら、ファイルがなければ NIL を返す。
 
 const std = @import("std");
 const Io = std.Io;
@@ -13,8 +13,14 @@ const Runtime = @import("../runtime/runtime.zig").Runtime;
 const reader = @import("../reader/reader.zig");
 const vb = @import("../reader/value_builder.zig");
 const eval_mod = @import("../compiler/eval.zig");
-const arrays = @import("arrays.zig");
+const pathnames = @import("pathnames.zig");
+const streams = @import("streams.zig");
 const keyargs = @import("keyargs.zig");
+
+/// ASDF を使わない場合は、本体の文字列もフォームも作らない。
+pub fn asdfSource(th: *Thread, _: []const Value) Value {
+    return th.rt.makeString(@embedFile("../lisp/asdf.lisp")) catch th.outOfMemory();
+}
 
 fn cl(th: *Thread, name: []const u8) Value {
     return (th.rt.findSymbol(th.rt.cl, name) orelse unreachable).symbol;
@@ -30,13 +36,25 @@ pub fn load(th: *Thread, args: []const Value) Value {
     const rt = th.rt;
     var kv: [4]?Value = undefined;
     if (!keyargs.parse(th, args[1..], &.{ "VERBOSE", "PRINT", "IF-DOES-NOT-EXIST", "EXTERNAL-FORMAT" }, &kv)) return Value.unwind;
-    for ([_]?Value{ kv[0], kv[1] }) |flag| if (flag) |f| if (f != Value.nil)
-        return th.signal(.unimplemented, "LOAD の :verbose・:print は未実装です", f, Value.unbound);
+    const verbose = (kv[0] orelse rt.symbolPtr(cl(th, "*LOAD-VERBOSE*")).value) != Value.nil;
+    const print = (kv[1] orelse rt.symbolPtr(cl(th, "*LOAD-PRINT*")).value) != Value.nil;
     if (kv[3]) |ef| if (ef != (rt.internKeyword("DEFAULT") catch return th.outOfMemory()) and ef != (rt.internKeyword("UTF-8") catch return th.outOfMemory()))
         return th.signal(.unimplemented, "LOAD の :external-format は :default か :utf-8 だけです", ef, Value.unbound);
     const spec = args[0];
-    // パス名指定子（文字列・パス名・ファイルストリーム。Phase 23）。*default-pathname-defaults* と併合する
-    const path = @import("pathnames.zig").osName(th, spec) orelse return Value.unwind;
+    const depth = th.binding_depth;
+    defer th.unbindTo(depth);
+    if (streams.isStream(spec)) {
+        const input = streams.inputDesignator(th, spec) orelse return Value.unwind;
+        if (!bindLoad(th, streams.inputPath(input), verbose)) return Value.unwind;
+        while (true) {
+            const form = streams.read(th, &.{ input, Value.nil, Value.unbound });
+            if (form == Value.unbound) break;
+            if (form == Value.unwind or !evaluate(th, form, print)) return Value.unwind;
+        }
+        th.mv_count = 1;
+        return rt.t;
+    }
+    const path = pathnames.osName(th, spec) orelse return Value.unwind;
     defer rt.gpa.free(path);
     const io = rt.io orelse return th.signal(.unimplemented, "この環境では LOAD でファイルを読めません", spec, Value.unbound);
     const text = Io.Dir.cwd().readFileAlloc(io, path, rt.gpa, .limited(256 * 1024 * 1024)) catch |err| switch (err) {
@@ -49,12 +67,7 @@ pub fn load(th: *Thread, args: []const Value) Value {
     };
     defer rt.gpa.free(text);
 
-    // *package* を束縛する（ファイルの中の in-package は、読み込みが終われば元に戻る。CLHS load）
-    const depth = th.binding_depth;
-    if (th.bind(rt.package_sym, rt.symbolPtr(rt.package_sym).value) == Value.unwind) return Value.unwind;
-    defer th.unbindTo(depth);
-    // *readtable* も束縛する（CLHS load。ファイルの中で変えた readtable は呼び出し元に残らない。agy のレビュー 0.3 #3）
-    if (th.bind(rt.syms.@"*readtable*", rt.symbolPtr(rt.syms.@"*readtable*").value) == Value.unwind) return Value.unwind;
+    if (!bindLoad(th, path, verbose)) return Value.unwind;
 
     var src = reader.Source.init(text, 0);
     var b: vb.ValueBuilder = .{ .rt = rt, .th = th };
@@ -76,8 +89,51 @@ pub fn load(th: *Thread, args: []const Value) Value {
             error.LispError => return Value.unwind,
         } orelse break;
         source.loc = r.start_loc orelse src.loc();
-        if (eval_mod.eval(th, form) == Value.unwind) return Value.unwind;
+        if (!evaluate(th, form, print)) return Value.unwind;
     }
     th.mv_count = 1;
     return rt.t;
+}
+
+/// ファイル名を持たない入力（標準入力・文字列など）では両方とも NIL。
+fn bindLoad(th: *Thread, path: ?[]const u8, verbose: bool) bool {
+    const rt = th.rt;
+    const pathname = if (path) |name| pathnames.parse(rt, name) catch return failOom(th) else Value.nil;
+    if (th.bind(rt.package_sym, rt.symbolPtr(rt.package_sym).value) == Value.unwind or
+        th.bind(rt.syms.@"*readtable*", rt.symbolPtr(rt.syms.@"*readtable*").value) == Value.unwind or
+        th.bind(cl(th, "*LOAD-PATHNAME*"), pathname) == Value.unwind) return false;
+    const truename = if (path) |name| pathnames.probeName(th, name) else Value.nil;
+    if (truename == Value.unwind or th.bind(cl(th, "*LOAD-TRUENAME*"), truename) == Value.unwind) return false;
+    if (verbose) {
+        const out = streams.outputDesignator(th, null) orelse return false;
+        if (streams.freshLine(th, &.{out}) == Value.unwind or !streams.emit(th, out, "; loading ")) return false;
+        if (pathname != Value.nil) {
+            if (streams.prin1(th, &.{ pathname, out }) == Value.unwind) return false;
+        } else if (!streams.emit(th, out, "stream")) return false;
+        if (!streams.emit(th, out, "\n")) return false;
+    }
+    return true;
+}
+
+fn failOom(th: *Thread) bool {
+    _ = th.outOfMemory();
+    return false;
+}
+
+fn evaluate(th: *Thread, form: Value, print: bool) bool {
+    const result = eval_mod.eval(th, form);
+    if (result == Value.unwind) return false;
+    if (!print) return true;
+    // 印字中に Lisp の関数を呼んでも残りの多値が消えないようにする。
+    var values = th.valuesToList(result) catch return failOom(th);
+    const root = th.rt.roots.register(values) catch return failOom(th);
+    defer _ = th.rt.roots.unregister(root);
+    const out = streams.outputDesignator(th, null) orelse return false;
+    if (streams.freshLine(th, &.{out}) == Value.unwind or !streams.emit(th, out, "; ")) return false;
+    while (values.isCons()) {
+        if (streams.prin1(th, &.{ Runtime.consPtr(values).car, out }) == Value.unwind) return false;
+        values = Runtime.consPtr(values).cdr;
+        if (values.isCons() and !streams.emit(th, out, ", ")) return false;
+    }
+    return streams.emit(th, out, "\n");
 }

@@ -32,11 +32,18 @@
 - `decode-float`・`integer-decode-float`・`scale-float`・`float-digits`・`float-precision`・`float-radix`・`float-sign`・
   `ffloor`・`fceiling`・`ftruncate`・`fround`、浮動小数の最大・最小・`epsilon` の定数、配列の上限の定数。
 - 教材を章ごとに続けて実行し、フォームごとに SBCL と比べる道具 `zig build chain-check`。
+- C の関数の呼び出し（パッケージ `zilisp-ffi`）。`define-foreign-library` でライブラリを、`define-foreign-function` で関数を定義する。
+  整数・浮動小数・ポインタ・文字列を 16 個まで渡せる。Linux では glibc 版だけで使える（`docs/ffi.ja.md` §3）。
+- 変数 `*features*`。`#+`・`#-` は、読むたびに変数の今の値を使う。キーワード以外のシンボル（`#+cl-user::foo`）も使える。
+- `load` の `:verbose`・`:print` と `*load-verbose*`・`*load-print*`、`*load-pathname*`・`*load-truename*`。
+- `require`・`provide`・`*modules*` と、最小の `asdf`（`defsystem`・`load-system`・`test-system`・`find-system` など。
+  対応する範囲は `docs/ffi.ja.md` §6.2）。
 
 ### Changed
 - Linux（x86-64・AArch64）の配布物を glibc 2.28 以降に動的リンクするようにした。
 - 関数の中の誤ったフォーム（形の誤り、見えない `return-from`・`go`、マクロの展開中のエラー）があっても関数を定義し、
   そのフォームを実行したときに `program-error` にするようにした（SBCL と同じ）。定義の時点で標準エラー出力に位置と内容を知らせる。
+- `load` に開いたストリームを渡すと、ファイルの先頭からではなく、ストリームの現在位置から読むようにした（SBCL と同じ）。
 
 ### Fixed
 - 式を 40 個ほど並べた大きなフォームを `--emit-zig` で変換すると、生成した Zig がコンパイルできない誤りを修正した。

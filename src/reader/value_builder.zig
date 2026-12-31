@@ -79,6 +79,81 @@ pub const ValueBuilder = struct {
         opts.suppress = sup != Value.nil and sup != Value.unbound;
     }
 
+    const FeatureBindings = union(enum) { depth: usize, package: Value };
+
+    /// 機能式の間だけ KEYWORD で読む。読み飛ばしの中でも機能式自体は読み飛ばさない。
+    pub fn beginFeature(b: *ValueBuilder) Error!FeatureBindings {
+        const rt = b.rt;
+        if (b.th) |th| {
+            const depth = th.binding_depth;
+            errdefer th.unbindTo(depth);
+            if (th.bind(rt.package_sym, rt.keyword.obj) == Value.unwind or
+                th.bind(rt.syms.@"*read-suppress*", Value.nil) == Value.unwind) return error.LispError;
+            return .{ .depth = depth };
+        }
+        const pkg = rt.symbolPtr(rt.package_sym);
+        const saved = pkg.value;
+        pkg.value = rt.keyword.obj;
+        return .{ .package = saved };
+    }
+
+    pub fn endFeature(b: *ValueBuilder, saved: FeatureBindings) void {
+        switch (saved) {
+            .depth => |depth| b.th.?.unbindTo(depth),
+            .package => |pkg| b.rt.symbolPtr(b.rt.package_sym).value = pkg,
+        }
+    }
+
+    /// ドット対や循環のあるリストを退け、機能式や *features* の走査が止まるようにする。
+    fn properList(list: Value) bool {
+        var slow = list;
+        var fast = list;
+        while (fast.isCons()) {
+            fast = Runtime.consPtr(fast).cdr;
+            if (!fast.isCons()) break;
+            fast = Runtime.consPtr(fast).cdr;
+            slow = Runtime.consPtr(slow).cdr;
+            if (slow == fast) return false;
+        }
+        return fast == Value.nil;
+    }
+
+    pub fn evalFeature(b: *ValueBuilder, diag: *Diagnostic, loc: SourceLoc, expr: Value) Error!bool {
+        // 同じ read の途中で reader macro が *features* を書き換えることもある。
+        const list = b.rt.symbolPtr(b.rt.syms.@"*features*").value;
+        if (!properList(list)) return b.typeFail(diag, loc, list, "LIST");
+        return b.featureTest(diag, loc, expr, list);
+    }
+
+    fn featureTest(b: *ValueBuilder, diag: *Diagnostic, loc: SourceLoc, expr: Value, list: Value) Error!bool {
+        if (!b.stackOk()) return diag.stackExhausted(loc);
+        if (Runtime.isSymbol(expr)) {
+            var x = list;
+            while (x.isCons()) : (x = Runtime.consPtr(x).cdr) {
+                if (Runtime.consPtr(x).car == expr) return true;
+            }
+            return false;
+        }
+        if (!expr.isCons() or !properList(expr)) return fail(diag, loc, "機能式にはシンボルかリストが必要です");
+        const op = Runtime.consPtr(expr).car;
+        var args = Runtime.consPtr(expr).cdr;
+        // 修飾のない演算子はキーワード。SBCL と同じく、明示した CL:AND なども認める。
+        const rt = b.rt;
+        if (op == try rt.internKeyword("NOT") or op == rt.syms.not) {
+            if (!args.isCons() or Runtime.consPtr(args).cdr != Value.nil)
+                return fail(diag, loc, "NOT の機能式には要素を1つだけ書きます");
+            return !try b.featureTest(diag, loc, Runtime.consPtr(args).car, list);
+        }
+        const all = op == try rt.internKeyword("AND") or op == rt.cl.external.get("AND");
+        if (!all and op != try rt.internKeyword("OR") and op != rt.cl.external.get("OR"))
+            return fail(diag, loc, "機能式の演算子は AND・OR・NOT です");
+        while (args.isCons()) : (args = Runtime.consPtr(args).cdr) {
+            const v = try b.featureTest(diag, loc, Runtime.consPtr(args).car, list);
+            if (v != all) return v;
+        }
+        return all;
+    }
+
     /// 標準でない readtable で読むか（Reader が read の始めに聞く）
     pub fn customSyntax(b: *ValueBuilder) bool {
         return b.readtable != Value.nil;
@@ -842,6 +917,32 @@ pub fn readAll(rt: *Runtime, gpa: std.mem.Allocator, text: []const u8, diag: *Di
 }
 
 const testing = std.testing;
+
+test "feature expressions use the current symbol list and restore the reader package" {
+    const rt = try Runtime.create(testing.allocator);
+    defer rt.destroy();
+    var diag: Diagnostic = .{};
+    const cell = rt.symbolPtr(rt.syms.@"*features*");
+    var defaults = cell.value;
+    for (reader.features.default) |name| {
+        try testing.expect(defaults.isCons());
+        try testing.expectEqual(try rt.internKeyword(name), Runtime.consPtr(defaults).car);
+        defaults = Runtime.consPtr(defaults).cdr;
+    }
+    try testing.expectEqual(Value.nil, defaults);
+    const x = try rt.intern(rt.cl_user, "X");
+    cell.value = try rt.cons(x, Value.nil);
+    const items = try readAll(rt, rt.gpa, "#+x bad #+(:and cl-user::x (not x)) x #+zilisp bad", &diag);
+    try testing.expectEqual(x, Runtime.consPtr(items).car);
+    try testing.expectEqual(Value.nil, Runtime.consPtr(items).cdr);
+    try testing.expectError(error.ReaderError, readAll(rt, rt.gpa, "#+unknown-pkg::x x", &diag));
+    try testing.expectEqual(rt.cl_user, rt.currentPackage().?);
+    try testing.expectError(error.ReaderError, readAll(rt, rt.gpa, "#+(#:and x) x", &diag));
+    Runtime.consPtr(cell.value).cdr = cell.value;
+    try testing.expectError(error.ReaderError, readAll(rt, rt.gpa, "#+x x", &diag));
+    cell.value = Value.fromFixnum(5);
+    try testing.expectError(error.ReaderError, readAll(rt, rt.gpa, "#+(and) x", &diag));
+}
 
 test "vectors and lists of heap objects survive collection during reading (gc stress)" {
     const rt = try Runtime.create(testing.allocator);

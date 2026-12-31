@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記46） | 2026-12-31 | Phase 31 の段 2 と段 6：C の関数の呼び出し（§3.6）、`load`・`require`・`asdf` と、変数にした `*features*`（§8 の `load` の項目と Reader の表） |
 | 0.2（追記45） | 2026-12-31 | Phase 31 の設計（`docs/ffi.ja.md`）。Linux の配布物を glibc の動的リンクに変える決定（§1 のターゲットの表、§3.6、§16.2） |
 | 0.2（追記44） | 2026-12-31 | 標準入出力のハンドルの動作モード（Windows の非同期のパイプ。§11.2 の「スクリプトの終わり方」の次の項目） |
 | 0.2（追記43） | 2026-12-27 | Phase 30 の残り：ビットの欄、論理演算、浮動小数の分解と定数、配列の上限（§2.4）、大きな関数のネイティブ化（§7A.8） |
@@ -444,6 +445,7 @@ defer rt.roots.unregister(h);
   - **貸し出し中は、バッファを作り直す操作を禁止する。** 例：幅1の文字列に #xFF を超える文字を `setf` する（§2.5）、adjustable な配列の大きさを変える。禁止された操作を行うと、エラーを通知する。
   - C 側でバッファを長く保持する必要がある場合は、管理ヒープの外に複製したバッファを渡す（複製は呼び出し側で明示的に解放する）。
 - FFI の詳細設計（コールバックでの再入、別スレッドからの呼び出し：§6.1 の注意を参照）は `docs/ffi.ja.md` に書いた（Phase 31）。`with-borrowed-buffer` は、特殊化配列ができる Phase 42 で作る。
+- **C の関数の呼び出し**（Phase 31 の段 2）：`src/platform/ffi_loader.zig` がライブラリを開き、`src/platform/ffi_call.zig` が引数の置き場所を決めて呼ぶ。置き場所の計算は OS に依存しない関数で、どの OS の上でも 4 つの ABI を単体試験できる。型の変換は `src/primitives/ffi.zig`、`define-foreign-library`・`define-foreign-function` は `src/lisp/ffi.lisp`。ポインタは `object.ForeignPointer` で、GC はアドレスをたどらない。
 
 ### 3.7 診断
 
@@ -1127,7 +1129,7 @@ pub const Package = struct {
 - **マクロ**（`src/lisp/boot.lisp`）：`in-package`、`defpackage`（`:nicknames`・`:use`・`:shadow`・`:shadowing-import-from`・`:import-from`・`:intern`・`:export`・`:documentation`・`:size`・`:local-nicknames`。処理の順序は CLHS のとおり、shadow・shadowing-import-from、use、import-from・intern、export。知らないオプション、`:documentation`・`:size` の重複、`:shadow`・`:shadowing-import-from`・`:import-from`・`:intern` の名前の重なり、`:intern` と `:export` の重なりは program-error。既にあるパッケージには設定を足す）、`do-symbols`・`do-external-symbols`・`do-all-symbols`。`in-package` と `defpackage` は `(eval-when (:compile-toplevel :load-toplevel :execute) ...)` に展開するので、ファイル全体を先にコンパイルするとき（ネイティブ）にも、後のフォームを読む前にパッケージが切り替わる。
 - **名前の衝突**（CLHS 11.1.1.2.5）：`use-package`（同時に use するパッケージどうしも）、`export`（use しているパッケージに同名の別のシンボル）、`import`（同名の別のシンボルがアクセスできる）、`unintern`（シャドウイングシンボルを取り除くと、use している複数のパッケージの同名の外部シンボルが衝突する）。表を変える前にすべて調べ、あれば package-error（SBCL 2.6.7 は package-error の一種の name-conflict）。restart は condition の Phase 25 で加える。
 - **`delete-package`**：本体は `Runtime.deleted_packages` に移して残す（パッケージのオブジェクトが指したままでよいように）。ホームパッケージがそのパッケージのシンボルは、ホームを NIL にする。標準のパッケージと、ほかのパッケージが use しているパッケージは削除できない（package-error。SBCL は continue の restart で unuse してから削除する）。
-- **`load`**（`src/primitives/load.zig`）：ファイル（文字列。パス名は Phase 23）のフォームを1つ読むごとに評価する。読み込みの間 `*package*` を束縛する（ファイルの中の `in-package` は、読み込みが終われば元に戻る）。`:if-does-not-exist nil` ならファイルがなければ NIL。`:verbose`・`:print` を真にするのは未実装のエラー。エラーの種類 `file-error`・`reader-error`・`end-of-file` を加えた。
+- **`load`**（`src/primitives/load.zig`）：ファイル（文字列。パス名は Phase 23）のフォームを1つ読むごとに評価する。読み込みの間 `*package*` を束縛する（ファイルの中の `in-package` は、読み込みが終われば元に戻る）。`:if-does-not-exist nil` ならファイルがなければ NIL。エラーの種類 `file-error`・`reader-error`・`end-of-file` を加えた。Phase 31 で、`:verbose`・`:print`、`*load-pathname*`・`*load-truename*` の束縛、ストリームの今の位置からの読み込みに対応した。`require`・`provide` は `src/lisp/modules.lisp`、最小の `asdf` は `src/lisp/asdf.lisp`（初めて使うときに読み込む）。範囲は `docs/ffi.ja.md` §6。
 - **ネイティブバックエンド**：定数は、キーワードと uninterned 以外のシンボルをすべて「パッケージ::名前」の形で書く（`printer.qualify_all`。起動時の `*package*` や、まだ export していない順序によらず同じシンボルを読む）。起動時に定数を読むとき、まだ作られていないパッケージは仮のパッケージ（`Runtime.pending_packages`）にする（`ValueBuilder.create_packages`）。仮のパッケージはパッケージの一覧に入れないので、`find-package` などからは見えない（VM と同じく、`defpackage` の前の `find-package` は NIL）。同じ名前のパッケージを `make-package`・`defpackage` で作るときに、仮のパッケージを正式に登録して使う（Codex のレビュー P22 #1。コンパイル時と実行時の両方で `make-package` しても、名前は重複しない）。
 - **CL の書き方の注意**：ファイル全体を先にコンパイルする場合（ネイティブ・`compile-file`）、後のフォームの読み方を変える `load`・`use-package` などはトップレベルで `eval-when` に囲む必要がある（`defpackage`・`in-package` は展開が `eval-when` なので不要）。`print` の中など、トップレベルでない `defpackage` も、コンパイルの時点では実行されない。どれも SBCL の `compile-file` と同じ。
 - **Codex のレビュー P22 の修正**：#1 は上の仮のパッケージ。#2 ホームのないシンボルを既にあるパッケージへ `import` し直したときもホームを設定する。#3 `shadowing-import` はホームを変えない（SBCL と同じ）。#4 KEYWORD に `use-package` させるのは simple-error（SBCL と同じ）。#5 `NIL` もエスケープ付きの印字では、今のパッケージから見えなければ `COMMON-LISP:NIL` と修飾する（ローカルの別名があればそれ。ネイティブの定数は `COMMON-LISP::NIL`）。#6 `defpackage` の `:size` は負でない整数を1つ、`:documentation` は文字列を1つ（個数の誤りは program-error、文字列でなければ type-error。SBCL と同じ）。type-error を出す `ZILISP-SYSTEM::%TYPE-ERROR` を加えた。
@@ -1158,7 +1160,7 @@ pub const Package = struct {
 | 機能 | 扱い | 時期 |
 |---|---|---|
 | `#+` / `#-` | `*features*` に従う。読み飛ばす枝は `*read-suppress*` を真にして読む（存在しないパッケージ修飾や、読めない数の表記があってもエラーにしない。CLHS 2.4.8.17、`*read-suppress*`） | Phase 04 |
-| `*features*` | 起動時に `:zilisp`、`:common-lisp`、`:ansi-cl`（※名前は CLHS の慣例を確認して決める）、OS・CPU を表すキーワードを入れる。**クロスビルド（§16.2）では、ビルドする PC ではなく、ターゲットの OS・CPU を表す `*features*` で読む** | Phase 04、Phase 36 |
+| `*features*` | 起動時に `:zilisp`、`:common-lisp`、`:ansi-cl`（※名前は CLHS の慣例を確認して決める）、OS・CPU を表すキーワードを入れる。**クロスビルド（§16.2）では、ビルドする PC ではなく、ターゲットの OS・CPU を表す `*features*` で読む**。Phase 31 から変数で、Reader は機能式を判定するたびに今の値を読み、シンボルの同一性で比べる。`:ansi-cl` は入れない | Phase 04、Phase 31、Phase 36 |
 | `#.` | `*read-eval*` が真のときだけ評価する。偽のときは `reader-error` を通知する（CLHS `*read-eval*`） | Phase 24 |
 | `*read-eval*` の既定値 | 真（CLHS の既定値）。ただし、教材の自動収集（§12）では偽にして読む | Phase 02、Phase 24 |
 

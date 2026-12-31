@@ -35,12 +35,20 @@
   `ffloor`, `fceiling`, `ftruncate` and `fround`, the constants for the largest and smallest floats and the epsilons, and the
   array limit constants.
 - `zig build chain-check`, a tool that runs each chapter of the curriculum in sequence and compares every form with SBCL.
+- Calling C functions (package `zilisp-ffi`): `define-foreign-library` defines a library and `define-foreign-function` a function.
+  Up to 16 integers, floats, pointers and strings can be passed. On Linux it works only in the glibc build (`docs/ffi.md` §3).
+- The variable `*features*`. `#+` and `#-` use its current value each time they are read, and symbols other than keywords
+  (`#+cl-user::foo`) work too.
+- `:verbose` and `:print` of `load`, `*load-verbose*`, `*load-print*`, `*load-pathname*` and `*load-truename*`.
+- `require`, `provide`, `*modules*` and a minimal `asdf` (`defsystem`, `load-system`, `test-system`, `find-system` and so on;
+  `docs/ffi.md` §6.2 describes what is supported).
 
 ### Changed
 - Linux binaries for x86-64 and AArch64 now link dynamically against glibc 2.28 or later.
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during
   macro expansion) is now defined, and running that form signals a `program-error` (the same as SBCL). The position and the
   description are written to standard error at definition time.
+- `load` with an open stream now reads from the current position of the stream instead of the start of the file (the same as SBCL).
 
 ### Fixed
 - A large form with about 40 expressions, converted with `--emit-zig`, produced Zig code that did not compile.

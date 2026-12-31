@@ -774,6 +774,11 @@ pub fn pathnameMatchP(th: *Thread, args: []const Value) Value {
 pub fn probeFile(th: *Thread, args: []const Value) Value {
     const name = osName(th, args[0]) orelse return Value.unwind;
     defer th.rt.gpa.free(name);
+    return probeName(th, name);
+}
+
+/// 既に *default-pathname-defaults* を併合した名前を調べる。
+pub fn probeName(th: *Thread, name: []const u8) Value {
     const found = probe(th, name) orelse return Value.nil;
     defer th.rt.gpa.free(found.path);
     return fromOsPath(th.rt, found.path, found.dir) catch th.outOfMemory();

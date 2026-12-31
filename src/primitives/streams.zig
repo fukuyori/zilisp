@@ -69,7 +69,7 @@ pub const StreamState = struct {
     /// :if-exists :rename・:rename-and-delete で退避したファイル（gpa で確保）。閉じるときに使う
     backup: ?[]u8 = null,
     delete_backup: bool = false,
-    /// 開いた名前（:abort で元に戻すとき）
+    /// 開いた名前（入力では load、出力では :abort で元に戻すとき）
     path: ?[]u8 = null,
     /// pretty stream の状態（kind が .pretty。Phase 24）
     pretty: ?*pretty_mod.State = null,
@@ -94,6 +94,12 @@ pub fn kindOf(v: Value) StreamKind {
 fn stateOf(v: Value) ?*StreamState {
     const s = ptr(v).state;
     return if (s == 0) null else @ptrFromInt(s);
+}
+
+/// 入力ファイルを開いたときに既定値を併合した名前。ストリームを閉じるまで有効。
+pub fn inputPath(s: Value) ?[]const u8 {
+    if (kindOf(s) != .file) return null;
+    return (stateOf(s) orelse return null).path;
 }
 
 fn flags(v: Value) u8 {
@@ -1721,7 +1727,8 @@ pub fn open(th: *Thread, args: []const Value) Value {
     if (!keyargs.parse(th, args[1..], &.{ "DIRECTION", "ELEMENT-TYPE", "IF-EXISTS", "IF-DOES-NOT-EXIST", "EXTERNAL-FORMAT" }, &kv)) return Value.unwind;
     const p = pathnames.designator(th, args[0]) orelse return Value.unwind;
     const name = pathnames.osName(th, p) orelse return Value.unwind;
-    defer rt.gpa.free(name);
+    var keep_name = false;
+    defer if (!keep_name) rt.gpa.free(name);
     const io = rt.io orelse return th.signal(.unimplemented, "この環境ではファイルを開けません", args[0], Value.unbound);
 
     const dir: Direction = if (kv[0]) |d| blk: {
@@ -1781,6 +1788,8 @@ pub fn open(th: *Thread, args: []const Value) Value {
             };
             const st = stateOf(s).?;
             st.in_buf = text;
+            st.path = name;
+            keep_name = true;
             st.latin1 = latin1;
             return s;
         },

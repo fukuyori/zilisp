@@ -1,0 +1,8 @@
+(defvar *module-log* nil)
+(let ((*modules* nil))
+  (format t "~s~%" (list (provide :foo) (provide "FOO") (provide "foo") (provide #\X) *modules*))
+  (format t "~s~%" (require :foo "missing.lisp"))
+  (format t "~s~%" (require "demo" '("tests/load/first.lisp" #p"tests/load/second.lisp")))
+  (format t "~s~%" (require "demo" "missing.lisp"))
+  (format t "~s~%" (require "other" "tests/load/first.lisp"))
+  (format t "~s~%" (list *module-log* *modules*)))

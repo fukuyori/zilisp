@@ -1,0 +1,1 @@
+(push :first *module-log*)

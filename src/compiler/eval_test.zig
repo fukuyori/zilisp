@@ -13,6 +13,27 @@ const reader = @import("../reader/reader.zig");
 const vb = @import("../reader/value_builder.zig");
 const printer = @import("../printer/printer.zig");
 
+test "load binds pathnames and prints multiple values on a stream" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(list *load-pathname* *load-truename* *load-print* *load-verbose*
+        \\      (let ((*load-pathname* #p"outer") (*load-truename* #p"real"))
+        \\        (list (load (make-string-input-stream "(values *load-pathname* *load-truename*) (values) 42") :print t)
+        \\              (handler-case (load (make-string-input-stream "(error \"oops\")"))
+        \\                (error () (list (namestring *load-pathname*) (namestring *load-truename*)))))))
+    , "(NIL NIL NIL NIL (T (\"outer\" \"real\")))");
+    try testing.expectEqualStrings("; NIL, NIL\n; \n; 42\n", e.out.written());
+    var input: std.Io.Reader = .fixed("(setq *load-test-result*\n (list *load-pathname* *load-truename*))\n");
+    @import("../primitives/streams.zig").shareStdinReader(e.th, &input);
+    try expectValue(&e,
+        \\(defvar *load-test-result* :before)
+        \\(let ((*load-pathname* #p"outer") (*load-truename* #p"real"))
+        \\  (list (load *standard-input*) *load-test-result* (namestring *load-pathname*) (namestring *load-truename*)))
+    , "(T (NIL NIL) \"outer\" \"real\")");
+}
+
 test "CL-USER imports only the ZILISP exit functions" {
     var e: Env = undefined;
     try e.init();
@@ -3008,4 +3029,70 @@ test "deftype class bindings, slot writes, handlers and result types" {
         \\(deftype pair-of (a b) (list 'cons a b))
         \\(typep (cons 2 "hi") '(pair-of digit-9 letters))
     , "T");
+}
+
+test "ASDF reloads changed definitions, files and their dependents" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    const io = testing.io;
+    e.rt.io = io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = tmp.dir;
+    try dir.writeFile(io, .{ .sub_path = "sample.asd", .data =
+        \\(incf cl-user::*definitions*)
+        \\(defsystem "sample" :components ((:file "b" :depends-on ("a")) (:file "a") (:file "c")))
+        \\(defsystem "sample/tests")
+    });
+    for ([_][]const u8{ "a", "b", "c" }) |name| {
+        var buf: [32]u8 = undefined;
+        var code: [64]u8 = undefined;
+        try dir.writeFile(io, .{
+            .sub_path = try std.fmt.bufPrint(&buf, "{s}.lisp", .{name}),
+            .data = try std.fmt.bufPrint(&code, "(push :{s} cl-user::*seen*)", .{name}),
+        });
+    }
+    var buf: [512]u8 = undefined;
+    try expectValue(&e, try std.fmt.bufPrint(&buf,
+        \\(defvar *definitions* 0) (defvar *seen* nil)
+        \\(push #p".zig-cache/tmp/{s}/" asdf:*central-registry*)
+        \\(asdf:load-system :sample) (asdf:load-system :sample)
+        \\(list *definitions* *seen*)
+    , .{tmp.sub_path}), "(1 (:C :B :A))");
+    // 時計を待たず、過去の時刻を指定する。依存しない C は再ロードしない。
+    try changeDate(dir, "a.lisp");
+    try expectValue(&e, "(asdf:load-system :sample) *seen*", "(:B :A :C :B :A)");
+    try dir.writeFile(io, .{ .sub_path = "sample.asd", .data =
+        \\(incf cl-user::*definitions*)
+        \\(defsystem "sample" :version "2")
+    });
+    try changeDate(dir, "sample.asd");
+    try expectValue(&e,
+        \\(list (asdf:find-system "sample/tests" nil) (asdf:component-version (asdf:find-system :sample)) *definitions*)
+    , "(NIL \"2\" 2)");
+}
+
+fn changeDate(dir: std.Io.Dir, name: []const u8) !void {
+    const file = try dir.openFile(testing.io, name, .{ .mode = .read_write });
+    defer file.close(testing.io);
+    try file.setTimestamps(testing.io, .{ .modify_timestamp = .{ .new = .{ .nanoseconds = 1000000000 } } });
+}
+
+test "modules are case sensitive and ASDF stays lazy until first use" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(list (require :asdf) asdf::*loaded*
+        \\      (let ((*modules* nil))
+        \\        (provide :m) (provide "M") (provide "m")
+        \\        (require :m "missing.lisp") *modules*)
+        \\      *modules*)
+    , "(NIL NIL (\"m\" \"M\") (\"ASDF\"))");
+    try expectValue(&e,
+        \\(let ((lookup #'asdf:find-system))
+        \\  (asdf:defsystem :a :version "1")
+        \\  (list asdf::*loaded* (asdf:component-version (funcall lookup :a))))
+    , "(T \"1\")");
 }

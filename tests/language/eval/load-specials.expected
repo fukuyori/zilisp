@@ -1,0 +1,5 @@
+T
+("outer" "real")
+(T T T :EOF)
+(("load-outer.lsp" T) ("load-inner.lsp" T) ("load-bad.lsp" T) ("load-outer.lsp" T) ("load-inner.lsp" T) (NIL NIL))
+(T T "")

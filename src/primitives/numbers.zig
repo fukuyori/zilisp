@@ -118,7 +118,7 @@ fn intConst(v: Value, buf: *[2]usize) big.Const {
     return Runtime.bignumConst(v);
 }
 
-fn fromI128(th: *Thread, x: i128) Value {
+pub fn fromI128(th: *Thread, x: i128) Value {
     if (x >= std.math.minInt(i64) and x <= std.math.maxInt(i64)) {
         const i: i64 = @intCast(x);
         if (Value.fixnumFits(i)) return Value.fromFixnum(i);

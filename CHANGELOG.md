@@ -42,6 +42,11 @@
 - `:verbose` and `:print` of `load`, `*load-verbose*`, `*load-print*`, `*load-pathname*` and `*load-truename*`.
 - `require`, `provide`, `*modules*` and a minimal `asdf` (`defsystem`, `load-system`, `test-system`, `find-system` and so on;
   `docs/ffi.md` §6.2 describes what is supported).
+- OS functions (package `zilisp`): the environment variables `getenv` and `(setf getenv)`, `command-line-arguments`,
+  `current-directory`, and `run-program` to start child processes. Arguments for the script can follow `zilisp FILE` and
+  `--script FILE` (`docs/ffi.md` §5).
+- The standard functions `machine-type`, `machine-version`, `machine-instance`, `software-type`, `software-version`,
+  `lisp-implementation-type`, `lisp-implementation-version`, `short-site-name`, `long-site-name` and `user-homedir-pathname`.
 
 ### Changed
 - Linux binaries for x86-64 and AArch64 now link dynamically against glibc 2.28 or later.

@@ -153,7 +153,7 @@ GC のヒープの外に、数値などの生のデータだけを置く。Lisp 
 
 ## 5. OS の機能
 
-OS ごとの違いは `src/platform/` に置く。関数は `zilisp` パッケージに置く。
+OS ごとの違いは `src/platform/` に置く。標準関数は CL、環境と子プロセスの関数と条件は ZILISP で公開する。CL-USER に取り込むのは `exit` と `quit` だけで、`zilisp:getenv` などは修飾して使うか利用者が取り込む。
 
 | 分類 | 機能 |
 |---|---|
@@ -161,6 +161,12 @@ OS ごとの違いは `src/platform/` に置く。関数は `zilisp` パッケ�
 | 子プロセス | `run-program`（引数はリスト。シェルを通さない。標準入出力の受け渡し、終了コード、時間制限） |
 | 標準の関数 | `machine-type`・`machine-version`・`machine-instance`、`software-type`・`software-version`、`lisp-implementation-type`・`lisp-implementation-version`、`short-site-name`・`long-site-name`、`user-homedir-pathname` |
 | ソケット | TCP の接続・待ち受け・文字とバイトのストリーム。デバッガの段階 4（`debugger-requirements.ja.md` §5）と Phase 32 が使う |
+
+- `getenv` は変数がなければ NIL。NIL の設定で削除する。空の名前、`=` や NUL を含む名前はエラー。Windows は UTF-16 で名前の大小を区別しない。空の値は OS と子では空文字列、Windows の CRT では削除扱い。
+- `command-line-arguments` は `FILE` または `--script FILE` の後ろの文字列のリスト。ネイティブ版は実行ファイル名と先頭の `--gc-stress`、その直後または先頭の区切り `--` を除く。その他の起動方法では NIL。
+- `current-directory` は実際の作業ディレクトリのパス名。設定時に OS と現在の束縛の `*default-pathname-defaults*` を更新する。後者だけを変更しても OS には影響しない。ホームは Windows の USERPROFILE、他は HOME の絶対パス。機種の版とサイト名は NIL。
+- `(run-program program arguments &key input output error directory environment timeout)` は直接起動する。相対パスは親の作業ディレクトリを基準に絶対パスにし、`argv[0]` には指定した文字列を渡す。Windows で名前だけを指定すると、子の PATH の絶対パスだけを順に探す。PATH がなければシステムディレクトリだけを探す。末尾の空白やピリオドを含め .bat と .cmd は拒否し、.exe と .com 以外の名前には .exe を補う。`:directory` は子の作業場所。`:environment` は `(("名前" . "値") ...)` で継承した環境に追加・上書きし、先頭に `:replace` を置くと全置換する。
+- 入出力は既定の NIL で空入力・出力破棄、`:inherit` で継承。入力は文字列、出力とエラーは `:string` で取得、エラーは `:output` で標準出力に合流できる。文字列は UTF-8 で、不正な出力の取得はエラー。終了コード（シグナルなら負の番号）、標準出力、標準エラーの順に返し、取得しない値は NIL。`:timeout` は秒数（非負の実数、NIL は無制限）。超過時は子を終了・回収し `zilisp:program-timeout` を通知する。終了させるのは直接起動した子だけで、その子が起動したプロセスは残る。
 
 ## 6. ロード
 

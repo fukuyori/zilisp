@@ -84,6 +84,19 @@ pub fn build(b: *std.Build) void {
     const install_ffi = b.addInstallFile(ffi_lib.getEmittedBin(), b.fmt("ffi/{s}", .{ffi_lib.out_filename}));
     b.step("ffi-test-lib", "Build the shared library for FFI tests").dependOn(&install_ffi.step);
 
+    // run-program の子も本体と同じ対象で作り、シェルや外部コマンドに依存せずに試験する。
+    const os_child = b.addExecutable(.{
+        .name = "zilisp_os_child",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/os/child.zig"),
+            .target = target,
+            .link_libc = linkLibC(target),
+            .optimize = optimize,
+        }),
+    });
+    const install_child = b.addInstallFile(os_child.getEmittedBin(), b.fmt("ffi/{s}", .{os_child.out_filename}));
+    b.step("os-test-child", "Build the child executable for run-program tests").dependOn(&install_child.step);
+
     // 言語試験：tests/language/*.lisp を zilisp で実行し、*.expected と比べる
     const lang_test_exe = b.addExecutable(.{
         .name = "zilisp-lang-test",
@@ -95,6 +108,7 @@ pub fn build(b: *std.Build) void {
     });
     const run_lang_test = b.addRunArtifact(lang_test_exe);
     run_lang_test.step.dependOn(&install_ffi.step);
+    run_lang_test.step.dependOn(&install_child.step);
     run_lang_test.addArtifactArg(exe);
     run_lang_test.addArg("tests/language");
     run_lang_test.has_side_effects = true;
@@ -123,6 +137,7 @@ pub fn build(b: *std.Build) void {
     });
     const run_native_test = b.addRunArtifact(native_test_exe);
     run_native_test.step.dependOn(&install_ffi.step);
+    run_native_test.step.dependOn(&install_child.step);
     run_native_test.addArtifactArg(exe);
     run_native_test.addArg(b.graph.zig_exe);
     run_native_test.addArg("tests/language/eval");

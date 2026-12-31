@@ -405,9 +405,10 @@ pub fn runProgram(init: std.process.Init, prog: *const Program) !u8 {
     rt.io = io;
     // --gc-stress：確保のたびに GC を行う（生成したコードの局所変数の値が保守的な走査で守られているかの試験。§3.7）
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    for (args[1..]) |a| {
-        if (std.mem.eql(u8, a, "--gc-stress")) rt.heap.stress = true;
-    }
+    @import("../platform/environment.zig").init(init.environ_map);
+    const options = @import("../cli/args.zig").parseNative(args);
+    rt.heap.stress = options.gc_stress;
+    rt.script_args = options.script_args;
     const th = try Thread.create(rt, stdout, .{});
     defer th.destroy();
     try buildConstants(th, prog);

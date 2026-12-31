@@ -38,6 +38,11 @@
 - `load` の `:verbose`・`:print` と `*load-verbose*`・`*load-print*`、`*load-pathname*`・`*load-truename*`。
 - `require`・`provide`・`*modules*` と、最小の `asdf`（`defsystem`・`load-system`・`test-system`・`find-system` など。
   対応する範囲は `docs/ffi.ja.md` §6.2）。
+- OS の機能（パッケージ `zilisp`）：環境変数 `getenv`・`(setf getenv)`、`command-line-arguments`、`current-directory`、
+  子プロセスの起動 `run-program`。`zilisp FILE` と `--script FILE` の後ろに、スクリプトへの引数を書ける
+  （`docs/ffi.ja.md` §5）。
+- 標準の関数 `machine-type`・`machine-version`・`machine-instance`・`software-type`・`software-version`・
+  `lisp-implementation-type`・`lisp-implementation-version`・`short-site-name`・`long-site-name`・`user-homedir-pathname`。
 
 ### Changed
 - Linux（x86-64・AArch64）の配布物を glibc 2.28 以降に動的リンクするようにした。

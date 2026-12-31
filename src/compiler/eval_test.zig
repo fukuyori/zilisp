@@ -42,8 +42,10 @@ test "CL-USER imports only the ZILISP exit functions" {
         \\(list (eq 'exit 'zilisp:exit) (eq 'quit 'zilisp:quit)
         \\      (nth-value 1 (find-symbol "EXIT" :cl-user))
         \\      (nth-value 1 (find-symbol "QUIT" :cl-user))
+        \\      (find-symbol "GETENV" :cl-user)
+        \\      (find-symbol "RUN-PROGRAM" :cl-user)
         \\      (member (find-package :zilisp) (package-use-list :cl-user)))
-    , "(T T :INTERNAL :INTERNAL NIL)");
+    , "(T T :INTERNAL :INTERNAL NIL NIL NIL)");
 }
 
 const Env = struct {

@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 47) | 2026-12-31 | Stage 5 of Phase 31: environment variables, child processes and other OS functions (§3.6). Command-line arguments are read with a function, not a variable (the startup steps of native programs in §16) |
 | 0.2 (addendum 46) | 2026-12-31 | Stages 2 and 6 of Phase 31: calling C functions (§3.6), `load`, `require` and `asdf`, and `*features*` as a variable (the `load` item and the reader table) |
 | 0.2 (addendum 45) | 2026-12-31 | Design of Phase 31 (`docs/ffi.md`). Decision to link the Linux distribution dynamically with glibc (target table of §1, §3.6, §16.2) |
 | 0.2 (addendum 44) | 2026-12-31 | I/O mode of the standard handles (asynchronous pipes on Windows; the item after "How scripts end") |
@@ -610,6 +611,10 @@ defer rt.roots.unregister(h);
   - If the C side needs to hold the buffer for a long time, pass a copy of the buffer outside the managed heap (the caller frees the copy explicitly).
 - The detailed FFI design (reentry from callbacks, calls from other threads: see the note in §6.1) is written separately as `docs/ffi.md` in Phase 31.
 - **Calling C functions** (stage 2 of Phase 31): `src/platform/ffi_loader.zig` opens libraries, and `src/platform/ffi_call.zig` decides where each argument goes and makes the call. The placement is computed by functions that do not depend on the OS, so all four ABIs can be unit-tested on any OS. Types are converted in `src/primitives/ffi.zig`; `define-foreign-library` and `define-foreign-function` are in `src/lisp/ffi.lisp`. Pointers are `object.ForeignPointer`, and the GC does not follow their addresses.
+- **OS functions** (stage 5 of Phase 31; specified in `docs/ffi.md` §5): environment variables and the working directory are in `src/platform/environment.zig`, child processes in `src/platform/program.zig`, conversion to and from Lisp values in `src/primitives/os.zig`, and the public functions in `src/lisp/os.lisp`.
+  - Changes to environment variables are visible both to the OS and to C libraries. On Windows, the copies kept by the loaded CRTs (`ucrtbase.dll` and `msvcrt.dll`) are updated too. Linux without libc (the musl build) has no API for changing them, so the table received at startup is used.
+  - Standard output and standard error of a child are read concurrently while its input is written (reading only one of them would block the child once the other pipe is full).
+  - On Windows, `CreateProcessW` is called directly and the inherited handles are limited. Only empty arguments and arguments containing spaces, tabs, newlines or quotes are quoted, because programs such as `cmd.exe` parse the command line by their own rules. Linux uses `fork` and `execve`; macOS uses the process functions of the standard library.
 
 ### 3.7 Diagnostics
 
@@ -1741,7 +1746,7 @@ zilisp build --manifest zilisp.toml
 1. Initialize the runtime (steps 1–6 of §11.1).
 2. Initialize the standard library (native code).
 3. Initialize the application modules in manifest order (run their top-level forms).
-4. Call the `entry` function (for example `app:main`) with no arguments. Command-line arguments are available in `zilisp:*command-line-arguments*` (a list of strings).
+4. Call the `entry` function (for example `app:main`) with no arguments. Command-line arguments are available from `(zilisp:command-line-arguments)` (a list of strings).
 5. On normal return, flush the streams and exit with exit code 0. `(zilisp:exit :code n)` returns an arbitrary exit code (§6.4; a signed 32-bit value. Outside Windows, the OS returns only the low 8 bits). Unhandled errors follow §9.4 (exit code 1).
 
 **Startup time measures (J1)**: in steps 2 and 3, the top-level forms are re-run to create packages, symbols, classes and global variables. In Phase 36 we measure startup time; if it is slow, then **for the standard library only (step 2)**, we switch to a method that serializes the initialized state (packages, symbols, constants, class tables, etc.) into a byte sequence, embeds it in the executable, and restores it at startup. Janet embeds the standard library environment as a byte sequence (a C array) and restores it at startup (`src/boot/boot.janet` lines 5396–5404, `src/core/corelib.c` lines 1400–1418, `src/core/marsh.c`). Because functions are native code, the byte sequence holds only the entry names (or numbers), which are looked up in a table at restore time.

@@ -247,6 +247,7 @@ pub const Runtime = struct {
     package_sym: Value = Value.nil,
     /// GC の停止時間の計測に使う（null なら計測しない）
     io: ?std.Io = null,
+    script_args: []const [:0]const u8 = &.{},
     /// GC の保守的走査の範囲の上端（0 なら OS から取得する。試験で明示的に設定する）
     stack_top: usize = 0,
     /// よく使う CL のシンボル

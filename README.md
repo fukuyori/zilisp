@@ -99,7 +99,7 @@ optionally add Zilisp to `PATH`.
 
 ```
 zilisp                  start the REPL (ends at end of input)
-zilisp FILE             evaluate the forms in FILE (same as --script FILE)
+zilisp FILE [ARG ...]   evaluate the forms in FILE (same as --script FILE); ARG is passed to the script
 zilisp --script FILE    evaluate FILE; stop at the first error with exit code 1
 zilisp --eval TEXT      evaluate the forms in TEXT (values are not printed)
 zilisp --load FILE      evaluate FILE, then start the REPL

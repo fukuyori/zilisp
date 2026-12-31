@@ -30,6 +30,7 @@ const time_mod = @import("time.zig");
 const structures = @import("structures.zig");
 const clos = @import("clos.zig");
 const generic = @import("generic.zig");
+const os = @import("os.zig");
 const ffi = @import("ffi.zig");
 
 const any = function.any_args;
@@ -522,6 +523,11 @@ pub const table = [_]Entry{
 
 /// ZILISP-SYSTEM パッケージのプリミティブ（コンパイラが展開先として使う内部の関数）
 pub const sys_table = [_]Entry{
+    .{ .name = "%GETENV", .impl = os.getenv, .min = 1, .max = 2 },
+    .{ .name = "%CURRENT-DIRECTORY", .impl = os.currentDirectory, .min = 0, .max = 1 },
+    .{ .name = "%COMMAND-LINE-ARGUMENTS", .impl = os.arguments, .min = 0, .max = 0 },
+    .{ .name = "%RUN-PROGRAM", .impl = os.runProgram, .min = 8, .max = 8 },
+    .{ .name = "%OS-INFO", .impl = os.info, .min = 1, .max = 1 },
     .{ .name = "%FFI-OPEN", .impl = ffi.open, .min = 1, .max = 1 },
     .{ .name = "%FFI-LOOKUP", .impl = ffi.lookup, .min = 2, .max = 2 },
     .{ .name = "%FFI-CHECK", .impl = ffi.check, .min = 1, .max = 1 },

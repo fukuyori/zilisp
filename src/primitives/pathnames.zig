@@ -349,7 +349,7 @@ pub fn osName(th: *Thread, v: Value) ?[]u8 {
 }
 
 /// OS の絶対パス（UTF-8）をパス名にする。dir なら末尾を / にする（SBCL の probe-file と同じ）
-fn fromOsPath(rt: *Runtime, path: []const u8, dir: bool) RtError!Value {
+pub fn fromOsPath(rt: *Runtime, path: []const u8, dir: bool) RtError!Value {
     var buf: std.ArrayList(u8) = .empty;
     defer buf.deinit(rt.gpa);
     for (path) |c| try buf.append(rt.gpa, if (windows and c == '\\') '/' else c);

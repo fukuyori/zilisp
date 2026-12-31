@@ -58,6 +58,12 @@ Zig を更新したときは、この照合をやり直す（`docs/version-updat
 | 子プロセス | `std.process.run(gpa, io, .{ .argv = ... })` → `.term`（`.exited => code`）、`.stdout`、`.stderr` | `lib/std/process.zig` 470〜507行目 | Phase 02 の言語試験の実行器で使用 |
 | 書き出し先を確保する Writer | `std.Io.Writer.Allocating.init(gpa)`、`.writer`、`.written()`、`.toOwnedSlice()` | `lib/std/Io/Writer.zig` 2644行目 | |
 
+### OS の機能（Phase 31）
+
+- `std.process.currentPathAlloc(io, gpa)` と `setCurrentPath(io, path)` はプロセスの作業場所を扱う。Windows の `Environ{ .block = .global }` は現在の環境を参照し、`Environ.Map` のキーは大小を区別しない。libc の `setenv` で環境の配列が移動するため、子に渡すたびに取り直す。libc のない Linux では `init.environ_map` を使う。
+- `std.Io.Select.concurrent` で入力・両出力・期限を並行して待つ。エラー時は同期パイプの待ちを解くため、`cancelDiscard` の前に子を終了・回収する。`Io.Threaded` の POSIX 版の kill は TERM を使うので強制終了には KILL を使う。
+- macOS の `std.process.spawn` は fd 0、1、2 の順に複製するため、`.stderr = .{ .file = .stdout() }` で合流できる。Linux では exec 失敗時も親でパイプを閉じて wait できるよう `std.os.linux` を使う。Windows では PATHEXT によるバッチファイルの選択を避け、`CreateProcessW` に実行ファイルを明示する。
+
 ## 2. 言語機能
 
 | 機能 | 結果 | 詳細設計の箇所 |

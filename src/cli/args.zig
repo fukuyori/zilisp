@@ -32,6 +32,7 @@ pub const Options = struct {
     gc_stress: bool = false,
     /// 終了時に GC の統計を標準エラー出力に表示する
     gc_stats: bool = false,
+    script_args: []const [:0]const u8 = &.{},
 };
 
 pub const Parsed = struct {
@@ -50,7 +51,21 @@ pub fn parse(args: []const [:0]const u8) Parsed {
             options.gc_stats = true;
         } else break;
     }
-    return .{ .options = options, .command = parseCommand(args[i..]) };
+    const command = parseCommand(args[i..]);
+    if (command == .script) {
+        const skip: usize = if (eql(args[i], "--script")) 2 else 1;
+        options.script_args = args[i + skip ..];
+    }
+    return .{ .options = options, .command = command };
+}
+
+/// ネイティブ版は先頭だけを処理系のオプションとする。-- の後はすべて利用者の引数。
+pub fn parseNative(args: []const [:0]const u8) Options {
+    var i: usize = 1;
+    while (i < args.len and eql(args[i], "--gc-stress")) : (i += 1) {}
+    const stress = i > 1;
+    if (i < args.len and eql(args[i], "--")) i += 1;
+    return .{ .gc_stress = stress, .script_args = args[i..] };
 }
 
 fn parseCommand(rest: []const [:0]const u8) Command {
@@ -65,15 +80,14 @@ fn parseCommand(rest: []const [:0]const u8) Command {
     }
     if (eql(first, "--read") or eql(first, "--script") or eql(first, "--eval") or eql(first, "--load")) {
         if (rest.len < 2) return .{ .missing_argument = first };
-        if (rest.len > 2) return .{ .unsupported = rest[2] };
+        if (rest.len > 2 and !eql(first, "--script")) return .{ .unsupported = rest[2] };
         if (eql(first, "--read")) return .{ .read = rest[1] };
         if (eql(first, "--script")) return .{ .script = rest[1] };
         if (eql(first, "--eval")) return .{ .eval = rest[1] };
         return .{ .load = rest[1] };
     }
-    // オプションでない最初の引数はソースのファイル（後ろの引数は、スクリプトへの引数として Phase 31 で扱う）
+    // オプションでない最初の引数はソースのファイル。後続はすべてスクリプトの引数。
     if (first.len > 0 and first[0] != '-') {
-        if (rest.len > 1) return .{ .unsupported = rest[1] };
         return .{ .script = first };
     }
     return .{ .unsupported = first };
@@ -116,5 +130,24 @@ test "script, eval, load" {
 
 test "unsupported" {
     try std.testing.expectEqualStrings("--build", parse(&.{ "zilisp", "--build" }).command.unsupported);
-    try std.testing.expectEqualStrings("b.lisp", parse(&.{ "zilisp", "a.lisp", "b.lisp" }).command.unsupported);
+    try std.testing.expectEqualStrings("b", parse(&.{ "zilisp", "--eval", "a", "b" }).command.unsupported);
+}
+
+test "script arguments" {
+    try std.testing.expectEqualStrings("b.lisp", parse(&.{ "zilisp", "a.lisp", "b.lisp" }).options.script_args[0]);
+    const p = parse(&.{ "zilisp", "--gc-stress", "--script", "a", "", "--help" });
+    try std.testing.expectEqualStrings("", p.options.script_args[0]);
+    try std.testing.expectEqualStrings("--help", p.options.script_args[1]);
+}
+
+test "native arguments" {
+    const p = parseNative(&.{ "prog", "--gc-stress", "--", "", "日本" });
+    try std.testing.expect(p.gc_stress);
+    try std.testing.expectEqualStrings("", p.script_args[0]);
+    try std.testing.expectEqualStrings("日本", p.script_args[1]);
+    for ([_][:0]const u8{ "--", "arg" }) |first| {
+        const q = parseNative(&.{ "prog", first, "--gc-stress" });
+        try std.testing.expect(!q.gc_stress);
+        try std.testing.expectEqualStrings("--gc-stress", q.script_args[q.script_args.len - 1]);
+    }
 }

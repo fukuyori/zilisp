@@ -33,6 +33,7 @@ pub const Session = struct {
         const rt = try Runtime.create(gpa);
         errdefer rt.destroy();
         rt.io = io;
+        rt.script_args = options.script_args;
         const th = try Thread.create(rt, out, .{});
         rt.heap.stress = options.gc_stress;
         return .{ .rt = rt, .th = th, .options = options };

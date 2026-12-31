@@ -153,7 +153,7 @@ Only raw data such as numbers is placed outside the GC heap. Lisp objects cannot
 
 ## 5. OS functions
 
-Differences between the OSes are kept in `src/platform/`. The functions are in the `zilisp` package.
+OS-specific code lives in `src/platform/`. Standard functions belong to CL. ZILISP exports the environment and process functions and condition. CL-USER imports only `exit` and `quit`. Use qualified names such as `zilisp:getenv` or import them explicitly.
 
 | Group | Functions |
 |---|---|
@@ -161,6 +161,12 @@ Differences between the OSes are kept in `src/platform/`. The functions are in t
 | Child processes | `run-program` (arguments as a list, no shell; passing standard input and output, exit code, time limit) |
 | Standard functions | `machine-type`, `machine-version`, `machine-instance`, `software-type`, `software-version`, `lisp-implementation-type`, `lisp-implementation-version`, `short-site-name`, `long-site-name`, `user-homedir-pathname` |
 | Sockets | TCP connect and listen, character and byte streams. Used by stage 4 of the debugger (`debugger-requirements.md` §5) and Phase 32 |
+
+- `getenv` returns NIL for a missing variable. Setting NIL deletes it. Empty names and names containing `=` or NUL are errors. Windows uses UTF-16 and case-insensitive names. Empty values remain empty in Windows and its child processes, but the Windows CRT treats them as deletions.
+- `command-line-arguments` lists the strings after `FILE` or `--script FILE`. Native executables strip the executable name, leading `--gc-stress` options and an optional `--` separator. Other invocation modes return NIL.
+- `current-directory` returns the OS working directory as a pathname. Setting it updates the OS and the current binding of `*default-pathname-defaults*`. Changing that binding alone leaves the OS directory intact. Home uses an absolute USERPROFILE on Windows or HOME elsewhere. Machine version and site names return NIL.
+- `(run-program program arguments &key input output error directory environment timeout)` launches directly. Relative executable paths become absolute using the parent's working directory. `argv[0]` retains the original string. On Windows, bare names are searched in absolute directories on the child's PATH in order. Only an absent PATH triggers a search of the system directory alone. Windows rejects .bat and .cmd even with trailing spaces or periods and appends .exe to other names unless they end in .exe or .com. `:directory` sets the child's working directory. For `:environment`, `(("name" . "value") ...)` adds or overrides inherited entries. Prepend `:replace` to replace the entire environment.
+- NIL (default) supplies empty input or discards output. Use `:inherit` to inherit a stream, a string for input, `:string` to capture either output, or `:error :output` to merge stderr into stdout. Strings use UTF-8. Invalid captured bytes signal an error. The three values are exit code (negative signal number on signal death), stdout and stderr, with NIL for uncaptured streams. `:timeout` takes nonnegative real seconds or NIL for no limit. On expiry, the runtime terminates and reaps the child and signals `zilisp:program-timeout`. Only the direct child is terminated; processes started by that child keep running.
 
 ## 6. Loading
 

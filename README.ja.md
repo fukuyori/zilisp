@@ -92,7 +92,7 @@ Zilisp を加えます。
 
 ```
 zilisp                  REPL を始める（入力が終われば終わる）
-zilisp FILE             FILE のフォームを順に評価する（--script FILE と同じ）
+zilisp FILE [ARG ...]   FILE のフォームを順に評価する（--script FILE と同じ）。ARG はスクリプトへの引数
 zilisp --script FILE    FILE のフォームを順に評価する。エラーで止まり、終了コード 1
 zilisp --eval TEXT      TEXT のフォームを順に評価する（値は印字しない）
 zilisp --load FILE      FILE を評価してから REPL を始める

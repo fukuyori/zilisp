@@ -42,6 +42,7 @@ pub fn main(init: std.process.Init) !u8 {
     const stderr = &stderr_file_writer.interface;
 
     const ctx: Context = .{ .gpa = init.gpa, .io = io };
+    @import("platform/environment.zig").init(init.environ_map);
     const parsed = args_mod.parse(args);
     const code = run(ctx, parsed.options, parsed.command, stdout, stderr) catch |err| {
         stderr.print("zilisp: 出力に失敗しました: {t}\n", .{err}) catch {};
@@ -102,8 +103,8 @@ pub fn printHelp(w: *Io.Writer) Io.Writer.Error!void {
         \\
         \\使い方:
         \\  zilisp                  REPL を始める（入力が終われば終わる）
-        \\  zilisp FILE             FILE のフォームを順に評価する（--script FILE と同じ）
-        \\  zilisp --script FILE    FILE のフォームを順に評価する。エラーで止まり、終了コード 1
+        \\  zilisp FILE [ARG ...]   FILE のフォームを順に評価する（--script FILE と同じ）
+        \\  zilisp --script FILE [ARG ...]  FILE のフォームを順に評価する。エラーで止まり、終了コード 1
         \\  zilisp --eval TEXT      TEXT のフォームを順に評価する（値は印字しない）
         \\  zilisp --load FILE      FILE を評価してから REPL を始める
         \\  zilisp --version, -v    バージョンを表示する
@@ -162,6 +163,8 @@ test {
     _ = @import("printer/printer.zig");
     _ = @import("support/os_memory.zig");
     _ = @import("platform/ffi_call.zig");
+    _ = @import("platform/environment.zig");
+    _ = @import("platform/program.zig");
     _ = @import("support/std_handles.zig");
     _ = @import("runtime/roots.zig");
     _ = @import("runtime/gc.zig");

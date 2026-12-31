@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 45) | 2026-12-31 | Design of Phase 31 (`docs/ffi.md`). Decision to link the Linux distribution dynamically with glibc (target table of §1, §3.6, §16.2) |
 | 0.2 (addendum 44) | 2026-12-31 | I/O mode of the standard handles (asynchronous pipes on Windows; the item after "How scripts end") |
 | 0.2 (addendum 43) | 2026-12-27 | Rest of Phase 30: byte fields, logical operations, float decoding and constants, array limits (§2.4), native compilation of large functions (§7A.8) |
 | 0.2 (addendum 42) | 2026-12-27 | Comparison that runs each chapter of the curriculum in sequence (`zig build chain-check`), and the acceptance results of Phase 30 (§13.1) |
@@ -110,7 +111,7 @@
 | Class | Target (Zig notation, to be verified) | Role |
 |---|---|---|
 | Primary | `x86_64-windows` | Development machine. All tests and benchmarks run every time |
-| Primary | `x86_64-linux` (musl static linking as the first option) | Run on CI/WSL |
+| Primary | `x86_64-linux` (dynamically linked with glibc 2.28 or later; decided 2026-12-31, changed in Phase 31; statically linked with musl until then) | Run on CI/WSL |
 | Primary | `aarch64-macos` | Tests on real hardware are done before release |
 | Secondary | `x86_64-macos`, `aarch64-linux`, `aarch64-windows` | Only cross-build success is reported. Operation on real hardware is reported separately |
 
@@ -280,7 +281,7 @@ pub const ObjHeader = packed struct(u64) {
 - **Array limits**: `array-dimension-limit`, `array-rank-limit` and `array-total-size-limit` are 2³² (the length in the header is a `u32`).
 - **`rationalize`** (Phase 30): finds the rational with the smallest denominator in the (open) interval that rounds to the float, by continued fraction expansion.
 - **Random numbers** (Phase 30, tque #3937): `object.RandomState` holds the 256-bit state of xoshiro256++. `*random-state*` starts from a fixed seed, so every run gives the same sequence (the same policy as SBCL; the values differ). `(make-random-state t)` takes its state from the OS. Integers are made without bias, and floats are always less than the argument. It is written as `#S(COMMON-LISP:RANDOM-STATE …)` (the four words of the state), which Zilisp can read back.
-- **Differences from SBCL 2.6.7**: fixnums are 62 bits (63 in SBCL; `most-positive-fixnum` differs). Transcendental functions use Zig's implementations (`@exp` and so on), so the last bit of a double-float may differ (for example `(exp 1d0)` is `2.718281828459045d0` in SBCL and `2.7182818284590455d0` in Zilisp; both are within 1 ulp. Presumably CLHS does not specify the accuracy of floating-point results of transcendental functions; this has not been verified against the CLHS text). Recorded in `tests/differential/impl-dependent.toml`.
+- **Differences from SBCL 2.6.7**: fixnums are 62 bits (63 in SBCL; `most-positive-fixnum` differs). Transcendental functions use Zig's implementations (`@exp` and so on), so the last bit of a double-float may differ (for example `(exp 1d0)` is `2.718281828459045d0` in SBCL and `2.7182818284590455d0` in Zilisp; both are within 1 ulp. Presumably CLHS does not specify the accuracy of floating-point results of transcendental functions; comparison with the CLHS text is tque #4590). Recorded in `tests/differential/impl-dependent.toml`.
 - Tests: 192 cases compared with SBCL 2.6.7 (also under GC stress, and natively in `number-cases.lisp`), the fixnum boundary, read/print round trips, `eql` and hash tables, and error kinds. Language test `numbers.lisp` (and a gc-stress version).
 
 **Phase 21 implementation (general arrays)**
@@ -462,7 +463,7 @@ Decided on 2026-11-10: structures are represented by a dedicated object (slots p
   - When printing without the pretty printer, printing from inside a Lisp print function (the slot values of structures and conditions, printing inside a `:print-function`) went back to the Zig printer and lost the depth (`*print-level*`) and the sharing table (`*print-circle*`). While `th.pp_level` is 1 or more or `th.pp_circle` is set (`streams.inLispPrinter`), values that are only lists are also written through the pretty printer path (`emitPrinted`, `printTo`, `format`'s `printed`).
   - `(:conc-name "")` interns the accessor names in the current package. Only `(:conc-name nil)` (and no argument) uses the slot symbols themselves.
   - `(:print-function nil)` and `(:print-object nil)` bring back the `#S(…)` form, like no argument (they expanded into `(function nil)` and failed).
-  - Overriding the same slot twice in `:include` is an error. A bare symbol as an `:include` override (`(:include base x)`) is accepted (SBCL 2.6.7 rejects it; the CLHS syntax reads as allowing a symbol for a slot-description. Not checked against the original text).
+  - Overriding the same slot twice in `:include` is an error. A bare symbol as an `:include` override (`(:include base x)`) is accepted (SBCL 2.6.7 rejects it; the CLHS syntax reads as allowing a symbol for a slot-description. Comparison with the original text is tque #4590).
 - **Codex review fixes (Phase 26, third round)**, 2 issues (both checked against SBCL 2.6.7):
   - `th.skip_slot_type_check` applies to the whole thread, so while the constructor of a circular `#S` was running, the type checks of other structures made by initforms, of `setf` inside initforms and of another `#S` read inside an initform were skipped too. Only checks whose value contains a `#n=` placeholder are skipped now (`sysCheckSlotType` looks into the value with `containsPlaceholder`; values made by initforms contain no placeholder, so they are checked as usual).
   - When the pretty printer path hands an atom to the Zig printer (`outputUgly` in `pprint.zig`), the Zig printer counts depth from 0, so it is given `*print-level*` minus the current depth (`th.pp_level`). A multi-dimensional character array is written with its contents there, so inside a structure or list it was written one level too deep (`#S(BOX :X #2A(# #))`; SBCL prints `#S(BOX :X #2A#)`).
@@ -1177,7 +1178,7 @@ Survey conditions: the license is compatible with MIT, it supports x86-64 and AA
 |---|---|---|---|---|
 | MIR (vnmakarov/mir) | MIT | **No official statement of support** | None | Rejected because it does not satisfy the condition on Windows, the primary target |
 | libgccjit (used by Emacs native compilation) | GPL (GCC) | Works with MinGW. File names are ANSI only (Emacs `src/comp.c` lines 4795–4815) | **gcc and binutils (`as`, `ld`)** (Emacs `doc/lispref/compile.texi` lines 761–763). Output is a DLL | Rejected because of the license and the need for external tools |
-| LLVM JIT (ORC; used by Clasp: `src/llvmo/runtimeJit.cc`) | Understood to be Apache 2.0 (with LLVM exception) (not verified) | Supported | Links the LLVM libraries (the executable becomes larger; size to be verified) | Future candidate for speeding up `eval` inside a distributed executable |
+| LLVM JIT (ORC; used by Clasp: `src/llvmo/runtimeJit.cc`) | Understood to be Apache 2.0 (with LLVM exception) (to be checked: tque #4591) | Supported | Links the LLVM libraries (the executable becomes larger; size to be verified) | Future candidate for speeding up `eval` inside a distributed executable |
 | **(4) Build a DLL with Zig in the background (adopted)** | — | Supported | **Zig** (present in a development environment with the SDK installed) | **Adopted as the first choice** because it needs no new external library and runs on all three OSes |
 
 **Method (4)** (based on Clasp's auto-compile thread `src/lisp/kernel/cleavir/auto-compile.lisp` and Emacs's asynchronous native compilation `lisp/emacs-lisp/comp-run.el`)
@@ -1227,7 +1228,7 @@ Survey conditions: the license is compatible with MIT, it supports x86-64 and AA
 
 ### 7A.8 Phase 12 implementation (minimal native backend)
 
-- `src/native/emit.zig`: generates Zig source from Core IR. It creates one generic entry (`Entry`, `callconv(.c)`) function per lambda, and one function with no arguments per top-level form. Function names are `@"lisp:name:number"` (C1 of §7A.5: confirmed that Lisp names can be used as identifiers as they are; display in debuggers and linkers is not verified).
+- `src/native/emit.zig`: generates Zig source from Core IR. It creates one generic entry (`Entry`, `callconv(.c)`) function per lambda, and one function with no arguments per top-level form. Function names are `@"lisp:name:number"` (C1 of §7A.5: confirmed that Lisp names can be used as identifiers as they are; checking the display in debuggers and linkers is tque #4592).
 - Expression values are put into Zig local constants; after every function call, the code checks whether the value is `Value.unwind` and, if so, returns it (method 1 of §6.4). fixnum fast paths (`car`, `+`, `<`, etc.) are inline functions in `src/native/rt.zig` and are expanded into the generated code.
 - Constants (quoted data, symbols, etc.) are embedded as text printed with `prin1` and read back by the Reader at startup. After them come each lambda's Code (the name for printing and the number of arguments) and the closures of lambdas with no captures (the constant table; registered as GC roots). An uninterned symbol becomes a separate symbol for each constant (identity within the same file is not preserved across constants). Since Phase 24 the constants are printed with `*print-circle*`, so shared and circular structure inside one constant, including a shared uninterned symbol, is kept (`#n=` and `#n#`).
 - Generated code does not register Lisp values in local variables with the GC (§7A.4). At function entry, it checks the remaining native stack (§6.7; the stack of the generated executable is 64 MiB).
@@ -1626,7 +1627,7 @@ The classification work itself is done separately, as the deliverables `compatib
 - The test Lisp files are written to run on both SBCL and Zilisp, and they print their results as normalized strings.
 - `tools/compare_sbcl/` (Zig) runs both, compares the outputs, and classifies the differences (bug / implementation-dependent / not implemented). The expected SBCL output is stored in `tests/differential/*.expected`.
 - **The same tests are run on both the Zilisp VM and Zilisp native code**, and the three (SBCL, Zilisp VM, Zilisp native) are compared.
-- **The ANSI test suite (ansi-test) is run in both a VM-only configuration and a native configuration** (R6). ECL runs ansi-test in both a bytecode-only configuration and a configuration with a C compiler, and maintains a list of items expected to fail (`src/tests/config.lsp.in` lines 94–97 and 137–139, `src/tests/ansi-test-expected-failures.sexp`). Zilisp also manages the items that fail outside the implemented scope in `tests/ansi/expected-failures`. The source and license of ansi-test are **not verified** (check before importing it).
+- **The ANSI test suite (ansi-test) is run in both a VM-only configuration and a native configuration** (R6). ECL runs ansi-test in both a bytecode-only configuration and a configuration with a C compiler, and maintains a list of items expected to fail (`src/tests/config.lsp.in` lines 94–97 and 137–139, `src/tests/ansi-test-expected-failures.sexp`). Zilisp also manages the items that fail outside the implemented scope in `tests/ansi/expected-failures`. The source and license of ansi-test are checked before importing it (tque #4591).
 
 | Compared | Not compared (normalized or excluded) |
 |---|---|
@@ -1778,7 +1779,7 @@ zilisp build --manifest zilisp.toml
 | OS | Policy | Run-time dependencies |
 |---|---|---|
 | Windows x86-64 | The first option is a configuration that does not link libc | Only OS DLLs (kernel32, etc.) |
-| Linux x86-64 | Statically link with musl | None (except when using GUI or TLS) |
+| Linux x86-64 | Dynamically link with glibc 2.28 or later (decided 2026-12-31, changed in Phase 31; for the reasons see `docs/ffi.md` §1 and §2) | glibc |
 | macOS AArch64 | Dynamically link to libSystem | libSystem |
 
 Applications that use external native libraries such as GUI (Tk) or TLS list their dependencies in `.deps.txt` and are not labeled "fully statically linked".
@@ -1852,7 +1853,7 @@ Decision criterion (2026-11-01, instruction from the user (Lemon)): **If the rec
 
 - Zig 0.17.1 is installed with `mlugg/setup-zig@v2`.
 - **CI distribution packages are not signed** (decided 2026-11-02: the certificate is in the development machine's certificate store and is not used in CI). The release notes state that the packages are unsigned (SmartScreen and Gatekeeper warnings). Signed Windows distribution packages are created by the user with `-Sign`, and they replace the release files (`docs/version-update-checklist.md`). The rule in §18.2 that "distribution packages are created by the user with `-Sign`" applies to signed distribution packages.
-- Not verified: the operation of the workflows is checked with the first `v*` tag push.
+- The operation of the workflows was confirmed: every stage succeeded for the `v0.2.0` (2026-11-02) and `v0.3.0` (2026-11-04) tag pushes.
 
 ---
 
@@ -1888,7 +1889,7 @@ In Phase 12, we build a minimal native backend (IR → Zig) and confirm that VM 
 | Clasp source (local `D:\home\source\lisp\clasp`) | `3.0.1-432-g90f0ff882` (referenced 2026-11-01) | Combining LLVM with conservative stack scan, the non-local exit method and its speed records, the calling convention that returns the primary value and the count, bytecode with background native compilation, tag assignment. License LGPL 2.1 or later (`licenses/clasp_Copyright`, `licenses/LGPL`) |
 | Gambit source (local `D:\home\source\lisp\gambit`) | `v4.9.8-35-gf1c787a0` (referenced 2026-11-01) | Tail calls in a C-generating design (trampolines), measures for the compile time of generated code, module linking and initialization order. License: choice of Apache 2.0 or LGPL 2.1 (`doc/gambit.txi` lines 20022–20025) |
 | Emacs source (local `D:\home\source\lisp\emacs`) | `emacs-31.1-1315-g9008bf64c33` (referenced 2026-11-01) | Structure of native compilation with libgccjit, handling on Windows, loading and relocation of shared libraries, conservative stack scan. License GPL 3 or later (`COPYING`) |
-| SICL source (local `D:\home\source\lisp\sicl`) | Commit `fce5770d4` (referenced 2026-11-01) | Dispatch by class number (stamp) and cache invalidation, instance representation with racks, generation of discriminating code, tag assignment, staging of intermediate representations. License BSD 2-clause (`LICENSE-BSD`). Licenses of external repositories such as `loop` (Khazern) and `format` (Invistra) are not verified |
+| SICL source (local `D:\home\source\lisp\sicl`) | Commit `fce5770d4` (referenced 2026-11-01) | Dispatch by class number (stamp) and cache invalidation, instance representation with racks, generation of discriminating code, tag assignment, staging of intermediate representations. License BSD 2-clause (`LICENSE-BSD`). Checking the licenses of external repositories such as `loop` (Khazern) and `format` (Invistra) was omitted (no plan to use them) |
 | Janet source (local `D:\home\source\lisp\janet`) | `v1.42.1-97-ga2c0d0c8` (referenced 2026-11-01) | NaN-boxing (integers up to ±2^53), instruction format and branching of the register-based VM, GC that runs only at fixed points in the VM, embedding the initialized environment as a byte sequence. License MIT (`LICENSE`) |
 | Carp source (local `D:\home\source\lisp\carp`) | `v0.6.0-58-gcda0b32d` (referenced 2026-11-01) | C generation and name mangling, REPL execution method (static code is rebuilt in full every time), mapping source positions with `#line`. License Apache 2.0 (`LICENSE`) |
 | About the licenses of the implementations above | — | No code from any of them is imported into Zilisp (MIT); they are referenced only as design references |

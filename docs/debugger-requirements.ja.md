@@ -173,8 +173,8 @@
 - 調べた処理系（SBCL・CCL・ECL・CLISP・LispWorks・Allegro）は、どれも入れ子の REPL（深さを示す）で、入るときに report と番号付きの restart を出し、デバッガのコマンドでない入力は式として評価する。コマンドの形は、CCL・ECL・CLISP・LispWorks・Allegro はキーワード（`:b`・`:c n` など）、SBCL はキーワードでない名前（`BACKTRACE`・`UP` など）。
 - 1 段抜ける・トップへ戻る・番号で restart を選ぶ・呼び出しの履歴・フレームの移動・局所変数・フレームから値を返す は、調べた処理系のほぼすべてにある。
 - 局所変数とソースの位置はコンパイラが残す情報による（Allegro の debug 3、CCL の `*save-local-symbols*`・`*record-pc-mapping*`、LispWorks の `*source-level-debugging*`）。ECL・CLISP はバイトコードのフレームの方が情報が多い。
-- LispWorks には公式のリモートのデバッグの機能（TCP）がある（形式は文書になっていない）。ほかの処理系に同じような公式の機能があるかは、調べた範囲では見つからなかった（未確認）。
-- SBCL 2.6.7 のコマンドの一覧は、手元の SBCL で `sb-debug::*debug-commands*` と `sb-debug::*debug-help-string*` を印字して確かめた（2026-11-05）。Windows の SBCL は、パイプで渡したデバッガのコマンドを読まなかったので、コマンドを実際に打った結果は確かめていない（未確認）。
+- LispWorks には公式のリモートのデバッグの機能（TCP）がある（形式は文書になっていない）。ほかの処理系に同じような公式の機能があるかは、調べた範囲では見つからなかった（それ以上の確認は省略）。
+- SBCL 2.6.7 のコマンドの一覧は、手元の SBCL で `sb-debug::*debug-commands*` と `sb-debug::*debug-help-string*` を印字して確かめた（2026-11-05）。Windows の SBCL は、パイプで渡したデバッガのコマンドを読まなかったので、コマンドを実際に打った結果の確認は省略。
 - 出典：https://ccl.clozure.com/docs/ccl.html 、https://ecl.common-lisp.dev/static/manual/The-interpreter.html 、https://clisp.sourceforge.io/impnotes/repl.html 、https://www.lispworks.com/documentation/lw80/lw/lw-debugger-ug.htm 、https://franz.com/support/documentation/current/doc/debugging.htm 、CLHS（https://www.lispworks.com/documentation/HyperSpec/Body/f_invoke.htm ・f_break.htm・v_break_.htm・f_signal.htm・f_invo_1.htm・m_step.htm・m_tracec.htm）
 
 ### 7.2 外部のツール
@@ -182,7 +182,7 @@
 - Swank：6 桁の 16 進の長さと S 式。TCP。通信の形 `nil` なら単一スレッドで動く。Swank 本体は CLOS（`defgeneric`・`defclass`）と Gray streams を使う。backend にはフレーム・変数・評価・step の関数が要る。SLIME のほかに、Swank を使うクライアントとして Vlime、IntelliJ の SLT（実験的）がある。SLY は Slynk、Lem は micros（どちらも Swank から分かれたサーバ）を使う。https://github.com/slime/slime 、https://slime.common-lisp.dev/doc/html/Communication-style.html 、https://github.com/joaotavora/sly 、https://github.com/lem-project/micros
 - DAP：`Content-Length` のヘッダと JSON。標準入出力で 1 つのセッション。`initialized` イベントで設定の要求を始め、capabilities のない機能は使われない。restart の選択は標準にない。Common Lisp のコードをデバッグする DAP のアダプタは見つからなかった。VS Code の Alive は SBCL だけ。https://microsoft.github.io/debug-adapter-protocol/overview.html 、https://microsoft.github.io/debug-adapter-protocol/implementors/tools/ 、https://github.com/nobody-famous/alive
 - Lisp の GUI のデバッガ（LispWorks・Allegro・CCL の IDE）は各処理系の専用品。McCLIM のデバッガは Swank を使う。
-- Zig の `#line`：https://github.com/ziglang/zig/issues/1833 （2026-04-21 に not planned）。同じ issue の議論で、Zig に出力する言語 Zebra が行のコメントと DAP の中継で元の位置に戻すことが紹介されている（Zebra の実装そのものは未確認）。
+- Zig の `#line`：https://github.com/ziglang/zig/issues/1833 （2026-04-21 に not planned）。同じ issue の議論で、Zig に出力する言語 Zebra が行のコメントと DAP の中継で元の位置に戻すことが紹介されている（Zebra の実装そのものの確認は省略）。
 
 ### 7.3 エージェント
 

@@ -1,0 +1,192 @@
+# Zilisp FFI・外部メモリ・OS の機能・ロードの設計（Phase 31）
+
+[English](ffi.md)
+
+| 項目 | 内容 |
+|---|---|
+| 版 | 1.1（2026-12-31。1.0 への Codex のレビューの 12 件を反映） |
+| tque | #324 |
+| 上位の文書 | 基本設計書 v0.4 §5.4・§10.2・§11、詳細設計書 §3.6・§3.8・§6.1 |
+| 受け入れの条件 | 同じ Lisp のプログラムが Windows x86-64・Linux x86-64・macOS AArch64 で動く。外部メモリの解放後の使用・二重の解放・範囲外の読み書きが condition になる（保証の範囲は §4.2） |
+
+本書は設計で、実装はこれから行う。§3.2 の呼び出し規約は、§7 の段 2 で OS ごとに確かめる。
+
+## 1. 決定（2026-12-31、レモンが承認）
+
+| 番号 | 決定 | 理由 |
+|---|---|---|
+| F1 | Linux の配布物を、musl の静的リンクから glibc の動的リンク（2.28 以降）に変える。musl の静的リンクもソースからビルドでき、そこでは FFI を使うと `zilisp:unimplemented` を通知する | 静的リンクでは OS の共有ライブラリを使えない（§2）。Phase 45 の窓と音にも必要 |
+| F2 | C の関数の呼び出しは自前で実装する。libffi は使わない | 外部依存を増やさない。型は整数・ポインタ・浮動小数に限る |
+| F3 | ロードは `require`・`provide` などの標準の機能と、最小の `asdf` に限る。本物の ASDF は動かさない。`ql:quickload` は Phase 32 以降 | 作業の範囲を見通せる |
+
+F1 により、glibc 2.28 より古い Linux と、glibc のない Linux（Alpine など）では、配布物が動かない。
+
+## 2. F1 の根拠（2026-12-31 に WSL の Ubuntu、glibc 2.43 で計測）
+
+- 共有ライブラリの読み込み：静的リンクの版は、`libm.so.6` を名前で見つけられず、絶対パスで開いても `pow` を取り出せない。動的リンクの版は `pow(2, 10)` が 1024 を返し、`libX11.so.6` も開ける。
+- Zilisp の本体を両方で作って比べた。入れ子のリストの印字が限界になる深さの範囲（5 万は成功、10 万は `storage-condition`）は同じで、短い計算の時間も同じ程度（17〜23 ms と 18〜20 ms）だった。動的リンクの版が求める glibc の版は 2.28。
+
+## 3. C の関数の呼び出し
+
+パッケージは `zilisp-ffi`。
+
+```lisp
+(define-foreign-library libm
+  (:windows "ucrtbase.dll")
+  (:darwin  "libSystem.B.dylib")
+  (:linux   "libm.so.6"))
+
+(define-foreign-function (c-pow "pow" :library libm) :double
+  (x :double)
+  (y :double))
+
+(c-pow 2d0 10d0) ; => 1024.0d0
+```
+
+- `define-foreign-library`：OS ごとの名前を登録する。OS の印は `*features*` と同じ `:windows`・`:darwin`・`:linux`。ライブラリは最初の呼び出しで開き、処理系が終わるまで閉じない。
+- `define-foreign-function`：Lisp の関数を定義する。関数のアドレスは最初の呼び出しで調べて覚える。
+- ライブラリや関数が見つからなければ、`foreign-library-error`・`foreign-function-error`（どちらも `error` の下位）を通知する。
+- 名前だけのライブラリは OS の検索の規則に従う。Windows ではカレントディレクトリを検索から外す。
+
+### 3.1 型
+
+| 型 | Lisp の値 | 備考 |
+|---|---|---|
+| `:int8`〜`:int64`、`:uint8`〜`:uint64` | 整数 | 範囲外は type-error |
+| `:int`・`:uint`・`:long`・`:ulong`・`:size` | 整数 | `:long` は Windows で 32 ビット、ほかは 64 ビット |
+| `:float`・`:double` | `single-float`・`double-float` | 自動の変換はしない |
+| `:boolean` | `NIL` とそれ以外 | C の `int` |
+| `:pointer` | ポインタのオブジェクト、外部メモリ | NULL は `(null-pointer)` |
+| `:string` | 文字列 | 引数だけ。UTF-8・NUL 終端の複製を渡し、呼び出しの後に解放する |
+| `:wide-string` | 文字列 | 引数だけ。UTF-16・NUL 終端（Windows の API 用） |
+| `:void` | なし | 戻り値だけ |
+
+- 文字列の途中に NUL があればエラーにする。
+- C が返す文字列は `:pointer` で受け、`(foreign-string ポインタ &key length encoding)` で複製する。C のメモリを誰が解放するかは関数ごとに違うため、自動では変換しない。
+- 対象外：構造体の値渡し、可変長引数の関数、`long double`、ベクトル型。定義の時点でエラーにする。
+
+### 3.2 呼び出しの方法
+
+引数を 64 ビットの値の並びに直し、「整数のレジスタ」「浮動小数のレジスタ」「スタック」に置いてから、決まった形の関数の型で呼ぶ。引数は 16 個まで。スタックの領域は、必要な数（0・4・16 個）に合わせた型を選ぶ。
+
+| 対象 | レジスタ | スタック |
+|---|---|---|
+| Linux x86-64（SysV） | 整数 6 個と浮動小数 8 個を、互いに独立に割り当てる（`double` 2 個の `pow` だけ確かめた） | 8 バイトずつ |
+| Linux AArch64（AAPCS64） | 整数 8 個と浮動小数 8 個を、互いに独立に割り当てる | 8 バイトずつ |
+| macOS AArch64 | 同上 | 型の大きさと境界に合わせて位置を決める。全体は 16 バイトにそろえる |
+| Windows x86-64 | 先頭の 4 個は位置で決まる。整数と浮動小数の組み合わせ 16 通りの型を、コンパイル時に作る | 8 バイトずつ |
+
+- 整数の引数は、符号の有無に従って 64 ビットに広げてから置く（macOS は呼び出す側が 32 ビットに広げる決まりで、これを満たす）。
+- `:float` は `double` に変換せず、32 ビットの並びをレジスタの下位に置く。
+- 戻り値は整数・`double`・`float`・なしの 4 種類。整数は型の幅だけを取り出してから符号を広げる（上位のビットは信用しない）。
+- 決まった形の関数の型で正しく渡せない組み合わせが試験で見つかったら、その ABI だけ、アセンブリの小さな入口に置き換える。
+- 呼び出しの直後に `errno`（Windows は `GetLastError`）を保存する。`(last-foreign-error)` で読む。
+- VM とネイティブのコードは同じ関数を通る。ネイティブのコードから直接呼ぶ最適化は Phase 43 で検討する。
+
+### 3.3 コールバック
+
+```lisp
+(define-foreign-callback compare-ints :int ((a :pointer) (b :pointer))
+  (- (mem-ref a :int) (mem-ref b :int)))
+
+(callback-pointer 'compare-ints) ; C に渡すポインタ
+```
+
+**入口**
+- 実行できるメモリを作らず、コンパイル時に用意した 64 個の登録枠を割り当てる。足りなければエラーにする。
+- 入口は ABI ごとの小さなアセンブリで、引数のレジスタをすべて保存してから共通の処理に渡す。共通の処理は、登録した型に従って、保存した領域とスタックから引数を取り出す。戻り値は型に合うレジスタに置く。
+- 引数は 8 個まで。
+
+**境界と脱出**
+- C の関数を呼ぶたびに「FFI の境界」を制御スタックに積む。境界は、異常の記録を 1 つずつ持つ（入れ子の呼び出しで混ざらない）。
+- 本体から境界の外への脱出（`return-from`・`go`・`throw`・restart・処理されないエラー）は、進行中の脱出の記録を変える前（`Thread.startTransfer` の初め）に検出する。境界の内側の `unwind-protect` の後始末は実行する。境界に着いたら異常を記録し、型に合う 0 を C に返す。C の関数が戻った後に `control-error` を通知する。
+- `exit` は、境界の内側の後始末を実行し、C の関数が戻った後に終了を続ける。`:abort t` はその場で終わる。
+
+**受け付ける呼び出し**
+- 受け付けるのは、C の関数を呼んでいる間の、同じスレッド・同じスタックからの呼び出しだけ。境界は TLS に登録し、入口ではヒープや登録枠より先に TLS を見る。
+- 別のスレッドからの呼び出し、C の関数を呼んでいないときの呼び出し、別のスタックに切り替えた呼び出し（スタックの範囲で判定）では、Lisp のヒープに触れずに、説明を標準エラー出力に書いて処理系を止める。
+- 退避した多値、コールバックの関数、変換の途中の引数は、GC のルートに含める。
+
+### 3.4 Lisp のオブジェクトを C に渡す
+
+- アドレスは渡さない。`(make-handle obj)` が、表の番号と世代番号の組を 64 ビットの整数で返す。`(handle-value h)` で取り出し、`(free-handle h)` で解放する。解放した handle の使用はエラーになる。
+- 今の handle の表（`src/runtime/roots.zig`）は、同じ枠を 2³¹ 回使うと世代番号が一周し、古い handle が有効に戻る。世代番号が上限に達した枠は二度と使わないように直す。外部メモリの表も同じ規則にする。
+- 詳細設計書 §3.6 の `with-borrowed-buffer`（配列の中身を複製せずに貸す）は、対象になる特殊化配列ができる Phase 42 で作る。それまでは外部メモリに複製する。
+
+## 4. 外部メモリ
+
+GC のヒープの外に、数値などの生のデータだけを置く。Lisp のオブジェクトは置けない。
+
+### 4.1 操作
+
+```lisp
+(with-foreign-memory (buf :uint8 65536)
+  (setf (mem-ref buf :uint16 #x100) 42)
+  (mem-ref buf :uint16 #x100))
+```
+
+| 操作 | 内容 |
+|---|---|
+| `(alloc-memory 型 個数 &key (initial-element 0))` | 確保する。大きさの計算の桁あふれと確保の失敗はエラー |
+| `(free-memory m)` | 解放する。二重の解放はエラー |
+| `(with-foreign-memory (変数 型 個数) 本体…)` | 範囲を抜けるときに必ず解放する |
+| `(mem-ref m 型 &optional (バイト位置 0))`、`(setf mem-ref)` | 読み書き。境界にそろっていない位置も使える |
+| `(memory-view m バイト位置 バイト数)` | 一部を指すビュー。ビューのビューは、元のビューの範囲内に限る。持ち主を解放するとビューも使えなくなる。ビューの解放はエラー |
+| `(copy-memory 先 元 バイト数)`、`(fill-memory m 値)` | 複製（重なりも可。両方の範囲を検査する）と埋める操作 |
+| `(memory-size m)`、`(memory-pointer m &optional (バイト位置 0))` | バイト数、C に渡すポインタ |
+| `(with-lent-memory (m) 本体…)`、`(lend-memory m)`・`(return-memory m)` | C が呼び出しの後もポインタを持ち続けるときに、貸し出し中の印を付ける |
+| `(foreign-memory-statistics)` | 現在の量、最大の量、解放していない数 |
+
+### 4.2 検査と保証の範囲
+
+- 外部メモリのオブジェクトは、表の番号・世代番号・範囲を持つ。読み書きのたびに世代番号と範囲を確かめ、違反は `foreign-memory-error`（`error` の下位）にする。範囲は、アドレスを計算する前に「位置 ≦ 大きさ」「長さ ≦ 大きさ − 位置」の形で確かめる（桁あふれを起こさない）。
+- `memory-pointer` が返すポインタは、持ち主の番号・世代番号・範囲を持ち続ける。解放後の使用と範囲外は、`mem-ref`・`foreign-string` でも同じに検査する。
+- C の関数に渡した外部メモリは、呼び出しの間、使用中として数え、解放できない（コールバックの中での解放もエラー）。貸し出し中のものと、音・画面の出力が使っているもの（Phase 45）も同じ数え方をする。
+- **保証しないもの**：C が返したポインタは範囲が分からないので、NULL だけを検査する。C の側での範囲外の読み書きと、貸し出しの印を付けずに C が持ち続けたポインタは検査できない。
+- 解放し忘れた外部メモリは、GC では解放しない。C がまだ使っている場合があるため。数は統計で確かめる。
+- `mem-ref` の速さは、Phase 41・42 で型宣言を反映するときに改善する。
+
+## 5. OS の機能
+
+OS ごとの違いは `src/platform/` に置く。関数は `zilisp` パッケージに置く。
+
+| 分類 | 機能 |
+|---|---|
+| 環境 | `getenv`・`(setf getenv)`、`command-line-arguments`、`current-directory`・`(setf current-directory)` |
+| 子プロセス | `run-program`（引数はリスト。シェルを通さない。標準入出力の受け渡し、終了コード、時間制限） |
+| 標準の関数 | `machine-type`・`machine-version`・`machine-instance`、`software-type`・`software-version`、`lisp-implementation-type`・`lisp-implementation-version`、`short-site-name`・`long-site-name`、`user-homedir-pathname` |
+| ソケット | TCP の接続・待ち受け・文字とバイトのストリーム。デバッガの段階 4（`debugger-requirements.ja.md` §5）と Phase 32 が使う |
+
+## 6. ロード
+
+### 6.1 標準の機能
+
+- `*features*` を変数にする。Reader は機能式を判定するたびに変数の今の値を読み、シンボルの同一性で比べる（`(pushnew :x *features*)` の次のフォームから効く。キーワード以外のシンボルも使える）。ネイティブのコンパイルでは、`eval-when` の `:compile-toplevel` で変えた値だけが、同じファイルの読み取りに効く。
+- `*load-pathname*`・`*load-truename*` を束縛する。`load` の `:verbose`・`:print` と `*load-verbose*`・`*load-print*` に対応する。
+- `provide`・`require`・`*modules*`。名前がまだ `*modules*` にないとき、`require` は、第 2 引数があればそのファイルだけを順に読み、なければ `asdf` のシステムを探して読む。見つからなければエラー。
+- `compile-file` は本書の範囲に含めない。
+
+### 6.2 最小の `asdf`
+
+コードは写さず、独自に実装する。
+
+- `defsystem`：`:components`（`:file`・`:module`・`:static-file`）、`:depends-on`、`:serial`、`:pathname`、`:in-order-to` と `:perform` のうち `test-op`、`:version`・`:description`・`:author`・`:license`。ほかの指定はエラーにする（無視して違う結果になるのを防ぐ）。
+- `load-system`・`compile-system`（`load-system` と同じ動作）・`test-system`・`find-system`・`component-version`・`system-source-directory`・`system-relative-pathname`。教材に出てくる `system-version` は、段 6 で ASDF の文書と照合してから決める。
+- `.asd` の検索：`*central-registry*` のディレクトリ、カレントディレクトリの順。
+- 依存関係の循環はエラーにする。読み込んだファイルは、更新の日時が変わったとき、または依存先のファイルを読み直したときに読み直す（依存先のマクロの変更を反映するため）。`test-op` は求められるたびに実行する。
+- `*features*` に `:asdf` は入れない（本物の ASDF があると誤解されるのを防ぐ）。`asdf` は起動時から `provide` 済みとし、`(require :asdf)` は成功する。
+
+## 7. 実装の段
+
+| 段 | 内容 | 確かめること |
+|---|---|---|
+| 1 | Linux（x86-64・AArch64）の配布物を glibc の動的リンクに変える。対象と libc の指定を、本体（`build.zig`）、`native-test` が作る実行ファイル（`tools/native_test/main.zig`）、`scripts/build-release.ps1`・`build-installer.ps1`・`test-linux.ps1`、`release.yml` でそろえる | 3 つの試験が Linux で成功する。GC stress を含む。できた実行ファイルが求める glibc の版が 2.28 以下（`dlopen` は 2.34 より前では `libdl` にある） |
+| 2 | ライブラリの読み込みと C の関数の呼び出し | 試験用の C のライブラリで、3 つの OS で確かめる：整数だけ 16 個、浮動小数だけ 16 個、混在、`float`、負の小さい整数の引数と戻り値、戻り値なし |
+| 3 | 外部メモリ | 解放後の使用（ポインタ経由も）・二重の解放・範囲外・桁あふれ・ビュー・使用中の解放・世代番号の上限 |
+| 4 | コールバックと handle | 再入と入れ子、後始末の中からの脱出、別のスレッド、浮動小数の引数と戻り値、GC stress |
+| 5 | OS の機能（ソケット以外） | 3 つの OS で同じ試験 |
+| 6 | ロードの標準の機能と最小の `asdf` | 教材の `asdf` の例 |
+| 7 | TCP ソケット | 同じプロセスの中での接続 |
+| 8 | 受け入れ | FFI・外部メモリ・OS の機能・`asdf` を使う 1 つのプログラムを 3 つの OS で動かす |
+
+段 3 は段 2 の後、段 4 は段 3 の後に行う。段 5・6 は段 1〜4 と独立に進められる。

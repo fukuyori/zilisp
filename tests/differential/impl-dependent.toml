@@ -14,7 +14,7 @@ id = "reader-number-non-ascii-digits"
 description = "ASCII 以外の10進数字（U+0661 ١ など）だけからなるトークンを数として読むか"
 sbcl = "読む（(read-from-string \"١٢\") は 12）"
 zilisp = "読まない（シンボルになる）。digit-char-p と parse-integer は SBCL 2.6.7 と同じく数字とみなす（Phase 21.5）"
-clhs = "2.3.1 Numbers as Tokens、2.1.4.2 Constituent Traits（※標準の文字以外の構成文字の性質は処理系に任されると推測される。原文では未確認）"
+clhs = "2.3.1 Numbers as Tokens、2.1.4.2 Constituent Traits（※標準の文字以外の構成文字の性質は処理系に任されると推測される。原文との照合は tque #4590）"
 since = "Phase 21.5"
 
 [[items]]
@@ -30,7 +30,7 @@ id = "hash-table-rehash-threshold-order"
 description = ":rehash-threshold に 1 以外を指定したハッシュ表で、remhash の後に入れた項目の maphash の順序"
 sbcl = "flat の表の続け方が、ソース（target-hash-table.lisp の grow-hash-table）から読める規則と合わない（例：(make-hash-table :rehash-threshold 0.25) は flat のまま大きくなる）"
 zilisp = ":rehash-threshold は型を検査し、:size を省いた flat の表の初めの枠の数（大きさ / threshold から決めるバケット数）にだけ使う。既定の大きさで 0.5 を指定した場合は SBCL と同じ順序。ほかは違うことがある。:rehash-threshold を指定しない表と、:rehash-size を指定した表は SBCL と同じ（Phase 21.6）"
-clhs = "18.1 Hash Table Concepts、maphash（順序は規定されていない）、make-hash-table（※rehash-size・rehash-threshold は処理系への目安で、無視してもよいと推測される。原文では未確認）"
+clhs = "18.1 Hash Table Concepts、maphash（順序は規定されていない）、make-hash-table（※rehash-size・rehash-threshold は処理系への目安で、無視してもよいと推測される。原文との照合は tque #4590）"
 since = "Phase 21.6"
 
 [[items]]
@@ -118,7 +118,7 @@ id = "synonym-file-position"
 description = "synonym ストリームを通した file-position（ファイルの入力ストリームを指すとき）"
 sbcl = "読んだ文字の数ではなく、内部のバッファの終わりの位置を返す（例：4 バイトのファイルで read-char の後に 4）"
 zilisp = "指している先のストリームの今の位置（例：read-char の後に 1。直接のストリームの file-position と同じ。Phase 23 のレビュー）"
-clhs = "file-position（ファイルの中の今の位置を返す。※synonym を通した場合の規定は原文では未確認）"
+clhs = "file-position（ファイルの中の今の位置を返す。※synonym を通した場合の規定は原文との照合は tque #4590）"
 since = "Phase 23"
 
 [[items]]
@@ -254,7 +254,7 @@ id = "transcendental-last-bit"
 description = "超越関数（exp・log・sin など）の double-float の結果の最後のビット"
 sbcl = "C の数学ライブラリの結果（例：(exp 1d0) → 2.718281828459045d0）"
 zilisp = "Zig の実装の結果（例：(exp 1d0) → 2.7182818284590455d0。誤差は 1 ulp 未満）"
-clhs = "※超越関数の浮動小数の結果の精度の規定はないと推測される（CLHS の原文では未確認）"
+clhs = "※超越関数の浮動小数の結果の精度の規定はないと推測される（CLHS の原文との照合は tque #4590）"
 since = "Phase 20"
 
 [[items]]
@@ -262,7 +262,7 @@ id = "print-subnormal-float"
 description = "非正規化数の浮動小数の印字の桁数"
 sbcl = "正規化数と同じ桁数で書く（例：最小の正の single-float は 1.4012985e-45）"
 zilisp = "読み戻せる最短の桁で書く（例：1.0e-45）。どちらも読み戻すと同じ値になる"
-clhs = "22.1.3.1.3 Printing Floats（※読み戻して同じ値になればよく、桁数は処理系に任されると推測される。原文では未確認）"
+clhs = "22.1.3.1.3 Printing Floats（※読み戻して同じ値になればよく、桁数は処理系に任されると推測される。原文との照合は tque #4590）"
 since = "Phase 05（Phase 20 のレビューで確認）"
 
 [[items]]
@@ -326,7 +326,7 @@ id = "defstruct-aux-slot-without-value"
 description = "BOA の構築子の &aux に、初期値なしで書いた変数のスロットの値"
 sbcl = "未束縛の印（印字すると #<unbound>）"
 zilisp = "NIL（Phase 26）"
-clhs = "3.4.6 Boa Lambda Lists（初期値のない &aux の変数のスロットは初期化されず、読んだ結果は未定義。※原文は未確認）"
+clhs = "3.4.6 Boa Lambda Lists（初期値のない &aux の変数のスロットは初期化されず、読んだ結果は未定義。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -334,7 +334,7 @@ id = "defstruct-slot-type-error-expected-type"
 description = "構造体のスロットの :type に合わない値の type-error の expected-type"
 sbcl = "正規化した型指定子（(integer 0 10) は (MOD 11)）"
 zilisp = "defstruct に書いた型指定子そのまま（Phase 26）。まだ定義していない型・特殊化した配列の要素の型・satisfies を含む型は検査しない"
-clhs = "defstruct（:type に合わない値を入れた結果は未定義。検査するかは処理系依存。※原文は未確認）"
+clhs = "defstruct（:type に合わない値を入れた結果は未定義。検査するかは処理系依存。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -342,7 +342,7 @@ id = "defstruct-literal-in-compiled-file"
 description = "コンパイルするファイル（ネイティブ）の中の構造体のリテラル #S(…)"
 sbcl = "make-load-form のメソッドがあれば書き出せる（なければ compile-file でエラー）"
 zilisp = "コンパイル時にエラー（構造体のリテラルは、定義を実行した後に読むとき（--script・REPL・read）だけ使える。Phase 26）"
-clhs = "3.2.4.4 Additional Constraints on Externalizable Objects、make-load-form（※原文は未確認）"
+clhs = "3.2.4.4 Additional Constraints on Externalizable Objects、make-load-form（※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -350,7 +350,7 @@ id = "sharp-s-nested-labels"
 description = "入れ子の #n= のラベルで互いを指す、型のあるスロットの #S（#1=#S(n :next (#2=#S(n :next (#1#))))、#1=(#2=#S(n :next (#1#)) #2#)）"
 sbcl = "type-error（ラベルが解決する前の値で型を検査すると推測される。※推測です）"
 zilisp = "すべてのラベルが解決した後の値が型に合えば読める（合わなければ、解決した時点で type-error。Phase 26）"
-clhs = "2.4.8.15 Sharpsign Equal-Sign・2.4.8.13 Sharpsign S（型を検査する時期は規定されていない。※原文は未確認）"
+clhs = "2.4.8.15 Sharpsign Equal-Sign・2.4.8.13 Sharpsign S（型を検査する時期は規定されていない。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -358,7 +358,7 @@ id = "sharp-s-escaped-from-reader-macro"
 description = "reader macro が、読んだ #S の構造体を別の場所に保存して別の値を返したときの、その構造体の中の #n#（#1=(a $#S(s :x #1#))。$ は保存して NIL を返す）"
 sbcl = "置き換えない（スロットに内部の印が残る。型のあるスロットでも受理する）"
 zilisp = "ラベルの値に置き換え、スロットの型に合わなければ type-error（仮の値を残さない。Phase 26）"
-clhs = "2.4.8.15 Sharpsign Equal-Sign・2.4.8.16 Sharpsign Sharpsign（読んだ結果の外のオブジェクトの扱いは規定されていない。※原文は未確認）"
+clhs = "2.4.8.15 Sharpsign Equal-Sign・2.4.8.16 Sharpsign Sharpsign（読んだ結果の外のオブジェクトの扱いは規定されていない。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -366,7 +366,7 @@ id = "sharp-s-copied-by-reader-macro"
 description = "reader macro が、読んだ #S の構造体を複製し、元の構造体だけを正しい値に書き換えて、複製を返したときの、複製のスロットの型（#1=!#S(s :x #1#)。x の型に構造体は合わない）"
 sbcl = "type-error"
 zilisp = "受理する（reader が型を確かめるのは、reader が #S で作った構造体だけ。reader macro が作った・書き換えた構造体の型は reader macro の責任。複製を返すだけで元を書き換えない形は、元の構造体の検査で type-error になる。Phase 26。2026-11-11 の決定）"
-clhs = "2.4.8.13 Sharpsign S・2.4.8.15 Sharpsign Equal-Sign（reader macro が返す値の型の検査は規定されていない。※原文は未確認）"
+clhs = "2.4.8.13 Sharpsign S・2.4.8.15 Sharpsign Equal-Sign（reader macro が返す値の型の検査は規定されていない。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -374,7 +374,7 @@ id = "sharp-equal-alias-of-pending-label"
 description = "未解決の #n= のラベルの中で付けた別名を、後ろで参照したときの値（(#1=(#2=#1#) #2#) の #2#）"
 sbcl = "#1 のオブジェクトにならない（内部の印が残る。(eq (car v) (cadr v)) は偽）"
 zilisp = "#1 のオブジェクトになる（#1 が解決したとき、同じ仮の値を持つ別名の項目も解決した値にする。Phase 26）"
-clhs = "2.4.8.15 Sharpsign Equal-Sign・2.4.8.16 Sharpsign Sharpsign（#n# は #n= が付いたオブジェクトを指す。※原文は未確認）"
+clhs = "2.4.8.15 Sharpsign Equal-Sign・2.4.8.16 Sharpsign Sharpsign（#n# は #n= が付いたオブジェクトを指す。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -382,7 +382,7 @@ id = "sharp-s-large-in-pending-label"
 description = "未解決の #n= のラベルの中の #S が 4,096 個より多くのオブジェクトを持つときの、スロットの型のエラーの時期"
 sbcl = "#S を読んだその場で type-error"
 zilisp = "ラベルを読み終えた時点で type-error（必ず通知する。その間に後ろの #. が評価されることがある。仮の値があるかを調べきれないので、検査を後に回す。Phase 26。2026-11-11 の決定）"
-clhs = "2.4.8.13 Sharpsign S（型を検査する時期は規定されていない。※原文は未確認）"
+clhs = "2.4.8.13 Sharpsign S（型を検査する時期は規定されていない。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -390,7 +390,7 @@ id = "recursive-read-in-handler"
 description = "読み取りの途中のエラーの handler の中の recursive な read（(read s t nil t)）が、外側の #n= のラベルを参照できるか"
 sbcl = "参照できる"
 zilisp = "参照できない（reader-error。handler には読み取りの途中の状態を引き継がない。#S の型のエラーでも #. の中のエラーでも同じ。Phase 25 からの制限）"
-clhs = "read（recursive-p の意味。handler の中での扱いは規定されていない。※原文は未確認）"
+clhs = "read（recursive-p の意味。handler の中での扱いは規定されていない。※原文との照合は tque #4590）"
 since = "Phase 25"
 
 [[items]]
@@ -398,7 +398,7 @@ id = "defstruct-include-bare-slot-name"
 description = ":include のスロットの書き換えに、裸のシンボルを書いた形（(:include base x)）"
 sbcl = "エラー（リストを求める）"
 zilisp = "受け付ける（(x) と同じ：元の初期値・型のまま。Phase 26）"
-clhs = "defstruct（:include の slot-description は本体と同じ構文。※原文は未確認）"
+clhs = "defstruct（:include の slot-description は本体と同じ構文。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -406,7 +406,7 @@ id = "local-time-zone-source"
 description = "decode-universal-time・encode-universal-time が time-zone なしで使う、その土地の時刻との差の求め方"
 sbcl = "C ライブラリの localtime（Windows は負の時刻を 0 として扱う。Unix は環境変数 TZ に従う）"
 zilisp = "Windows は SystemTimeToTzSpecificLocalTime（その年の夏時間の規則）、それ以外は /etc/localtime の切り替わりの表（環境変数 TZ は見ない。読めなければ UTC）。32 ビットの time_t の範囲の外の年は、SBCL と同じく 2035 年・1903 年の規則を使う"
-clhs = "25.1.4.1 Decoded Time（その土地の時刻との差と夏時間は処理系依存。※原文は未確認）"
+clhs = "25.1.4.1 Decoded Time（その土地の時刻との差と夏時間は処理系依存。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -414,7 +414,7 @@ id = "comma-as-list"
 description = "backquote の中のコンマの表し方と、内部のシンボル zl-sys:unquote・zl-sys:unquote-splicing・zl-sys:unquote-nsplicing を直接書いたリストの扱い"
 sbcl = "コンマは専用のオブジェクト（ふつうのリストとは別のもの）"
 zilisp = "コンマはふつうのリスト (zl-sys:unquote x)・(zl-sys:unquote-splicing x)・(zl-sys:unquote-nsplicing x)。これらのシンボルを直接書いたリストは、コンマを書いたのと同じに扱う：backquote の中では展開され（`(a (zl-sys:unquote b)) は `(a ,b) と同じ）、ドットのすぐ後の (zl-sys:unquote-splicing x)・(zl-sys:unquote-nsplicing x) は `(a . ,@x) と同じく reader-error（Phase 26。Codex のレビュー 15 回目。直さないと決めた）"
-clhs = "2.4.6 Backquote（backquote の読み取りの結果の表し方は処理系依存。※原文は未確認）"
+clhs = "2.4.6 Backquote（backquote の読み取りの結果の表し方は処理系依存。※原文との照合は tque #4590）"
 since = "Phase 26"
 
 [[items]]
@@ -470,7 +470,7 @@ id = "type-of-streams"
 description = "type-of が返すファイル・文字列ストリームの型名"
 sbcl = "SB-SYS:FD-STREAM、SB-IMPL::STRING-INPUT-STREAM、SB-IMPL::STRING-OUTPUT-STREAM、SB-PRETTY:PRETTY-STREAM。標準出力は --non-interactive で SYNONYM-STREAM（実測）"
 zilisp = "FILE-STREAM（標準入出力を含む）、STRING-STREAM。pretty stream は STREAM"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1578"
 
 [[items]]
@@ -478,7 +478,7 @@ id = "type-of-array-storage"
 description = "type-of が返す配列の要素型と型指定子"
 sbcl = "長さ3の bit 配列は (SIMPLE-BIT-VECTOR 3)、adjustable なら (BIT-VECTOR 3)。長さ2の base-char は (SIMPLE-BASE-STRING 2)、(unsigned-byte 8) は (SIMPLE-ARRAY (UNSIGNED-BYTE 8) (2))（実測）"
 zilisp = "array-element-type に従い順に (SIMPLE-VECTOR 3)、(VECTOR T 3)、(SIMPLE-ARRAY CHARACTER (2))、(SIMPLE-VECTOR 2)"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1578"
 
 [[items]]
@@ -486,7 +486,7 @@ id = "type-of-implementation-objects"
 description = "condition のメタクラスと pprint-dispatch 表の型名"
 sbcl = "SB-PCL::CONDITION-CLASS、SB-PRETTY:PPRINT-DISPATCH-TABLE（実測）"
 zilisp = "ZILISP-SYSTEM::CONDITION-CLASS、T（後者は class-of と同じ）"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1578"
 
 [[items]]
@@ -494,7 +494,7 @@ id = "type-of-renamed-structure"
 description = "構造体の class-name を未登録名に変更した直後の (typep x (type-of x))"
 sbcl = "type-of はクラス自身を返すが typep は NIL（実測）"
 zilisp = "クラス自身を返し、同じクラスのインスタンスなので typep は T"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1578"
 
 [[items]]
@@ -502,7 +502,7 @@ id = "type-of-renamed-condition"
 description = "condition の class-name を未登録名に変更したときの挙動"
 sbcl = "改名後に SIMPLE-TYPE-ERROR を通知する。捕捉後の type-of はクラス自身を返し、typep は T（実測）"
 zilisp = "改名は正常に終了して新しい名前を返す。type-of はクラス自身を返し、typep は T"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1578"
 
 [[items]]
@@ -510,7 +510,7 @@ id = "deftype-recursive-cons"
 description = "deftype で定義した (or null (cons bounded int-chain)) に対する typep"
 sbcl = "型の解析時に CONTROL-STACK-EXHAUSTED（実測）"
 zilisp = "値の cdr に沿って判定する。値をたどらずに展開を繰り返す場合は STORAGE-CONDITION"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1580"
 
 [[items]]
@@ -526,7 +526,7 @@ id = "subtypep-fixnum-width"
 description = "(subtypep '(signed-byte 63) 'fixnum)"
 sbcl = "T T（検証した Windows x64 では符号込み 63 ビット）"
 zilisp = "NIL T（符号込み 62 ビット）"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1579"
 
 [[items]]
@@ -534,7 +534,7 @@ id = "subtypep-certainty"
 description = "論理型、有限集合、クラスの交わり、組み込み述語を含む型の判定可能性"
 sbcl = "例えば (subtypep '(and symbol (not null)) 'cons) は NIL NIL"
 zilisp = "この例は NIL T。種類の分離、現在の CPL や整数の偶奇などによって反例があると分かれば確定する。探索上限を超えた場合は NIL NIL"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1579"
 
 [[items]]
@@ -542,7 +542,7 @@ id = "subtypep-complex-array-element"
 description = "(typep #(1) '(vector (complex (and string symbol))))"
 sbcl = "NIL"
 zilisp = "complex の引数は空と判定できるが、配列の要素型の判定は zilisp:unimplemented"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1579"
 
 [[items]]
@@ -550,7 +550,7 @@ id = "subtypep-string-element"
 description = "string・simple-string・(string 3) から (vector character)・(array character) への包含（6 組）"
 sbcl = "NIL T。base-string も文字列に含む"
 zilisp = "T T。文字列の要素型はすべて character"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1579"
 
 [[items]]
@@ -558,7 +558,7 @@ id = "subtypep-structure-object"
 description = "hash-table・package・broadcast-stream・readtable・restart から structure-object への包含（5 組）"
 sbcl = "T T"
 zilisp = "NIL T。これらのクラスの CPL に structure-object はない"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1579"
 
 [[items]]
@@ -566,7 +566,7 @@ id = "subtypep-function-classes"
 description = "generic-function から standard-generic-function、function から compiled-function への包含"
 sbcl = "順に NIL T、NIL NIL"
 zilisp = "どちらも T T。typep は総称関数の種類、関数のコンパイルの有無を区別しない"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1579"
 
 [[items]]
@@ -574,7 +574,7 @@ id = "deftype-diagnostics"
 description = "deftype の引数・名前の誤りと展開した型に対する検査のエラー"
 sbcl = "ARG-COUNT-ERROR、SYMBOL-PACKAGE-LOCKED-ERROR、COMPILED-PROGRAM-ERROR、CASE-FAILURE、SIMPLE-TYPE-ERROR（実測）"
 zilisp = "既存の引数分解・パッケージ・型検査に従う。SIMPLE-PROGRAM-ERROR、PACKAGE-ERROR、TYPE-ERROR、独自の CASE-FAILURE などを使い、文面も異なる"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1580"
 
 [[items]]
@@ -582,7 +582,7 @@ id = "deftype-class-warning"
 description = "deftype とクラスや構造体で同名の型を定義したときの警告"
 sbcl = "警告して後の定義を使う（実測）"
 zilisp = "警告を出さず後の定義を使う"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #1580"
 
 [[items]]
@@ -590,7 +590,7 @@ id = "compiled-program-error"
 description = "関数内の誤ったフォームの定義時の通知と実行時の condition"
 sbcl = "定義時は COMPILER-ERROR を condition で捕捉できる。warning ではない。実行時は SB-INT:COMPILED-PROGRAM-ERROR（実測）"
 zilisp = "定義時は標準エラー出力だけ。実行時は ZILISP-SYSTEM::COMPILED-PROGRAM-ERROR。どちらも program-error の下位で、report の文面は異なる"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #3936"
 
 [[items]]
@@ -598,7 +598,7 @@ id = "the-type-diagnostics"
 description = "型の宣言と THE の検査（既定の safety）"
 sbcl = "引数の (declare (type integer x)) に :x を渡すと type-error。(the integer :x) は warning の後で type-error（実測）"
 zilisp = "declare の型は保存せず :x を返す。THE は実行時に type-error を通知し、型推論による事前の警告は出さない"
-clhs = "未確認"
+clhs = "原文との照合は tque #4590"
 since = "tque #3936"
 
 [[items]]

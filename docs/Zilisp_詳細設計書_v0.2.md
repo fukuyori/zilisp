@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記45） | 2026-12-31 | Phase 31 の設計（`docs/ffi.ja.md`）。Linux の配布物を glibc の動的リンクに変える決定（§1 のターゲットの表、§3.6、§16.2） |
 | 0.2（追記44） | 2026-12-31 | 標準入出力のハンドルの動作モード（Windows の非同期のパイプ。§11.2 の「スクリプトの終わり方」の次の項目） |
 | 0.2（追記43） | 2026-12-27 | Phase 30 の残り：ビットの欄、論理演算、浮動小数の分解と定数、配列の上限（§2.4）、大きな関数のネイティブ化（§7A.8） |
 | 0.2（追記42） | 2026-12-27 | 教材を章ごとに続けて実行する比較（`zig build chain-check`）と、Phase 30 の受け入れの結果（§13.1） |
@@ -110,7 +111,7 @@
 | 区分 | ターゲット（Zig 表記、要検証） | 位置づけ |
 |---|---|---|
 | 一次 | `x86_64-windows` | 開発機。全テスト・ベンチマークを毎回実行 |
-| 一次 | `x86_64-linux`（musl 静的リンクを第一案） | CI/WSL で実行 |
+| 一次 | `x86_64-linux`（glibc 2.28 以降に動的リンクする。2026-12-31 決定、Phase 31 で変更。それまでは musl の静的リンク） | CI/WSL で実行 |
 | 一次 | `aarch64-macos` | 実機試験はリリース前に実施 |
 | 二次 | `x86_64-macos`、`aarch64-linux`、`aarch64-windows` | クロスビルドの成否のみ報告。実機動作は別記 |
 
@@ -442,7 +443,7 @@ defer rt.roots.unregister(h);
   - 貸し出しは `(zilisp-ffi:with-borrowed-buffer (ptr obj) …)` の形で、範囲を限って行う。貸し出し中のオブジェクトは「貸し出し中の一覧」（ルートの一部。§3.3）に登録し、参照カウントで管理する。
   - **貸し出し中は、バッファを作り直す操作を禁止する。** 例：幅1の文字列に #xFF を超える文字を `setf` する（§2.5）、adjustable な配列の大きさを変える。禁止された操作を行うと、エラーを通知する。
   - C 側でバッファを長く保持する必要がある場合は、管理ヒープの外に複製したバッファを渡す（複製は呼び出し側で明示的に解放する）。
-- FFI の詳細設計（コールバックでの再入、別スレッドからの呼び出し：§6.1 の注意を参照）は Phase 31 で `docs/ffi.md` として別に作成する。
+- FFI の詳細設計（コールバックでの再入、別スレッドからの呼び出し：§6.1 の注意を参照）は `docs/ffi.ja.md` に書いた（Phase 31）。`with-borrowed-buffer` は、特殊化配列ができる Phase 42 で作る。
 
 ### 3.7 診断
 
@@ -454,7 +455,7 @@ defer rt.roots.unregister(h);
 
 基本設計 §5.4 の方針の手順。Codex のレビュー（tque #4012）の指摘を反映した。
 
-**外部メモリ（Phase 31）**：管理ヒープの外に、数値などの生のデータだけを置く。詳しい API は `docs/ffi.md` で決める。
+**外部メモリ（Phase 31）**：管理ヒープの外に、数値などの生のデータだけを置く。詳しい API は `docs/ffi.ja.md` §4。
 
 - 番号と世代番号の組で指す（§3.6 の handle と同じ考え方）。解放後の使用、二重の解放、範囲外の読み書き、大きさの計算の桁あふれを検査し、condition にする。
 - 持ち主と、そこから借りた一部（ビュー）を区別する。持ち主を解放すると、ビューも使えなくなる。
@@ -1013,7 +1014,7 @@ fn add1_fast(th: *Thread, x: Value) Value {
 |---|---|---|---|---|
 | MIR（vnmakarov/mir） | MIT | **公式の対応記載なし** | なし | 一次ターゲットの Windows で条件を満たさないため不採用 |
 | libgccjit（Emacs のネイティブコンパイルが使用） | GPL（GCC） | MinGW で動作。ファイル名は ANSI のみ（Emacs の `src/comp.c` 4795〜4815行目） | **gcc と binutils（`as`・`ld`）**（Emacs の `doc/lispref/compile.texi` 761〜763行目）。生成物は DLL | ライセンスと外部ツールの必要性から不採用 |
-| LLVM の JIT（ORC。Clasp が使用：`src/llvmo/runtimeJit.cc`） | Apache 2.0（LLVM 例外付き）と理解している（※未確認） | 対応 | LLVM のライブラリをリンクする（実行ファイルが大きくなる。大きさは要検証） | 配布した実行ファイルの中での `eval` を速くする場合の将来の候補 |
+| LLVM の JIT（ORC。Clasp が使用：`src/llvmo/runtimeJit.cc`） | Apache 2.0（LLVM 例外付き）と理解している（確認は tque #4591） | 対応 | LLVM のライブラリをリンクする（実行ファイルが大きくなる。大きさは要検証） | 配布した実行ファイルの中での `eval` を速くする場合の将来の候補 |
 | **④ バックグラウンドで Zig により DLL を作る（採用）** | — | 対応 | **Zig**（SDK を入れた開発環境にある） | 新しい外部ライブラリが不要で、3つの OS で動くため**第一候補として採用** |
 
 **④ の方式**（Clasp の自動コンパイル用スレッド `src/lisp/kernel/cleavir/auto-compile.lisp` と、Emacs の非同期ネイティブコンパイル `lisp/emacs-lisp/comp-run.el` を参考にする）
@@ -1063,7 +1064,7 @@ fn add1_fast(th: *Thread, x: Value) Value {
 
 ### 7A.8 Phase 12 の実装（最小のネイティブバックエンド）
 
-- `src/native/emit.zig`：Core IR から Zig のソースを生成する。lambda 1つにつき汎用の入口（`Entry`、`callconv(.c)`）の関数を1つ、トップレベルのフォーム1つにつき引数のない関数を1つ作る。関数名は `@"lisp:名前:番号"`（§7A.5 の C1：Lisp の名前を識別子にそのまま使えることを確認した。デバッガ・リンカでの表示は未確認）。
+- `src/native/emit.zig`：Core IR から Zig のソースを生成する。lambda 1つにつき汎用の入口（`Entry`、`callconv(.c)`）の関数を1つ、トップレベルのフォーム1つにつき引数のない関数を1つ作る。関数名は `@"lisp:名前:番号"`（§7A.5 の C1：Lisp の名前を識別子にそのまま使えることを確認した。デバッガ・リンカでの表示の確認は tque #4592）。
 - 式の値は Zig の局所定数に入れ、関数の呼び出しのたびに `Value.unwind` かを確かめて、そうなら返す（§6.4 の方式1）。fixnum の高速経路（`car`・`+`・`<` など）は `src/native/rt.zig` の inline 関数で、生成したコードに展開される。
 - 定数（quote したデータ・シンボルなど）は `prin1` で印字したテキストとして埋め込み、起動時に Reader で読み直す。その後ろに、各 lambda の Code（印字用の名前と引数の個数）と、捕捉のない lambda の closure を置く（定数表。GC のルートに登録する）。uninterned のシンボルは、定数ごとに別のシンボルになる（定数をまたぐと、同じファイルの中での同一性を保たない）。Phase 24 から、定数を `*print-circle*` で書くので、1つの定数の中で共有・循環する構造（共有する uninterned のシンボルも）は保たれる（`#n=` と `#n#`）。
 - 生成したコードは局所変数の Lisp の値を GC に登録しない（§7A.4）。関数の入口で、ネイティブのスタックの残りを確かめる（§6.7。生成した実行ファイルのスタックは 64 MiB）。
@@ -1547,7 +1548,7 @@ Phase 24 の後に、Phase 19〜24 の変更を agy（Antigravity CLI。5 回の
   - pretty でない印字で、Lisp の印字の関数の中からの印字（構造体・condition のスロットの値、`:print-function` の中の印字）が Zig の印字に戻ると、深さ（`*print-level*`）と共有の表（`*print-circle*`）が伝わらなかった。`th.pp_level` が 1 以上か `th.pp_circle` があるとき（`streams.inLispPrinter`）は、リストだけの値も pretty printer の経路で書く（`emitPrinted`・`printTo`・`format` の `printed`）。
   - `(:conc-name "")` は、アクセサの名前を今のパッケージに intern する。スロットのシンボルそのものを使うのは `(:conc-name nil)`（と引数なし）だけ。
   - `(:print-function nil)`・`(:print-object nil)` は、引数なしと同じく `#S(…)` の形に戻す（`(function nil)` に展開してエラーになっていた）。
-  - `:include` で同じスロットを 2 回書き換えるとエラー。`:include` の書き換えに裸のシンボル（`(:include base x)`）を書くのは受け付ける（SBCL 2.6.7 はエラーにする。CLHS の構文では slot-description はシンボルでもよいと読める。※原文は未確認）。
+  - `:include` で同じスロットを 2 回書き換えるとエラー。`:include` の書き換えに裸のシンボル（`(:include base x)`）を書くのは受け付ける（SBCL 2.6.7 はエラーにする。CLHS の構文では slot-description はシンボルでもよいと読める。※原文との照合は tque #4590）。
 - **Codex のレビューの修正（Phase 26、3回目）**、2 件（どれも SBCL 2.6.7 と照合した）：
   - `th.skip_slot_type_check` はスレッド全体に効くので、循環する `#S` の構築子を呼んでいる間、initform が作る別の構造体・initform の中の `setf`・initform の中の別の `#S` の読み取りの型の検査まで省略していた。省略するのは、値の中に `#n=` の仮の値がある検査だけにした（`sysCheckSlotType` が `containsPlaceholder` で値を調べる。initform が作る値には仮の値が入らないので、ふつうに検査される）。
   - pretty printer の経路からアトムを Zig の印字に渡すとき（`pprint.zig` の `outputUgly`）、Zig の印字は深さ 0 から数えるので、`*print-level*` から今の深さ（`th.pp_level`）を引いた値を渡す。多次元の文字の配列はここで中身まで書くので、構造体やリストの中で 1 段深く書いていた（`#S(BOX :X #2A(# #))`。SBCL は `#S(BOX :X #2A#)`）。
@@ -1625,7 +1626,7 @@ Phase 24 の後に、Phase 19〜24 の変更を agy（Antigravity CLI。5 回の
 - 試験用の Lisp ファイルは SBCL と Zilisp の両方で動くように書き、結果を正規化した文字列として出力する。
 - `tools/compare_sbcl/`（Zig）が、両方を実行して出力を比較し、差分を分類（不具合／処理系依存／未実装）する。SBCL の期待出力は `tests/differential/*.expected` に保存する。
 - **Zilisp の VM とネイティブコードの両方で同じ試験を実行**し、3者（SBCL、Zilisp VM、Zilisp ネイティブ）を比較する。
-- **ANSI の試験集（ansi-test）を、VM だけの設定とネイティブの設定の両方で実行する**（R6）。ECL は、バイトコードだけの設定と C コンパイラありの設定の両方で ansi-test を実行し、想定どおり失敗する項目を一覧で管理している（`src/tests/config.lsp.in` 94〜97、137〜139行目、`src/tests/ansi-test-expected-failures.sexp`）。Zilisp も、実装範囲の外で失敗する項目を `tests/ansi/expected-failures` で管理する。ansi-test の入手先とライセンスは **未確認**（取り込む前に確認する）。
+- **ANSI の試験集（ansi-test）を、VM だけの設定とネイティブの設定の両方で実行する**（R6）。ECL は、バイトコードだけの設定と C コンパイラありの設定の両方で ansi-test を実行し、想定どおり失敗する項目を一覧で管理している（`src/tests/config.lsp.in` 94〜97、137〜139行目、`src/tests/ansi-test-expected-failures.sexp`）。Zilisp も、実装範囲の外で失敗する項目を `tests/ansi/expected-failures` で管理する。ansi-test の入手先とライセンスは、取り込む前に確認する（tque #4591）。
 
 | 比較する | 比較しない（正規化する、または除外する） |
 |---|---|
@@ -1777,7 +1778,7 @@ zilisp build --manifest zilisp.toml
 | OS | 方針 | 実行時の依存 |
 |---|---|---|
 | Windows x86-64 | libc をリンクしない構成を第一案とする | OS の DLL（kernel32 等）のみ |
-| Linux x86-64 | musl で静的リンクする | なし（GUI・TLS を使う場合を除く） |
+| Linux x86-64 | glibc 2.28 以降に動的リンクする（2026-12-31 決定。Phase 31 で変更。理由は `docs/ffi.ja.md` §1・§2） | glibc |
 | macOS AArch64 | libSystem に動的リンクする | libSystem |
 
 GUI（Tk）や TLS などの外部ネイティブライブラリを使うアプリは、依存を `.deps.txt` に列挙し、「完全な静的リンク」とは表示しない。
@@ -1851,7 +1852,7 @@ GUI（Tk）や TLS などの外部ネイティブライブラリを使うアプ�
 
 - Zig は `mlugg/setup-zig@v2` で 0.17.1 を入れる。
 - **CI の配布物には署名を付けない**（2026-11-02 決定：証明書は開発機の証明書ストアにあり、CI では使わない）。リリースノートに、署名がないこと（SmartScreen・Gatekeeper の警告）を書く。署名付きの Windows の配布物は、利用者が `-Sign` で作り、リリースのファイルを差し替える（`docs/version-update-checklist.md`）。§18.2 の「配布物は利用者が `-Sign` を付けて作る」は、署名付きの配布物についての規則とする。
-- 未確認：ワークフローの動作は、最初の `v*` タグの push で確かめる。
+- ワークフローの動作は、`v0.2.0`（2026-11-02）と `v0.3.0`（2026-11-04）のタグの push で、全部の段が成功することを確かめた。
 
 ---
 
@@ -1887,7 +1888,7 @@ Phase 12 で、ネイティブバックエンドの最小実装（IR → Zig）�
 | Clasp のソース（ローカル `D:\home\source\lisp\clasp`） | `3.0.1-432-g90f0ff882`（2026-11-01 に参照） | LLVM と保守的スタック走査の組み合わせ、非局所脱出の方式と速度の記録、主値と個数を返す呼び出し規約、バイトコードとバックグラウンドのネイティブ化、タグの割り当て。ライセンスは LGPL 2.1 以降（`licenses/clasp_Copyright`、`licenses/LGPL`） |
 | Gambit のソース（ローカル `D:\home\source\lisp\gambit`） | `v4.9.8-35-gf1c787a0`（2026-11-01 に参照） | C を生成する方式での末尾呼び出し（トランポリン）、生成コードのコンパイル時間の対策、モジュールのリンクと初期化の順序。ライセンスは Apache 2.0 と LGPL 2.1 の選択（`doc/gambit.txi` 20022〜20025行目） |
 | Emacs のソース（ローカル `D:\home\source\lisp\emacs`） | `emacs-31.1-1315-g9008bf64c33`（2026-11-01 に参照） | libgccjit によるネイティブコンパイルの構成、Windows での扱い、共有ライブラリの読み込みと再配置、保守的スタック走査。ライセンスは GPL 3 以降（`COPYING`） |
-| SICL のソース（ローカル `D:\home\source\lisp\sicl`） | コミット `fce5770d4`（2026-11-01 に参照） | クラスの番号（stamp）によるディスパッチとキャッシュの失効、rack によるインスタンスの表現、判別用のコードの生成、タグの割り当て、中間表現の段階分け。ライセンスは BSD 2条項（`LICENSE-BSD`）。`loop`（Khazern）・`format`（Invistra）など外部リポジトリのライセンスは未確認 |
+| SICL のソース（ローカル `D:\home\source\lisp\sicl`） | コミット `fce5770d4`（2026-11-01 に参照） | クラスの番号（stamp）によるディスパッチとキャッシュの失効、rack によるインスタンスの表現、判別用のコードの生成、タグの割り当て、中間表現の段階分け。ライセンスは BSD 2条項（`LICENSE-BSD`）。`loop`（Khazern）・`format`（Invistra）など外部リポジトリのライセンスの確認は省略（使う予定がない） |
 | Janet のソース（ローカル `D:\home\source\lisp\janet`） | `v1.42.1-97-ga2c0d0c8`（2026-11-01 に参照） | NaN-boxing（整数は ±2^53 まで）、レジスタ型 VM の命令形式と分岐の方式、VM の決まった時点でだけ動く GC、初期化済みの環境をバイト列で埋め込む方式。ライセンスは MIT（`LICENSE`） |
 | Carp のソース（ローカル `D:\home\source\lisp\carp`） | `v0.6.0-58-gcda0b32d`（2026-11-01 に参照） | C の生成と名前の変換、REPL の実行方式（静的なコードは毎回全体をビルド）、`#line` によるソース位置の対応づけ。ライセンスは Apache 2.0（`LICENSE`） |
 | 上記の処理系のライセンスについて | — | いずれも Zilisp（MIT）にはコードを取り込まず、設計の参考としてのみ参照する |

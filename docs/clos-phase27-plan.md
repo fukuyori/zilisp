@@ -55,7 +55,7 @@ Exclude it from P27 acceptance unless its scope is explicitly brought forward.
 Preserve existing expected outputs derived from SBCL 2.6.7. The installed binary
 is 2.6.10.168; record that version for new comparisons. Known differences are in
 `handoff.ja.md` §6. The extracted curriculum `.work/samples` is absent in this
-environment, so curriculum-block acceptance remains unverified.
+environment, so checking of curriculum-block acceptance was omitted.
 
 ## Implementation
 

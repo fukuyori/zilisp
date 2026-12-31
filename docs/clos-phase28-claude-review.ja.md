@@ -22,4 +22,4 @@ Claude Codeへの再確認は修正箇所と回帰に絞って1回依頼した�
 
 同じ原文照合で、[CLHS 3.4.2](https://www.lispworks.com/documentation/HyperSpec/Body/03_db.htm)が許す`&optional (x)`・`&key (x)`も受理するようにした。正常例はSBCLと一致し、言語回帰試験に追加した。追加の全面レビューは行わず、再現・原文・試験で確認した。
 
-最終固定ソースで、単体Debug・ReleaseSafe・ReleaseFast、言語83/83、ネイティブReleaseFast全45/45、ネイティブDebug新規3/3（いずれも通常・GC stress）、クロス5種、fmtが成功した。教材比較は一致558・both-error 362・出力差1・Zilispのみエラー34。詳細と未実施範囲は `clos-phase28-plan.ja.md`。初回1回・限定再確認1回で区切った。
+最終固定ソースで、単体Debug・ReleaseSafe・ReleaseFast、言語83/83、ネイティブReleaseFast全45/45、ネイティブDebug新規3/3（いずれも通常・GC stress）、クロス5種、fmtが成功した。教材比較は一致558・both-error 362・出力差1・Zilispのみエラー34。詳細と、実施を省略した範囲は `clos-phase28-plan.ja.md`。初回1回・限定再確認1回で区切った。

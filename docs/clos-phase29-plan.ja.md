@@ -49,6 +49,6 @@ eval-checkは一致566、both-error 362、出力差1、Zilispのみエラー26�
 | クロスビルド | Windows x86_64 GNU、Linux x86_64/aarch64 musl、macOS x86_64/aarch64の5種成功 |
 | 書式・差分 | zig fmt成功。期待値の末尾空白・TSVの空の最終列を除くdiff check成功。新規ファイルの末尾空白とfixture複製・TSV列数も検査 |
 
-ネイティブDebug全49件とWindows/macOSの実機実行は未実施。最終の重い試験はレビュー修正後の固定ソースで実施し、実行中に処理系を変更していない。GC stressは新規メソッド・class guardのクロージャ、rack移行、共有循環値、conditionの別名とreader/reportも含む。
+ネイティブDebug全49件とWindows/macOSの実機実行は、実施を省略。最終の重い試験はレビュー修正後の固定ソースで実施し、実行中に処理系を変更していない。GC stressは新規メソッド・class guardのクロージャ、rack移行、共有循環値、conditionの別名とreader/reportも含む。
 
 レビューは初回1回・限定再確認1回。着手・受け入れとも2026-11-12（作業日1日、厳密な実働時間は未測定）。残る深い再帰の資源改善は#541。weak registry・独自メタクラス・独自メソッド結合は未実装であり、with-slots/with-accessorsはP30。

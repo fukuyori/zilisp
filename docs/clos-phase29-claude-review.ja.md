@@ -28,4 +28,4 @@ P29の範囲・差分・新規ファイルを渡し、Read/Grep/Globだけの読
 
 ## 最終検証
 
-最終固定ソースで、単体Debug・ReleaseSafe・ReleaseFast、言語91/91、ネイティブReleaseFast全49/49、ネイティブDebug重点2/2（通常・GC stress）、クロス5種、fmtが成功した。教材955件は一致566・both-error362・出力差1・Zilispのみエラー26・SBCLのみエラー0・timeout0。P28との変化8件はすべて改善。対象と未実施範囲は `clos-phase29-plan.ja.md`。
+最終固定ソースで、単体Debug・ReleaseSafe・ReleaseFast、言語91/91、ネイティブReleaseFast全49/49、ネイティブDebug重点2/2（通常・GC stress）、クロス5種、fmtが成功した。教材955件は一致566・both-error362・出力差1・Zilispのみエラー26・SBCLのみエラー0・timeout0。P28との変化8件はすべて改善。対象と、実施を省略した範囲は `clos-phase29-plan.ja.md`。

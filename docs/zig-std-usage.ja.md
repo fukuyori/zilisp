@@ -37,7 +37,7 @@ Zig を更新したときは、この照合をやり直す（`docs/version-updat
 | 固定バッファへの書き出し（試験用） | `std.Io.Writer.fixed(&buf)`、`buffered()` | `src/main.zig` の試験 | |
 | 時刻（計測） | `std.Io.Timestamp.now(io, .awake)`、`t.untilNow(io, .awake).nanoseconds`（i96） | `lib/std/Io.zig` 836〜1100行目 | `std.time` には定数（`ns_per_s` など）だけが残っている |
 | 今の時刻（Phase 26） | `std.Io.Timestamp.now(io, .real).nanoseconds`（1970-01-01 UTC からのナノ秒。i96） | `lib/std/Io.zig` 853・1024行目 | `get-universal-time`（`src/primitives/time.zig`） |
-| その土地の時刻との差（Phase 26） | **std にはない**。Windows は `extern "kernel32"` で `FileTimeToSystemTime`・`SystemTimeToTzSpecificLocalTime`・`SystemTimeToFileTime`・`GetTimeZoneInformation` を宣言して呼ぶ（`callconv(.winapi)`。FILETIME は `u64` へのポインタで渡す）。ほかの OS は `/etc/localtime` を `readFileAlloc` で読み、`std.tz.Tz.parse(gpa, &reader)`（`std.Io.Reader.fixed(bytes)`）で切り替わりの表（`transitions`・`timetypes`。`Timetype.offset`・`isDst()`）にする | `lib/std/tz.zig` 10〜63行目 | libc は使わない（Linux は libc なしでビルドしている）。`std.tz` は TZif の末尾の規則（footer）を評価しないので、表の最後の切り替わりより後は最後の型を使う。2026-11-10 に Windows と Linux（WSL、Asia/Tokyo）で確認。macOS はクロスビルドが通ることだけを確認（動作は未確認） |
+| その土地の時刻との差（Phase 26） | **std にはない**。Windows は `extern "kernel32"` で `FileTimeToSystemTime`・`SystemTimeToTzSpecificLocalTime`・`SystemTimeToFileTime`・`GetTimeZoneInformation` を宣言して呼ぶ（`callconv(.winapi)`。FILETIME は `u64` へのポインタで渡す）。ほかの OS は `/etc/localtime` を `readFileAlloc` で読み、`std.tz.Tz.parse(gpa, &reader)`（`std.Io.Reader.fixed(bytes)`）で切り替わりの表（`transitions`・`timetypes`。`Timetype.offset`・`isDst()`）にする | `lib/std/tz.zig` 10〜63行目 | libc は使わない（Linux は libc なしでビルドしている）。`std.tz` は TZif の末尾の規則（footer）を評価しないので、表の最後の切り替わりより後は最後の型を使う。2026-11-10 に Windows と Linux（WSL、Asia/Tokyo）で確認。macOS はクロスビルドが通ることだけを確認（動作の確認は tque #4048） |
 | アロケータ | `std.heap.page_allocator`、`std.heap.ArenaAllocator`、`std.heap.DebugAllocator(.{})`、`std.heap.SmpAllocator`、`std.heap.SafeAllocator`、`std.heap.FixedBufferAllocator`、`std.heap.memory_pool` | `lib/std/heap.zig` 12〜35行目、`probe.zig` | 汎用アロケータの名前は `DebugAllocator`（旧 `GeneralPurposeAllocator`） |
 | 可変長配列 | `std.ArrayList(T)` は unmanaged（`.empty` で初期化し、`append(gpa, x)` のようにアロケータを渡す） | `probe.zig` | |
 | ハッシュ表 | `std.StringHashMapUnmanaged(V)`（`.empty`、`put(gpa, k, v)`）、`std.AutoHashMapUnmanaged` | `probe.zig` | |
@@ -65,7 +65,7 @@ Zig を更新したときは、この照合をやり直す（`docs/version-updat
 | `@addWithOverflow` | 使える。**タグ（下位2ビット）を付けたまま i64 で加算すると、62ビットの fixnum の範囲を超えたときにちょうど溢れが立つ**（`most-positive-fixnum` のタグ付きの値 + タグ付きの 1 で溢れ、1 つ小さい値では溢れない） | §2.2 |
 | ラベル付き `switch` と `continue :label` | 使える（VM の分岐の形で試験）。Phase 10 の後に VM の実行ループに使い、`while` と `switch` より fib(25) で約41%速く、ほかのコードの変更による速さの揺れもなくなった（詳細設計 §7.1） | §7.1 |
 | `@call(.always_tail, …)` | LLVM を使うビルドでは使える（x86_64-windows の Debug・ReleaseFast、全ターゲットの ReleaseFast）。**x86_64-linux の Debug ビルドではコンパイルエラーになる**（Zig 自前の x86_64 用コード生成器 `stage2_x86_64` が末尾呼び出しに対応していない）。末尾呼び出しを使うコードは、Debug ビルドでも LLVM を使う設定にするか、代わりの方式（詳細設計 §7A.3 のループ化・トランポリン）を用意する | §7A.3 |
-| `@"…"` の識別子 | 使える（`@"cl-user::foo-bar?"` の関数を定義・呼び出し）。生成したシンボル名がデバッガ・リンカでどう表示されるかは未確認 | §7A.5 C1 |
+| `@"…"` の識別子 | 使える（`@"cl-user::foo-bar?"` の関数を定義・呼び出し）。生成したシンボル名がデバッガ・リンカでどう表示されるかの確認は tque #4592 | §7A.5 C1 |
 | `std.mem.doNotOptimizeAway` | 使える（値・ポインタの両方） | §3.4 |
 | callee-saved レジスタの退避 | 空のインラインアセンブリに clobber を指定する書き方はコンパイルできるが、退避先がローカル変数より下に置かれない保証がない。Phase 07 のレビューを受けて、**レジスタの値を直接読む方式**に変更した：`asm volatile ("" : [v] "={rbx}" (-> usize))`。制約の文字列は文字列リテラルでなければならない（`"={" ++ r ++ "}"` はコンパイルエラー。命令の文字列の方は `++` で組み立ててよい） | §3.4 手順1 |
 | インラインアセンブリの制限 | (1) メモリを指す書き方 `movq %%rbx, 0(%[r])` は、Zig 自前の x86_64 用コード生成器（x86_64-linux の Debug）で `invalid memory operand` になる。(2) フレームポインタ `"={rbp}"`（ReleaseSafe・ReleaseFast）・`"={x29}"`（aarch64）は `Interference usage of base pointer/frame pointer`・`couldn't allocate output register` になるので、`movq %%rbp, %[v]` / `mov %[v], x29` と `"=r"` で読む。(3) スタックポインタは `movq %%rsp, %[sp]` / `mov %[sp], sp`。(4) clobber の名前は `std.lang.assembly.Clobbers`（x86_64 の条件コードは `.cc`、aarch64 は `.nzcv`） | §3.4 |
@@ -119,5 +119,5 @@ Zig を更新したときは、この照合をやり直す（`docs/version-updat
 |---|---|
 | `zig init` のひな形 | `build.zig` は `b.addExecutable(.{ .root_module = b.createModule(...) })`、`b.addTest(.{ .root_module = ... })`、`run_cmd.addPassthruArgs()` の形 |
 | `build.zig.zon` | `.fingerprint` が必須。初回の `zig build` が値を提示する（Zilisp は `0xedb879257924792a`） |
-| クロスビルド（ReleaseFast） | x86_64-windows、x86_64-linux-musl、aarch64-macos、x86_64-macos、aarch64-linux-musl、aarch64-windows のすべてで成功（実機での動作は未確認） |
+| クロスビルド（ReleaseFast） | x86_64-windows、x86_64-linux-musl、aarch64-macos、x86_64-macos、aarch64-linux-musl、aarch64-windows のすべてで成功。aarch64-linux・x86_64-macos・aarch64-windows の動作は、実機がないため確認できない |
 | PowerShell からの指定 | `zig build "-Dtarget=$t"` のように引用符で囲む（囲まないと変数が展開されない） |

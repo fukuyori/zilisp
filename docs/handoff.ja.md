@@ -46,11 +46,12 @@
 
 ## 2. 次の作業
 
-**最初にすること**：#324 の段 1（Linux の配布物を glibc の動的リンクに変える）。設計は `docs/ffi.ja.md`（英語版 `ffi.md`）で、方針はレモンが承認した（2026-12-31）。段の順と依存は同 §7 と tque。
+**最初にすること**：#324 の段 2（#4595。ライブラリの読み込みと C の関数の呼び出し）。段 5（#4598）と段 6（#4599）は並行して進められる。段 1（#4594。Linux の glibc の動的リンク）の状態は tque で確かめる。設計は `docs/ffi.ja.md`（英語版 `ffi.md`）で、方針はレモンが承認した（2026-12-31）。段の順と依存は同 §7 と tque。
 
 0.5 の残り（`tque ls --root 322 --tree` で確かめる）。推奨の順に並べた。#324 以降の順は、レモンに示したところで、決まってはいない：
 
-- #324（P31）— FFI・OS の抽象化・ロードシステムと、外部メモリ。設計は `docs/ffi.ja.md`、子タスクは #4594〜#4601。
+- #324（P31）— FFI・OS の抽象化・ロードシステムと、外部メモリ。設計は `docs/ffi.ja.md`、子タスクは #4594〜#4601 と #4607。
+- **速度測定はほかの作業と分ける**（#4607 など）。レモンの開始の指示を待ち、終わったら次へ進まずに停止して報告する（2026-12-31 の指示）。
 - #356（D5）— デバッガの段階 1（#1585〜#1593）。設計書への反映（#1585）から始める。
 - #541・#1583・#1584 — CLOS の深い再帰、handler の中の recursive な `read`、backquote のコンマの表し方。
 - #4048 — 0.5 の変更がそろったら、Linux・macOS の全段の試験をする。
@@ -66,7 +67,7 @@
 4. Windows の全段の試験を 3 つ同時に実行する。試験の間はソースを変えない（続けて直すときは別の worktree を使う）。
    `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test`、`… -Steps lang-test`、`… -Steps native-test`（native-test は約 25 分）
 5. 成功したら、`git status -sb` の結果を示してコミット・プッシュを進言する。指示を受けて行い、リモートを確かめてから tque を完了にする。CI は待たない。
-6. Linux は `./scripts/test-prepush.ps1 -SkipWindows -AllowDirty`（コミット済みの HEAD を試験。約 75 分）。先に `. .\.work\linux-env.ps1` で接続先の環境変数（`ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO`）を設定する。macOS は、レモンが起動した Mac の Claude に Remote Control で頼む（約 70 分。最初に `RING` と通信のルールを送り、`CONNECT` を受けてから、コミット・作業場所・報告の内容を書いて頼む。相手が見えなければ、レモンに `/remote-control` を頼む）。
+6. Linux は、Linux 機の Claude に Remote Control で頼む（2026-12-31 のレモンの指示）。作業ツリーを tar.gz にして共有フォルダー（Windows は `D:\syncthing\`、Linux・macOS は `~/syncthing/`）に置けば、コミット前の内容も試験できる。`zig build` には `-Dtarget=x86_64-linux-gnu.2.28` を付ける。スクリプトで行うなら `./scripts/test-prepush.ps1 -SkipWindows -AllowDirty`（コミット済みの HEAD を試験。約 75 分）。先に `. .\.work\linux-env.ps1` で接続先の環境変数（`ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO`）を設定する。macOS は、レモンが起動した Mac の Claude に Remote Control で頼む（約 70 分。最初に `RING` と通信のルールを送り、`CONNECT` を受けてから、コミット・作業場所・報告の内容を書いて頼む。相手が見えなければ、レモンに `/remote-control` を頼む）。
 
 ### 道具と記録（`.work/p30/`。git の対象外で、この Windows 機だけにある）
 

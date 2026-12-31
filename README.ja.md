@@ -79,8 +79,11 @@ ANSI Common Lisp の完全な準拠は目指さず、範囲を決めた実用的
 | OS | ファイル |
 |---|---|
 | Windows（x86-64） | `zilisp-<版>-x86_64-windows-setup.exe`（インストーラー）または `zilisp-<版>-x86_64-windows.zip` |
-| Linux（x86-64・AArch64） | `zilisp-<版>-x86_64-linux.tar.gz`・`zilisp-<版>-aarch64-linux.tar.gz`（静的リンク、musl） |
+| Linux（x86-64・AArch64） | `zilisp-<版>-x86_64-linux.tar.gz`・`zilisp-<版>-aarch64-linux.tar.gz`（glibc 2.28 以降に動的リンク） |
 | macOS（Apple Silicon・Intel） | `zilisp-<版>-aarch64-macos.tar.gz`・`zilisp-<版>-x86_64-macos.tar.gz` |
+
+glibc 2.28 以降がない Linux では、ソースから `zig build -Dtarget=x86_64-linux-musl` で静的リンク版を作れます
+（AArch64 では `aarch64-linux-musl` を指定します）。
 
 Windows のインストーラーは、既定では今の利用者だけにインストールし（管理者の権限は不要）、選べば `PATH` に
 Zilisp を加えます。

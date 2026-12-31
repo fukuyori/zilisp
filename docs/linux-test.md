@@ -61,6 +61,7 @@ Both platforms use `STEP <name> exit=<n> seconds=<n>`.
 ## Testing Linux directly
 
 Use `test-linux.ps1` to test Linux directly.
+Each `zig build` step uses the release target `-Dtarget=$(uname -m)-linux-gnu.2.28`.
 
 ```powershell
 ./scripts/test-linux.ps1                                   # fmt, test, lang-test, native-test (Debug)

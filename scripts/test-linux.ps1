@@ -151,14 +151,15 @@ rc=0
 zig fmt --check src tools tests build.zig || rc=$?
 echo "STEP fmt exit=$rc seconds=$((SECONDS-t))"
 if [ "$rc" -ne 0 ]; then status=1; fi
+target="$(uname -m)-linux-gnu.2.28"
 for s in "$@"; do
   t=$SECONDS
   echo "== zig build $s"
   rc=0
   if [ "$s" = native-test ]; then
-    zig build native-test -Doptimize="$optimize" || rc=$?
+    zig build native-test -Dtarget="$target" -Doptimize="$optimize" || rc=$?
   else
-    zig build "$s" --summary all || rc=$?
+    zig build "$s" -Dtarget="$target" --summary all || rc=$?
   fi
   echo "STEP $s exit=$rc seconds=$((SECONDS-t))"
   if [ "$rc" -ne 0 ]; then status=1; fi

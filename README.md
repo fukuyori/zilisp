@@ -86,8 +86,11 @@ Download a package from the [Releases](https://github.com/fukuyori/zilisp/releas
 | Platform | File |
 |---|---|
 | Windows (x86-64) | `zilisp-<version>-x86_64-windows-setup.exe` (installer) or `zilisp-<version>-x86_64-windows.zip` |
-| Linux (x86-64, AArch64) | `zilisp-<version>-x86_64-linux.tar.gz`, `zilisp-<version>-aarch64-linux.tar.gz` (static, musl) |
+| Linux (x86-64, AArch64) | `zilisp-<version>-x86_64-linux.tar.gz`, `zilisp-<version>-aarch64-linux.tar.gz` (dynamically linked against glibc 2.28 or later) |
 | macOS (Apple Silicon, Intel) | `zilisp-<version>-aarch64-macos.tar.gz`, `zilisp-<version>-x86_64-macos.tar.gz` |
+
+On Linux without glibc 2.28 or later, build a static binary from source with
+`zig build -Dtarget=x86_64-linux-musl` (use `aarch64-linux-musl` on AArch64).
 
 The Windows installer installs for the current user by default (no administrator rights needed) and can
 optionally add Zilisp to `PATH`.

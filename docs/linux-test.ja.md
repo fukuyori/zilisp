@@ -61,6 +61,7 @@ Linux はコミット済み HEAD、Windows は現在の作業ツリーを試験�
 ## Linux だけを直接試験する場合
 
 Linux だけを直接試験する場合は、`test-linux.ps1` を使う。
+各 `zig build` ステップには配布物と同じ `-Dtarget=$(uname -m)-linux-gnu.2.28` を渡す。
 
 ```powershell
 ./scripts/test-linux.ps1                                   # fmt・test・lang-test・native-test（Debug）

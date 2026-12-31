@@ -45,11 +45,12 @@ fn bottom() ?usize {
 // std/start.zig の expandStackSize と同じプログラムヘッダーを読む。
 // setrlimit で要求した量を確保できたとは限らないので、現在の soft limit でも制限する。
 fn linuxStackSize() usize {
-    const linux = std.os.linux;
-    const addr = linux.getauxval(std.elf.AT.PHDR);
+    // libc 経由で起動すると std.os.linux.elf_aux_maybe は設定されない。
+    const getauxval = std.posix.system.getauxval;
+    const addr = getauxval(std.elf.AT.PHDR);
     if (addr != 0) {
         const headers: [*]const std.elf.ElfN.Phdr = @ptrFromInt(addr);
-        for (headers[0..linux.getauxval(std.elf.AT.PHNUM)]) |ph| {
+        for (headers[0..getauxval(std.elf.AT.PHNUM)]) |ph| {
             if (ph.type == std.elf.PT.GNU_STACK and ph.memsz != 0) return @intCast(ph.memsz);
         }
     }

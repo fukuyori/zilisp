@@ -11,7 +11,7 @@
 //! 並列の数は、環境変数 ZILISP_NATIVE_TEST_JOBS（1 以上の数）か、なければ論理プロセッサの数の半分（1〜8）。
 //! 結果は、すべて終わってから試験の名前の順に表示する（並列の数によらず同じ出力）。
 //!
-//! 使い方：native-test <zilisp-exe> <zig-exe> <tests-dir> <lib.zig> <work-dir> <Debug|ReleaseSafe|ReleaseFast|ReleaseSmall>
+//! 使い方：native-test <zilisp-exe> <zig-exe> <tests-dir> <lib.zig> <work-dir> <Debug|ReleaseSafe|ReleaseFast|ReleaseSmall> <target|-> <cpu|-> <libc|default>
 
 const std = @import("std");
 const Io = std.Io;
@@ -33,6 +33,9 @@ const Shared = struct {
     lib_path: []const u8,
     work: []const u8,
     optimize: []const u8,
+    target: []const u8,
+    cpu: []const u8,
+    libc: bool,
     cases: []const []const u8,
     results: []Result,
     next: std.atomic.Value(usize) = .init(0),
@@ -48,8 +51,8 @@ pub fn main(init: std.process.Init) !u8 {
     const out = &out_fw.interface;
     defer out.flush() catch {};
 
-    if (args.len != 7) {
-        try out.writeAll("usage: native-test <zilisp-exe> <zig-exe> <tests-dir> <lib.zig> <work-dir> <optimize>\n");
+    if (args.len != 10 or (!std.mem.eql(u8, args[9], "libc") and !std.mem.eql(u8, args[9], "default"))) {
+        try out.writeAll("usage: native-test <zilisp-exe> <zig-exe> <tests-dir> <lib.zig> <work-dir> <optimize> <target|-> <cpu|-> <libc|default>\n");
         return 2;
     }
     const tests_path = args[3];
@@ -85,6 +88,9 @@ pub fn main(init: std.process.Init) !u8 {
         .lib_path = args[4],
         .work = work,
         .optimize = args[6],
+        .target = args[7],
+        .cpu = args[8],
+        .libc = std.mem.eql(u8, args[9], "libc"),
         .cases = cases.items,
         .results = results,
     };
@@ -155,7 +161,17 @@ fn runCase(s: *Shared, stem: []const u8) !Result {
     const root_arg = try std.fmt.allocPrint(arena, "-Mroot={s}", .{gen});
     const lib_arg = try std.fmt.allocPrint(arena, "-Mzilisp={s}", .{s.lib_path});
     const bin_arg = try std.fmt.allocPrint(arena, "-femit-bin={s}", .{bin});
-    if (!try step(gpa, io, out, stem, "compile", &.{ s.zig, "build-exe", "-O", s.optimize, "--stack", stack_size, "--dep", "zilisp", root_arg, lib_arg, bin_arg }))
+    var compile_args: std.ArrayList([]const u8) = .empty;
+    try compile_args.appendSlice(arena, &.{ s.zig, "build-exe", "--stack", stack_size, bin_arg });
+    if (s.libc) try compile_args.append(arena, "-lc");
+    // -M ごとに対象と CPU の指定がリセットされるので、両方のモジュールに渡す。
+    for ([_][]const u8{ root_arg, lib_arg }, 0..) |module, i| {
+        if (i == 0) try compile_args.appendSlice(arena, &.{ "-O", s.optimize, "--dep", "zilisp" });
+        if (!std.mem.eql(u8, s.target, "-")) try compile_args.appendSlice(arena, &.{ "-target", s.target });
+        if (!std.mem.eql(u8, s.cpu, "-")) try compile_args.append(arena, try std.fmt.allocPrint(arena, "-mcpu={s}", .{s.cpu}));
+        try compile_args.append(arena, module);
+    }
+    if (!try step(gpa, io, out, stem, "compile", compile_args.items))
         return .{ .ok = false, .report = try report.toOwnedSlice() };
     // 3. 実行と比較
     const cwd = Io.Dir.cwd();

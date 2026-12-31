@@ -37,6 +37,7 @@
 - `zig build chain-check`, a tool that runs each chapter of the curriculum in sequence and compares every form with SBCL.
 
 ### Changed
+- Linux binaries for x86-64 and AArch64 now link dynamically against glibc 2.28 or later.
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during
   macro expansion) is now defined, and running that form signals a `program-error` (the same as SBCL). The position and the
   description are written to standard error at definition time.

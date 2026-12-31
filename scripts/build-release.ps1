@@ -13,7 +13,8 @@
   出力先。既定は リポジトリ直下の dist。
 
 .PARAMETER Targets
-  ビルドするターゲット（Zig の表記）。既定は一次ターゲットの3つ。
+  x86_64-linux・aarch64-linux は glibc 2.28 向け。ほかは Zig の表記をそのまま使う。
+  ビルドするターゲット。既定は一次ターゲットの3つ。
 
 .PARAMETER Optimize
   最適化モード。既定は ReleaseFast（速度最優先。基本設計 §17）。
@@ -25,7 +26,7 @@
 [CmdletBinding()]
 param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist'),
-    [string[]]$Targets = @('x86_64-windows', 'x86_64-linux-musl', 'aarch64-macos'),
+    [string[]]$Targets = @('x86_64-windows', 'x86_64-linux', 'aarch64-macos'),
     [ValidateSet('ReleaseFast', 'ReleaseSafe', 'ReleaseSmall', 'Debug')]
     [string]$Optimize = 'ReleaseFast'
 )
@@ -49,8 +50,9 @@ try {
     $out = Resolve-Path $OutputDirectory
     foreach ($t in $Targets) {
         $prefix = Join-Path $out $t
-        Write-Host "== $t ($Optimize) -> $prefix"
-        & $zig.Source build "-Dtarget=$t" "-Doptimize=$Optimize" --prefix $prefix
+        $target = if ($t -in 'x86_64-linux', 'aarch64-linux') { "$t-gnu.2.28" } else { $t }
+        Write-Host "== $target ($Optimize) -> $prefix"
+        & $zig.Source build "-Dtarget=$target" "-Doptimize=$Optimize" --prefix $prefix
         if ($LASTEXITCODE -ne 0) { throw "$t のビルドが失敗しました（exit $LASTEXITCODE）" }
         Get-ChildItem (Join-Path $prefix 'bin') -File | ForEach-Object {
             Write-Host ("   {0}  {1:N0} bytes" -f $_.Name, $_.Length)

@@ -13,6 +13,11 @@
 
 const std = @import("std");
 
+// Linux の GNU ABI だけ glibc に動的リンクする。ほかの対象は Zig の既定に従う。
+fn linkLibC(target: std.Build.ResolvedTarget) ?bool {
+    return if (target.result.os.tag == .linux and target.result.abi.isGnu()) true else null;
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -22,6 +27,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
+            .link_libc = linkLibC(target),
             .optimize = optimize,
         }),
     });
@@ -45,6 +51,7 @@ pub fn build(b: *std.Build) void {
     const zilisp_lib_fast = b.createModule(.{
         .root_source_file = b.path("src/lib.zig"),
         .target = target,
+        .link_libc = linkLibC(target),
         .optimize = .ReleaseFast,
     });
     const bench_exe = b.addExecutable(.{
@@ -52,6 +59,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("tests/bench/main.zig"),
             .target = target,
+            .link_libc = linkLibC(target),
             .optimize = .ReleaseFast,
             .imports = &.{.{ .name = "zilisp", .module = zilisp_lib_fast }},
         }),
@@ -81,6 +89,7 @@ pub fn build(b: *std.Build) void {
     const zilisp_lib_host = b.createModule(.{
         .root_source_file = b.path("src/lib.zig"),
         .target = b.graph.host,
+        .link_libc = linkLibC(b.graph.host),
     });
 
     // ネイティブバックエンドの試験（Phase 12。詳細設計 §5.1「意味論の一致は、全言語試験を VM とネイティブの両方で
@@ -103,6 +112,12 @@ pub fn build(b: *std.Build) void {
     run_native_test.addArg("src/lib.zig");
     run_native_test.addArg(".zig-cache/native-test");
     run_native_test.addArg(@tagName(optimize));
+    // -Dcpu だけを指定したときも、対象はネイティブのままにする。
+    const q = target.query;
+    const native = q.cpu_arch == null and q.isNativeOs() and q.isNativeAbi();
+    run_native_test.addArg(if (native) "-" else q.zigTriple(b.allocator) catch @panic("OOM"));
+    run_native_test.addArg(if (q.isNativeCpu()) "-" else q.serializeCpuAlloc(b.allocator) catch @panic("OOM"));
+    run_native_test.addArg(if (linkLibC(target) orelse false) "libc" else "default");
     run_native_test.has_side_effects = true;
     const native_step = b.step("native-test", "Compile tests/language/eval with the native backend and compare with the VM results");
     native_step.dependOn(&run_native_test.step);

@@ -25,6 +25,7 @@
   リリースビルドの出力先（build-release.ps1 と同じ）。配布物は <OutputDirectory>\release\ に出力する。
 
 .PARAMETER Targets
+  x86_64-linux・aarch64-linux は glibc 2.28 向け。ほかは Zig の表記をそのまま使う。
   ZIP を作るターゲット（build-release.ps1 に渡す）。インストーラーは x86_64-windows だけ。
 
 .PARAMETER TimestampUrl
@@ -39,7 +40,7 @@ param(
     [switch]$Sign,
     [switch]$SkipBuild,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist'),
-    [string[]]$Targets = @('x86_64-windows', 'x86_64-linux-musl', 'aarch64-macos'),
+    [string[]]$Targets = @('x86_64-windows', 'x86_64-linux', 'aarch64-macos'),
     [string]$TimestampUrl = 'http://timestamp.digicert.com'
 )
 

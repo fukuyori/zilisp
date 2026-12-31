@@ -1,4 +1,4 @@
-# Zilisp 引き継ぎ（2026-12-27）
+# Zilisp 引き継ぎ（2026-12-31）
 
 作業を引き継いだら、この文書を最新の状態に書き直すこと（古い状態を残さない）。
 報告の前に必ず `git status -sb`・`git log --oneline -3`・`gh release list`・`git ls-remote --tags origin`・`tque ls --root 322 --tree` で確かめ直すこと。
@@ -13,9 +13,9 @@
   - 約 100 行の関数（命令を `case` で分ける解釈ループ）をネイティブにコンパイルすると、Zig が「evaluation exceeded 1000 backwards branches」のエラーを出した。生成する関数に上限の指定を加えて直した（#4042）。元の解釈ループでの確かめ直しは、Phase 43 の調査のときに行う。
   - 同じ作者の Forth 処理系 ForthSigma に、6502・Z80・ARM7 の解釈の測定と、窓・音・入力のホスト層がある。手法を参考にし、実装は独自に行う（写せるコードは写してよい）。
 
-## 1. 今の状態（2026-12-27）
+## 1. 今の状態（2026-12-31）
 
-- **0.5（tque #322）の #323（P30）が完了した。** 次は §2。
+- **0.5（tque #322）の #323（P30）と #4044（Git Bash のパイプへの出力）が完了した。** 次は §2。
 - 版の番号は 0.4.0 のまま。0.5 の変更は CHANGELOG（英日）の `## Unreleased` に書いている。
 
 | 段 | tque | コミット | 内容 |
@@ -30,10 +30,10 @@
 | 8 | #3947・#4042 | `497ce66`・`5df5aeb` | ビットの欄・論理演算・浮動小数の関数と定数、大きな関数のネイティブ化の修正 |
 
 - **試験**
-  - Windows（`497ce66` と同じソース）：fmt・test 176/176（269 秒）・lang-test 103/103（351 秒）・native-test 60/60（1,580 秒）がすべて成功（2026-12-27）。test のログには `failed command` の行が出るが、試験が警告を標準エラーに出すために Zig が添える表示で、失敗ではない。
+  - Windows（#4044 の修正を含むソース）：fmt・test 167/167（264 秒。ほかに、変更のないツールの試験 12 件はキャッシュの結果を使い、件数に入らない）・lang-test 103/103（357 秒）・native-test 60/60（1,744 秒）がすべて成功（2026-12-31）。test のログには `failed command` の行が出るが、試験が警告を標準エラーに出すために Zig が添える表示で、失敗ではない。
   - Linux（`32751f5`。6 段目まで）：test 163/164（1 件はスキップ。278 秒）・lang-test 101/101（590 秒）・native-test 58/58（3,497 秒）がすべて成功。
   - macOS（`32751f5`。Apple M5）：test 171 成功・1 スキップ（849 秒）・lang-test（707 秒）・native-test（4,030 秒）がすべて終了コード 0。
-  - 8 段目（`5df5aeb`・`497ce66`）の Linux・macOS での試験は、まだ行っていない。0.5 の変更がそろってから行う（#4048）。
+  - 8 段目（`5df5aeb`・`497ce66`）と #4044 の Linux・macOS での試験は、まだ行っていない。0.5 の変更がそろってから行う（#4048）。
 - **教材（Level 1〜21）を章ごとに続けて実行した比較**：Zilisp だけがエラーになる式は 67（1 段目の前）→ 51（2 段目）→ 29（3・4 段目）→ 2（5・6 段目）。残る 2 つは `sb-mop` を使う対象外の 00581・00589。ブロックごとの比較（`eval-check`）では、Zilisp だけのエラーは 0。時刻を表示する式は、秒の境目で SBCL と 1 秒ずれることがある。
   - この比較で確かめていないもの：教材のデータファイルがない箇所と、両方の処理系が途中で終わる一部のブロック（00489・00496・00497・00499・00529・00536〜00538・00562・00563・00565）。
 - **GC の時間は基準の 20% を超えた**（詳細設計書 §13.2 に表）：残るデータ 5 万件で 24.9%、REPL で定義と評価を続けて 35.8%、最長の停止 236 ms。計測は `.work/p30/gcbench.lisp`。
@@ -47,17 +47,15 @@
 
 ## 2. 次の作業
 
-**最初にすること**：#4044 を 0.5 に含めてすぐ始めてよいか、レモンの返事を確かめる（2026-12-27 に尋ね、返事はまだない）。推奨は「含める」。0.6 に回すなら、既知の制限として CHANGELOG（英日）に書く。
+**最初にすること**：#324 の設計の検討（調査 → 選択肢 → 推奨をレモンに示す）。
 
-0.5 の残り（`tque ls --root 322 --tree` で確かめる）。推奨の順に並べた。この順もレモンに示したところで、決まってはいない：
+0.5 の残り（`tque ls --root 322 --tree` で確かめる）。推奨の順に並べた。#324 以降の順は、レモンに示したところで、決まってはいない：
 
-- #4044 — Git Bash のパイプへ 64 KiB を超えて出力すると、途中で切れる。最小の Zig のプログラムでも再現した（`.work/p30/pw.zig`。cmd・Python のパイプと比べる `pw.py`、出力の多い `pipe.lisp`）。
-  - 原因：Git Bash のパイプは書き込みがすぐに終わらない（`PENDING`）ことがあり、Zig 0.17.1 の標準ライブラリは、`File.flags.nonblocking` が false のときにこれを扱えない。
-  - 直し方の案（効果はまだ試していない）：起動時に標準入出力のハンドルの動作モードを調べ、非同期なら `flags.nonblocking` を true にする。対象は `src/main.zig`・`src/native/rt.zig`・`src/primitives/streams.zig`。標準入力も同じかを確かめる。
 - #324（P31）— FFI・OS の抽象化・ロードシステムと、外部メモリ。大きな機能なので、設計の検討から始める。
 - #356（D5）— デバッガの段階 1（#1585〜#1593）。設計書への反映（#1585）から始める。
 - #541・#1583・#1584 — CLOS の深い再帰、handler の中の recursive な `read`、backquote のコンマの表し方。
 - #4048 — 0.5 の変更がそろったら、Linux・macOS の全段の試験をする。
+- 文書に残る使用禁止の語（レモンの CLAUDE.md「確認できていない事項」の 2 語）の整理：2026-12-31 の時点で 9 ファイル・51 行（うち 33 行は `tests/differential/impl-dependent.toml`）。確認が必要・省略・確認できないの 3 つに分けた案を作り、レモンの判断を受ける（2026-12-31 にレモンへ提案。tque には未登録）。
 
 ### 1 段の進め方
 
@@ -65,7 +63,7 @@
    `Get-Content <依頼.md> -Raw -Encoding utf8 | codex exec -C D:\home\source\zig\zilisp -s workspace-write --color never -o <結果.md> - *> <ログ>`
    手直しを頼むときは `… resume <session id> -`（id はログの `session id:` の行）。背景で実行する。
 2. 差分を読み、自分で作った例を SBCL と比べる。章の連続実行も比べる。
-3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。今は追記 43 まで）。
+3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。今は追記 44 まで）。
 4. Windows の全段の試験を 3 つ同時に実行する。試験の間はソースを変えない（続けて直すときは別の worktree を使う）。
    `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test`、`… -Steps lang-test`、`… -Steps native-test`（native-test は約 25 分）
 5. 成功したらコミット・プッシュし、tque を完了にする。CI は待たない。
@@ -77,7 +75,7 @@
 - 章の連続実行の比較は `zig build chain-check -Dsbcl="C:/Program Files/Steel Bank Common Lisp/sbcl.exe"`（`.work/samples` が要る）。結果は `compatibility/chain-status.md`。元になった `chain.js` は、違いの中身を長く表示したいときに使う。
   `node .work/p30/chain.js <zilisp.exe> "C:/Program Files/Steel Bank Common Lisp/sbcl.exe" <.work/samples の絶対パス> <.work/p30/chainwork の絶対パス> <結果.txt>`
 - `gen4.js`・`forms*.txt`・`review*.lisp`：4・5 段目のレビューに使った式。`repl6.txt`・`repl6b.txt` は REPL の比較の入力（SBCL はエラーのたびに読み込み済みの入力を捨てるので、1 行ずつ間を空けて渡す）。
-- `num.lisp`・`num2.lisp`・`num3.lisp`：8 段目の比較の式（`num2` は総当たり）。大きな出力は、パイプでなくファイルに直接書いて比べる（#4044）。
+- `num.lisp`・`num2.lisp`・`num3.lisp`：8 段目の比較の式（`num2` は総当たり）。
 - `gen.js`：式を並べて、Zilisp と SBCL の結果を比べるスクリプトを作る例（3 段目のレビュー用）。
 - 比べる相手は SBCL 2.6.11（Windows）。ソースは `D:\home\source\lisp\sbcl`（読むだけ）。
 
@@ -93,7 +91,6 @@
 ## 4. 残る制限
 
 - REPL の restart：未定義関数・読み戻せない値の印字・余分な閉じ括弧で SBCL が出す独自の restart はない。スタックの溢れとヒープの不足では止まらない。`--load` の後の REPL も止まらない（従来の動作のまま）。
-- Windows の Git Bash のパイプへ 64 KiB を超えて出力すると、途中で切れる（#4044。ファイルへの出力と、cmd・Python のパイプでは起きない）。
 - `byte` の幅と位置は 2²³ まで。`constantp` は `(+ 1 2)` のような計算を定数とみなさない。
 - `trace` のオプションは未対応。ネイティブのコンパイルで命令に置き換えた標準関数の呼び出しは表示しない。`disassemble` は VM のバイトコードだけ。
 - `the` は型を検査するが、速くはならない（Phase 41〜43）。`declare` の型は検査しない。`*exit-hooks*` はない。
@@ -107,6 +104,11 @@
 - SBCL との意図した違いの一覧は `tests/differential/impl-dependent.toml`。
 
 ## 5. 実装の注意（該当する箇所を変えるとき）
+
+### 標準入出力のハンドル（#4044）
+
+- 標準入出力は `src/support/std_handles.zig` の `stdin()`・`stdout()`・`stderr()` で取る。`Io.File` の同じ名前の関数を直接使うと、Windows の非同期のパイプ（Git Bash など）で、入出力がすぐに終わらないときに失敗する。
+- 確認の道具は `.work/p31/`：`out.lisp`・`err.lisp`・`in.lisp`（Git Bash のパイプ）、`ov2.js`（Node から非同期のパイプを渡す）。
 
 ### REPL の停止と関数の付加情報（5・6 段目）
 

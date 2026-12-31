@@ -43,6 +43,8 @@
 
 ### Fixed
 - A large form with about 40 expressions, converted with `--emit-zig`, produced Zig code that did not compile.
+- On Windows, writing more than about 64 KiB to a Git Bash pipe lost the rest of the output. Asynchronous pipes passed as
+  standard input or standard error are handled in the same way.
 
 ## 0.4.0 - 2026-12-26
 

@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const Io = std.Io;
+const std_handles = @import("../support/std_handles.zig");
 const reader = @import("../reader/reader.zig");
 const vb = @import("../reader/value_builder.zig");
 const printer = @import("../printer/printer.zig");
@@ -371,7 +372,7 @@ pub fn runRepl(gpa: std.mem.Allocator, io: Io, options: Options, load: ?[]const 
         if (try evalText(&s, gpa, text, path, false, &consumed, stdout, stderr) != .ok) return .failed;
     }
     var buf: [64 * 1024]u8 = undefined;
-    var fr: Io.File.Reader = .init(.stdin(), io, &buf);
+    var fr: Io.File.Reader = .init(std_handles.stdin(), io, &buf);
     // --load の後のループは従来の非停止の動作を保つ。
     const result = try runInput(&s, gpa, &fr.interface, stdout, stderr, load == null);
     if (result == .ok) s.th.finishNormalExit();

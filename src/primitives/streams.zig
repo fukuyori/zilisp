@@ -14,6 +14,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
+const std_handles = @import("../support/std_handles.zig");
 const Value = @import("../values/value.zig").Value;
 const object = @import("../values/object.zig");
 const StreamKind = object.StreamKind;
@@ -425,7 +426,7 @@ pub fn emit(th: *Thread, stream: Value, bytes: []const u8) bool {
         },
         .stderr => {
             th.out.flush() catch {};
-            if (th.rt.io) |io| Io.File.stderr().writeStreamingAll(io, bytes) catch {};
+            if (th.rt.io) |io| std_handles.stderr().writeStreamingAll(io, bytes) catch {};
         },
         .string_output => st.out.appendSlice(th.rt.gpa, bytes) catch {
             _ = th.outOfMemory();
@@ -907,7 +908,7 @@ fn fillStdin(th: *Thread, st: *StreamState) bool {
         return false;
     };
     var buf: [4096]u8 = undefined;
-    const n = Io.File.stdin().readStreaming(io, &.{&buf}) catch 0;
+    const n = std_handles.stdin().readStreaming(io, &.{&buf}) catch 0;
     if (n == 0) {
         st.stdin_eof = true;
         return false;
@@ -1010,7 +1011,7 @@ pub fn readCharNoHang(th: *Thread, args: []const Value) Value {
         }
         // 端末からの入力は待たない。ファイルやパイプは READ-CHAR と同じに読む
         const io = th.rt.io orelse return Value.nil;
-        const tty = Io.File.stdin().isTty(io) catch true;
+        const tty = std_handles.stdin().isTty(io) catch true;
         if (tty) return Value.nil;
     }
     return readChar(th, args);

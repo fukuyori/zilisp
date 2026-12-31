@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const Io = std.Io;
+const std_handles = @import("../support/std_handles.zig");
 const Value = @import("../values/value.zig").Value;
 const object = @import("../values/object.zig");
 const runtime = @import("../runtime/runtime.zig");
@@ -393,10 +394,10 @@ pub fn runProgram(init: std.process.Init, prog: *const Program) !u8 {
     const io = init.io;
     var stdout_buffer: [4096]u8 = undefined;
     // 標準の出力は streaming で書く（positional ではファイルへのリダイレクトで先頭から上書きする）
-    var stdout_file_writer: Io.File.Writer = .initStreaming(.stdout(), io, &stdout_buffer);
+    var stdout_file_writer: Io.File.Writer = .initStreaming(std_handles.stdout(), io, &stdout_buffer);
     const stdout = &stdout_file_writer.interface;
     var stderr_buffer: [1024]u8 = undefined;
-    var stderr_file_writer: Io.File.Writer = .initStreaming(.stderr(), io, &stderr_buffer);
+    var stderr_file_writer: Io.File.Writer = .initStreaming(std_handles.stderr(), io, &stderr_buffer);
     const stderr = &stderr_file_writer.interface;
 
     const rt = try Runtime.create(init.gpa);

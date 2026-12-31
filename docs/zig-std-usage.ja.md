@@ -33,7 +33,7 @@ Zig を更新したときは、この照合をやり直す（`docs/version-updat
 |---|---|---|---|
 | `main` の形式 | `pub fn main(init: std.process.Init) !T`。`init.arena`・`init.gpa`・`init.io`・`init.minimal.args`・`init.environ_map` を持つ。`std.process.Init.Minimal` を受け取る形式もある | `lib/std/start.zig` 786〜837行目、`lib/std/process.zig` 31〜58行目、`zig init` のひな形 | 戻り値は `!void` / `!u8` など。`src/main.zig` は `!u8` で終了コードを返す |
 | コマンドライン引数 | `init.minimal.args.toSlice(arena)` → `[]const [:0]const u8` | `lib/std/process/Args.zig` 479行目 | Windows では UTF-8（WTF-8）に変換される |
-| 標準出力・標準エラー出力 | `var w: std.Io.File.Writer = .init(.stdout(), io, &buffer);` → `&w.interface`（`*std.Io.Writer`）。最後に `flush()` が必要 | `zig init` のひな形、`lib/std/Io/File.zig` 91・104行目 | 0.15 以降の `Writer` の新しい形式 |
+| 標準出力・標準エラー出力 | `var w: std.Io.File.Writer = .init(.stdout(), io, &buffer);` → `&w.interface`（`*std.Io.Writer`）。最後に `flush()` が必要 | `zig init` のひな形、`lib/std/Io/File.zig` 91・104行目 | 0.15 以降の `Writer` の新しい形式。Windows の非同期のパイプでは `flags.nonblocking` を直す必要がある（`src/support/std_handles.zig`） |
 | 固定バッファへの書き出し（試験用） | `std.Io.Writer.fixed(&buf)`、`buffered()` | `src/main.zig` の試験 | |
 | 時刻（計測） | `std.Io.Timestamp.now(io, .awake)`、`t.untilNow(io, .awake).nanoseconds`（i96） | `lib/std/Io.zig` 836〜1100行目 | `std.time` には定数（`ns_per_s` など）だけが残っている |
 | 今の時刻（Phase 26） | `std.Io.Timestamp.now(io, .real).nanoseconds`（1970-01-01 UTC からのナノ秒。i96） | `lib/std/Io.zig` 853・1024行目 | `get-universal-time`（`src/primitives/time.zig`） |

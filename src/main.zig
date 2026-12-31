@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const Io = std.Io;
+const std_handles = @import("support/std_handles.zig");
 const version = @import("version.zig");
 const args_mod = @import("cli/args.zig");
 const read_command = @import("cli/read_command.zig");
@@ -33,11 +34,11 @@ pub fn main(init: std.process.Init) !u8 {
 
     var stdout_buffer: [4096]u8 = undefined;
     // 標準の出力は streaming で書く（positional ではファイルへのリダイレクトで先頭から上書きする）
-    var stdout_file_writer: Io.File.Writer = .initStreaming(.stdout(), io, &stdout_buffer);
+    var stdout_file_writer: Io.File.Writer = .initStreaming(std_handles.stdout(), io, &stdout_buffer);
     const stdout = &stdout_file_writer.interface;
 
     var stderr_buffer: [1024]u8 = undefined;
-    var stderr_file_writer: Io.File.Writer = .initStreaming(.stderr(), io, &stderr_buffer);
+    var stderr_file_writer: Io.File.Writer = .initStreaming(std_handles.stderr(), io, &stderr_buffer);
     const stderr = &stderr_file_writer.interface;
 
     const ctx: Context = .{ .gpa = init.gpa, .io = io };
@@ -160,6 +161,7 @@ test {
     _ = @import("runtime/cl_symbols.zig");
     _ = @import("printer/printer.zig");
     _ = @import("support/os_memory.zig");
+    _ = @import("support/std_handles.zig");
     _ = @import("runtime/roots.zig");
     _ = @import("runtime/gc.zig");
     _ = @import("primitives/primitives.zig");

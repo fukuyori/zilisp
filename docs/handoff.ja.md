@@ -1,4 +1,4 @@
-# Zilisp 引き継ぎ（2026-12-31）
+# Zilisp 引き継ぎ（2027-01-01）
 
 作業を引き継いだら、この文書を最新の状態に書き直すこと（古い状態を残さない）。
 報告の前に必ず `git status -sb`・`git log --oneline -3`・`gh release list`・`git ls-remote --tags origin`・`tque ls --root 322 --tree` で確かめ直すこと。
@@ -13,9 +13,9 @@
   - 約 100 行の関数（命令を `case` で分ける解釈ループ）をネイティブにコンパイルすると、Zig が「evaluation exceeded 1000 backwards branches」のエラーを出した。生成する関数に上限の指定を加えて直した（#4042）。元の解釈ループでの確かめ直しは、Phase 43 の調査のときに行う。
   - 同じ作者の Forth 処理系 ForthSigma に、6502・Z80・ARM7 の解釈の測定と、窓・音・入力のホスト層がある。手法を参考にし、実装は独自に行う（写せるコードは写してよい）。
 
-## 1. 今の状態（2026-12-31）
+## 1. 今の状態（2027-01-01）
 
-- **0.5（tque #322）の #323（P30）と #4044（Git Bash のパイプへの出力）が完了した。** 次は §2。
+- **2027-01-01 00:49 に、レモンの指示で作業を中断した。** 0.5（tque #322）の #324（P31）の途中。再開の手順は §2。
 - 版の番号は 0.4.0 のまま。0.5 の変更は CHANGELOG（英日）の `## Unreleased` に書いている。
 
 | 段 | tque | コミット | 内容 |
@@ -28,6 +28,19 @@
 | 6 | #3940 | `6d79796` | REPL での restart の選択と REPL の変数、GC の時間の計測 |
 | 7 | #3941 | `63d261c` | `zig build chain-check`、教材の受け入れの確認、3 つの OS の全段の試験 |
 | 8 | #3947・#4042 | `497ce66`・`5df5aeb` | ビットの欄・論理演算・浮動小数の関数と定数、大きな関数のネイティブ化の修正 |
+
+Phase 31（#324）の段（設計は `docs/ffi.ja.md` §7）：
+
+| 段 | tque | コミット | 内容と状態 |
+|---|---|---|---|
+| 1 | #4594 | `2b64f46` | Linux の配布物を glibc 2.28 以降の動的リンクにした。完了 |
+| 2 | #4595 | `ae0cf20` | C の関数の呼び出し（`zilisp-ffi`）。完了 |
+| 6 | #4599 | `ae0cf20`・`42e08a8` | `load`・`require`・最小の `asdf`・変数の `*features*`。完了 |
+| 5 | #4598 | `d24b52d` | 環境変数・子プロセスなど OS の機能。完了 |
+| 3 | #4596 | まだない | 外部メモリ。レビュー済みで、メインのツリーに取り込んである。macOS の `native-test` の結果が残る |
+| 4 | #4597 | まだない | コールバックと handle。レビュー済み。`.work/wt-4597` にある。Linux の `native-test` と、macOS の全段の試験が残る |
+| 7 | #4600 | まだない | TCP ソケット。Codex の実装の途中で止めた。`.work/wt-4600` にある |
+| 8 | #4601 | まだない | 受け入れ。段 4 と段 7 の後 |
 
 - **試験**
   - #4598 のソースで、3 つの OS の全段の試験がすべて成功（2026-12-31。#4595・#4599 までの変更を含む。その後の `defsystem` の修正 `42e08a8` は、Windows で関係する試験だけを行った）。
@@ -48,9 +61,38 @@
 
 ## 2. 次の作業
 
-**最初にすること**：#324 の段 3（#4596。外部メモリ。`type-of`・`class-of` が外部ポインタに `T` を返す点も直す）。作業場所は worktree の `.work/wt-4596`、依頼と報告は `.work/p31/request-4596.md`・`result-4596.md`。ソケット（#4600）は並行して進められる。段 4（#4597）は段 3 の後。段 1（#4594。Linux の glibc の動的リンク）・段 2（#4595。C の関数の呼び出し）・段 5（#4598。OS の機能）・段 6（#4599。ロードシステム）は実装した。各段の完了の状態は tque で確かめる。設計は `docs/ffi.ja.md`（英語版 `ffi.md`）で、方針はレモンが承認した（2026-12-31）。段の順と依存は同 §7 と tque。
+### 中断したところと再開の手順（2027-01-01）
 
-0.5 の残り（`tque ls --root 322 --tree` で確かめる）。推奨の順に並べた。#324 以降の順は、レモンに示したところで、決まってはいない：
+止めたもの：Codex の #4600 の実装、Linux の #4597 の `native-test`、macOS の #4596 の `native-test`。どの機械にも、この作業のプロセスは残っていない。
+試験は、Linux・macOS の Claude（Remote Control の `zilisp-linux`・`zilisp-macos`）が実行する。改めて頼むまで再開しない。
+
+| 作業 | Windows | Linux | macOS |
+|---|---|---|---|
+| #4596 | すべて成功（test 205・lang-test 111・native-test 68） | すべて成功（test 200 とスキップ 5・lang-test 111・native-test 68。musl 版の確認も成功） | test 200 とスキップ 5・lang-test 111 は成功。`native-test` は途中で止めた（結果なし） |
+| #4597 | すべて成功（test 216・lang-test 112・native-test 69） | 短い確認（Debug・ReleaseFast・musl 版）、test 211 とスキップ 5、lang-test 112 は成功。`native-test` は途中で止めた（結果なし） | 始めていない |
+
+1. **#4596**：macOS の Claude に、`tree-4596` の `native-test` の再実行を頼む。成功したら、メインのツリーの変更（`git status -sb` に出る全部。この文書を含む）を示してコミットを進言する。文書（CHANGELOG・設計書の追記 48）は書いてある。コミットした後に #4643 と #4596 を完了にする。
+2. **#4597**：Linux には `tree-4597` の `native-test` の再実行だけを、macOS には `tree-4597` の全段の試験を頼む。macOS では、先に `ffi-callback.lisp` だけを Debug と ReleaseFast（通常と `--gc-stress`）で確かめる（AArch64 の入口のアセンブリを実際に動かすのは、これが初めて）。
+   #4596 をコミットした後に `python .work/p31/takein.py .work/p31/tree-4597.tar.gz .` でメインのツリーに取り込み（この文書は上書きしない）、コミットを進言する。文書（設計書の追記 49）は書いてある。コミットした後に #4646・#4647・#4597 を完了にする。
+3. **#4600**：`.work/wt-4600` で続ける（土台は #4596・#4597 を含むツリーで、索引に入れてある。`git -C .work/wt-4600 diff` と追跡していない 3 ファイルが #4600 の変更）。依頼は `.work/p31/request-4600.md`、経過は `log-4600.txt`。続きは次のように頼む：
+   `codex exec -s workspace-write --color never -o ../p31/result-4600.md resume 01a2ccc4-0473-7432-b719-60779cde66c9 -`（`.work/wt-4600` で実行し、標準入力に続きの依頼を渡す）
+   途中の変更は、ビルドも試験もレビューも済んでいない。
+4. その後は #4601（受け入れ）。#4607（速度測定）は、レモンの開始の指示を待つ。
+
+依頼文に書いた試験のソース（共有フォルダーの `zilisp-p31/`。Windows では `D:\syncthing\zilisp-p31\`）：
+
+| ファイル | SHA-256 | ファイル数 |
+|---|---|---|
+| `tree-4596.tar.gz` | `22398158c6f639d1b224d8b642c40f4cda2f35198e11591fc5e7ac53533cca91` | 451 |
+| `tree-4597.tar.gz` | `9de10102039e58acc82f0143ca2ccbae12fc817cbeb6d0d6f5a5a9cc68b6a15f` | 453 |
+
+worktree の `.work/wt-4598`・`.work/wt-4599` はコミット済みの内容なので、消してよい。`wt-4596`・`wt-4597` は、それぞれのコミットの後に消せる。
+
+設計は `docs/ffi.ja.md`（英語版 `ffi.md`）で、方針はレモンが承認した（2026-12-31）。段の順と依存は同 §7 と tque。
+
+### 0.5 の残り
+
+`tque ls --root 322 --tree` で確かめる。推奨の順に並べた。#324 以降の順は、レモンに示したところで、決まってはいない：
 
 - #324（P31）— FFI・OS の抽象化・ロードシステムと、外部メモリ。設計は `docs/ffi.ja.md`、子タスクは #4594〜#4601 と #4607。
 - **速度測定はほかの作業と分ける**（#4607 など）。レモンの開始の指示を待ち、終わったら次へ進まずに停止して報告する（2026-12-31 の指示）。
@@ -65,11 +107,19 @@
    `Get-Content <依頼.md> -Raw -Encoding utf8 | codex exec -C D:\home\source\zig\zilisp -s workspace-write --color never -o <結果.md> - *> <ログ>`
    手直しを頼むときは `… resume <session id> -`（id はログの `session id:` の行）。背景で実行する。
 2. 差分を読み、自分で作った例を SBCL と比べる。章の連続実行も比べる。
-3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。今は追記 47 まで）。
+3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。コミット済みは追記 47 まで、#4596 が 48、#4597 が 49）。
 4. Windows の全段の試験を 3 つ同時に実行する。試験の間はソースを変えない（続けて直すときは別の worktree を使う）。
    `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test`、`… -Steps lang-test`、`… -Steps native-test`（native-test は約 25 分）
+   試験の出力は `2>&1 | cat > ログ` のようにパイプで受ける（直接ファイルに書くと、件数の行がログに残らないことがある）。
 5. 成功したら、`git status -sb` の結果を示してコミット・プッシュを進言する。指示を受けて行い、リモートを確かめてから tque を完了にする。CI は待たない。
 6. Linux は、Linux 機の Claude に Remote Control で頼む（2026-12-31 のレモンの指示）。作業ツリーを tar.gz にして共有フォルダー（Windows は `D:\syncthing\`、Linux・macOS は `~/syncthing/`）に置けば、コミット前の内容も試験できる。`zig build` には `-Dtarget=x86_64-linux-gnu.2.28` を付ける。スクリプトで行うなら `./scripts/test-prepush.ps1 -SkipWindows -AllowDirty`（コミット済みの HEAD を試験。約 75 分）。先に `. .\.work\linux-env.ps1` で接続先の環境変数（`ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO`）を設定する。macOS は、レモンが起動した Mac の Claude に Remote Control で頼む（約 70 分。最初に `RING` と通信のルールを送り、`CONNECT` を受けてから、コミット・作業場所・報告の内容を書いて頼む。相手が見えなければ、レモンに `/remote-control` を頼む）。
+
+### 道具と記録（`.work/p31/`。git の対象外で、この Windows 機だけにある）
+
+- `request-*.md`・`result-*.md`・`log-*.txt`：段ごとの Codex への依頼・報告・経過（番号は tque の番号）。
+- `w6-*.txt`・`w7-*.txt`・`w8-*.txt`：#4596・#4597・#4598 の Windows の試験のログ。
+- `mem96.lisp`・`cb97.lisp`・`asdf-text/`：外部メモリ・コールバック・教材の `asdf` の例を、レビューで確かめたときの例。
+- `takein.py`：試験した tar.gz の内容をメインのツリーに写す（この文書は除く。改行コードだけの違いは写さない）。
 
 ### 道具と記録（`.work/p30/`。git の対象外で、この Windows 機だけにある）
 

@@ -6,7 +6,7 @@
 |---|---|
 | Version | 1.1 (2026-11-05; applies the 17 points of the Codex review of 1.0) |
 | tque | #351 (D1 survey, D2 constraints, D3 comparison, D4 decisions; D5 applies them to the design and implements stage 1) |
-| Parent documents | `docs/Zilisp_企画・基本設計書_v0.4.md` §9, `docs/Zilisp_Detailed_Design_v0.2.md` §9.4 |
+| Parent documents | `docs/Zilisp_企画・基本設計書_v0.4.md` §9, `docs/Zilisp_Detailed_Design_v0.2.md` §9.4 and §9.5 (the design of stage 1) |
 
 ## 1. Goals
 

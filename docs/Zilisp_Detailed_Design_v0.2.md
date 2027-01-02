@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 53) | 2027-01-02 | Design of stage 1 of the debugger (§9.5): the core (reasons for stopping and the entry, state, identifiers, frames, restarts, safe points), `break` and `*break-on-signals*`, JSON output, the MCP server. Documentation only |
 | 0.2 (addendum 52) | 2027-01-02 | Speed measurement of Phase 31: the glibc and musl builds on Linux, C function calls and `mem-ref` (§13.2). No change to the implementation |
 | 0.2 (addendum 51) | 2027-01-02 | Stage 8 of Phase 31: the acceptance program (§3.6). No change to the implementation |
 | 0.2 (addendum 50) | 2027-01-02 | Stage 7 of Phase 31: TCP sockets (§3.6). For inputs that are read incrementally, a byte sequence that can never become valid UTF-8 is an error without waiting for more input |
@@ -439,7 +440,7 @@ Decided on 2026-11-05: conditions are represented by a dedicated `record` and me
 - **Codex review fix (Phase 25, twelfth round)**, 1 issue (checked against SBCL 2.6.7): a symbol given to `:report` in `define-condition` was stored quoted, so printing always called the global function. CLHS says `(function report-name)` is evaluated in the current lexical environment, so a local function of `flet` or `labels` must be found. The macro now expands a symbol to `(lambda (c s) (funcall (function name) c s))`: inside the lambda, `function` refers to the local function if there is one, and otherwise looks up the global function when it is called (so a function defined after the `define-condition` form still works, as in SBCL).
 - **Codex review fix (Phase 25, thirteenth round)**, 1 issue (checked against SBCL 2.6.7): the printer calls Lisp functions from Zig in four places (`zl-sys::%print-record` for conditions and restarts, a `set-pprint-dispatch` function, the body of `pprint-logical-block`, and `~/name/` of `format`) and did not reset `th.mv_count` afterwards. The values of the called function therefore leaked into the values of `princ-to-string`, `write-to-string` and `format nil` (a report returning `(values 1 2 3)` gave `("r3" 2 3)`, and one returning `(values)` gave NIL). Each of the four places now sets `th.mv_count = 1` after a normal return (the paths of errors and non-local exits are unchanged). While checking this, a separate problem was found: unbounded recursion through the printer (for example a report that prints its own condition with `~A`) overflows the Zig stack and the process crashes instead of signalling `storage-condition`. It is not part of Phase 25 and is tracked separately (tque #377).
 - **Codex review fix (Phase 25, fourteenth round)**, 3 issues of the same kind (checked against SBCL 2.6.7), and one more found while checking: the predicate of `(satisfies …)` in `typep` (`types.zig`) left its values (a `set-pprint-dispatch` entry with a predicate returning `(values nil 2 3)` made `write-to-string` return `("5" 2 3)`); `eval` of an empty `progn` or an `eval-when` without `:execute` or without a body (`eval.zig`) returned NIL with the values left by the previous form or by the macro expander; `read` that reached the end of input right after a reader macro returning `(values)` returned no values instead of the eof value (`eofResult` in `streams.zig`); and `reduce` on an empty sequence without `:initial-value` (`boot.lisp`) returned all the values of the function. Each now leaves one value. All 24 places where Zig calls Lisp (`th.call`) were checked, and 45 cases of functions that take functions (sequence, list, set, tree, hash table, reader, macroexpansion, signal) were compared with SBCL 2.6.7; apart from these, only the order of `union` differs (implementation-dependent).
-- `*break-on-signals*` is left to the debugger phase (tque #351, which starts by studying what kind of debugger to build).
+- `*break-on-signals*` is left to the debugger phase (tque #351, which starts by studying what kind of debugger to build; designed in §9.5.2).
 - Results (acceptance: the main code of Level 13): of the 33 blocks of Level 13, apart from those where both end with an error (examples that show errors, fragments), all give the same output as SBCL 2.6.7 except one with the text of a file error (L455; implementation-dependent) and one that calls `get-universal-time`, which is not implemented yet (L704; since `zilisp:unimplemented` is not an `error`, `ignore-errors` does not catch it). Curriculum blocks matching went from 478 to 513 (L455 is the only output difference). No block fails only in Zilisp because of conditions any more. Startup time is 13.55 ms (boot.lisp grew from 1192 to 1934 non-blank lines).
 
 **Implementation in Phase 26 (defstruct, time)**
@@ -1414,6 +1415,185 @@ pub const Package = struct {
   - Stack overflows and heap exhaustion do not stop; they are reported and control returns to the top level (SBCL stops).
   - The variables `-`, `+`, `++`, `+++`, `*`, `**`, `***`, `/`, `//` and `///` are updated as described in CLHS 25.1.1.
 - An unhandled `warning` is written to `*error-output*` as `WARNING: report` and execution continues (as in SBCL). The `muffle-warning` restart stops it.
+
+### 9.5 The debugger core and the layer for agents (stage 1, 0.5)
+
+The requirements are in `docs/debugger-requirements.md` ("the requirements" below; numbers such as C1 are the numbers used there). This section is the design of stage 1 (§5 of the requirements), implemented by the subtasks #1586 to #1593 of tque #356. Stage 2 and later (local variables, source locations, breakpoints, stepping, DAP, Swank, the REPL commands) are designed before each of those stages.
+
+Premises in §2 of the requirements that have changed since: TCP sockets (Phase 31) and CLOS (Phases 27 to 29) now exist. `trace` and `untrace` were made in Phase 30 (§9.5.8). The interactive REPL stops before unwinding (Phase 30, §9.4). The baseline of the startup time is measured again at the commit just before the implementation starts (§9.5.12).
+
+#### 9.5.1 Structure
+
+| Part | Place | Role |
+|---|---|---|
+| Core | `src/debug/core.zig` (new) | The entry for stops, the state of a session, the records and identifiers of stops, handling of requests (information, evaluation, restarts, leaving), limits on what is shown |
+| JSON | `src/debug/json.zig` (new) | Turns the record of a stop and the responses into JSON. The JSON output (B1) and MCP use the same functions (M5) |
+| MCP layer | `src/cli/mcp_command.zig` (new) | Reading and writing JSON-RPC, mapping tools to requests of the core, permissions, the audit log |
+| REPL layer | `DebugLoop` in `src/cli/eval_command.zig` (existing) | Moved onto the entry of the core. Its behavior does not change (§9.4) |
+| Lisp side | `src/lisp/boot.lisp` | `break`, the check of `*break-on-signals*`, the entry for evaluation in a session |
+| VM | `src/vm/vm.zig` | Safe points (§9.5.7) |
+
+- A layer registers itself in `Thread.debugger` (the existing `Thread.Debugger`, which holds the `stop` function and a context). Without a registration (`--script`, `--eval`, running a file, native programs), execution does not stop: as now, the error is reported and the stack is unwound.
+- The interactive debugger and MCP sessions run in the VM (R3). Native code gets no safe points.
+
+#### 9.5.2 Reasons for stopping and the entry (C1; #1586, #1591)
+
+- There is one entry: the existing `Thread.stopBeforeUnwind`, extended to take the reason, the condition, the error record and the number of frames to leave out of the history. To its two current callers (`unhandledCondition` and `callSignalHook`) are added `break` and the safe points (§9.5.7). The entry binds the printer and reader variables (the existing `bindDebuggerIO`), makes the record of the stop (§9.5.5) and calls the layer's `stop`.
+
+| Reason | Trigger | `*debugger-hook*` |
+|---|---|---|
+| `error` | An unhandled error (`error`, `cerror`, an error found in Zig) | Called first (bound to NIL, as now) |
+| `invoke-debugger` | A direct call of `invoke-debugger` | Called first (likewise) |
+| `break` | `break` | Not called (bound to NIL) |
+| `break-on-signals` | Before signaling a condition that matches `*break-on-signals*` | Not called (goes through `break`) |
+| `pause`, `timeout` | A safe point (§9.5.7) | Not called |
+
+- `break` (CLHS): `(break &optional format-control &rest format-arguments)`. It makes a `simple-condition`, establishes a `continue` restart, binds `*debugger-hook*` to NIL and calls the entry. Choosing `continue` returns NIL.
+- `*break-on-signals*`: at the start of `zl-sys::%signal` (before looking for handlers), if the condition matches the type in `*break-on-signals*`, `*break-on-signals*` is bound to NIL and `break` is called. `signal`, `error`, `cerror` and `warn` pass through it. An error found in Zig does not call Lisp when there is no handler, restart or hook (§9.2), so the condition of `signalHookActive` is extended to call `zl-sys::%signal-zig-error` also when `*break-on-signals*` is not NIL. The wording is checked against SBCL 2.6.11 and matched (#1591).
+- What does not stop: an unhandled `signal` (returns NIL), `warn` (writes the warning and continues), errors while the standard library is loaded, stack overflows and heap exhaustion (as now: reported, and control returns to the top level).
+- Without a registered layer, `break` and `*break-on-signals*` are treated like an unhandled error (reported and unwound; `--script` exits with code 1).
+
+#### 9.5.3 State and the handling of requests (C15; #1586)
+
+- The state of a session is "running" (`running`), "stopped" (`stopped`) or "ended" (`ended`). When nothing is being evaluated, responses show it as "idle" (`idle`), with zero levels of stops.
+- A stop does not unwind: the entry calls the layer's `stop`, and the layer reads and handles the next request there (the same shape as the REPL now; nested stops are nested Zig calls).
+- One request is handled at a time, and one response is returned before the next request is read. While running, only the notifications of interruption are read (§9.5.7).
+
+| State | Requests accepted | Requests refused |
+|---|---|---|
+| Idle | Evaluation, loading a file, `trace` and `untrace`, fetching output, ending the session | Stop information, restarts, leaving (reason `not_stopped`) |
+| Stopped | Stop information, the list of frames, listing and choosing restarts, leaving one level, returning to the top, evaluation (in the dynamic bindings of the place of the stop; an error becomes the next level), `trace` and `untrace`, fetching output, ending the session | Loading a file (reason `stopped`; leave first) |
+| Running | `pause` and cancellation (both handled at a safe point) | Anything else is handled after the response to the current request |
+
+- **The response to an evaluation and its completion are separate**: when an evaluation stops, its request is answered with "stopped" and the record of the stop. The evaluation remains, stopped. When a later request (choosing a restart, leaving) ends the evaluation, the response to that request carries the evaluation that ended (the number of its request, and its values or "aborted") as `completed`. Every response carries the current state (`state`) and, when stopped, the record of the innermost stop.
+- At most 32 levels of stops (the same idea as the current `max_signal_depth`). Beyond that, the evaluation is aborted and control returns to the top.
+
+#### 9.5.4 Identifiers and lifetimes (C18; #1586)
+
+| Object | Identifier | Lifetime |
+|---|---|---|
+| Session | `s1`, `s2`, … (a serial number in the server process) | From its start to its end. Only one at a time (there is a single thread, and stops are nested Zig calls) |
+| Stop | A serial number in the session (generation) | From the stop until that level is left or resumed |
+| Frame | The number of the stop and a number within it (0 is the newest) | During that stop |
+| Restart | The number of the stop and a number in its list | During that stop |
+| Inspected object | Made in stage 2 (M2b). The record of a stop is shaped so that it can hold GC roots | — |
+
+- A request that names a frame or a restart always carries the number of the stop. If it is not the number of the current innermost stop, the request is refused with the reason (`stale_stop`) and the current number.
+- The record of a stop (the condition, the list of restarts, the range of frames, the depth of dynamic bindings) is registered as a root of the runtime and so protected from GC.
+- When the connection is lost (end of standard input), all stopped evaluations are aborted (returning to the top; cleanups run) and the session ends.
+
+#### 9.5.5 Information at a stop and frames (C2, C3, C13; #1587)
+
+- The record of a stop holds: its number, level and reason, the condition (type and report), the place of the stop, the list of restarts (number, name, report, whether it has `:interactive`), and the number of frames.
+- The report is made by `zl-sys::%safe-report` (existing; it catches errors inside the report). The name of the type is printed with its package.
+- The list of frames is made directly from the VM frames (`vm.frames`) while stopped (they remain, because nothing has been unwound; the current record of 16 entries is used only for reports when no layer is registered). Each item has the name of the function (`printCodeName`), the arguments and the location.
+  - The arguments are the required ones (locals 0 to `nparams`−1) and the rest collected for `&rest` (the list in local `nparams`; the actual arguments of `&optional` and `&key` are there too). The values are those at the time of the stop (after any assignment by the body; the contents if the value is in a cell).
+  - In stage 1 only the location of the top-level form (`th.compiler_source`) is known. It goes into "the place of the stop" in the record, and the location of each frame is "not available" (added in stage 2).
+  - By default, frames internal to the standard library are hidden (functions whose name is a symbol of ZL-SYS, and `error`, `cerror`, `signal`, `warn` and `invoke-debugger`). A request can ask for all of them. Frames of Zig primitives and of native code are not recorded (as now).
+  - Frames outside the evaluation made while stopped (frames of the previous level) are not in the list of that level (like the current `frame_base`).
+- **Limits on what is shown** (C13). The defaults are as follows; they are measured and reviewed during the implementation. A request can change them.
+
+| Subject | Default |
+|---|---|
+| Depth (`*print-level*`) and number of items (`*print-length*`) when printing a value | 4 and 10 |
+| Length of a string (inside a value) | 200 characters |
+| The printed form of one value or one report | 1,000 characters |
+| Frames per request | 20 (the rest is fetched by giving a starting number) |
+| A whole response | 16,000 bytes (well below the default limit of Claude Code, 25,000 tokens) |
+| Time to make a report or print a value | 1 second (uses the time limit of §9.5.7; beyond it the work is aborted and marked as omitted) |
+
+- What is omitted is marked `truncated`, with the number omitted when it is known. Addresses and times are not shown (B3).
+
+#### 9.5.6 Restarts, leaving and nesting (C6, C7; #1588)
+
+- A restart is chosen by number or by name (the first match in the list of that stop).
+- Arguments are passed in the request, as either `arguments` (JSON values: numbers, strings, booleans, null; converted to Lisp values without the Reader) or `forms` (a string of Lisp forms, read and evaluated; needs the permission to evaluate).
+- A restart with `:interactive` and no arguments is refused as `needs_arguments` (nothing is read on its own).
+- When the function of a restart returns normally, its values are returned as the result and the stop remains.
+- Leaving one level calls the `abort` restart that the entry for evaluation in a session (`zl-sys::%session-eval`, shaped like the current `zl-sys::%repl-eval`) establishes for each level. Returning to the top calls the `abort` of the outermost level. Both are ordinary non-local exits, so the cleanups of `unwind-protect` run once.
+- The depth of nesting is shown as the "level" in the record of a stop.
+
+#### 9.5.7 Safe points, interruption and time limits (C16; #1589)
+
+- The safe points are `call` and `call_global` in the VM and backward `jump` and `jump_if_nil`. There a counter in `Thread` is decremented, and the slow path (a function call) is entered only when it reaches zero. Without a registered layer the counter starts from its maximum (the slow path is almost never entered). This cost is part of what P1 allows (each item of `zig build bench` slower by 3% or less) and is measured in #1589. If it exceeds that, the safe points are reduced (for example to backward branches only) or another method is studied.
+- The slow path resets the counter, checks the time limit (a monotonic clock) and calls the layer's `poll` (which checks the input of the connection without waiting). The initial value of the counter is decided by measurement in #1589 so that `poll` runs about every 10 ms.
+- `pause` and exceeding the time limit "stop" by calling the entry from the safe point (reasons `pause` and `timeout`). A `continue` restart is established; choosing it continues execution from the safe point. The depth of the VM value stack is raised first, in the same way as in `callSignalHook`.
+- Cancellation aborts the evaluation of that request (the `abort` of that request's level; cleanups run).
+- Interruption is delayed during: the cleanups of `unwind-protect`, the debugger making reports and lists, GC, and the execution of Zig primitives (`sleep`, waiting for input, waiting on sockets, large bignum arithmetic and so on). It is handled at the next safe point. A guide to the maximum delay is measured in #1589 and documented.
+- The time limit of one evaluation is 30 seconds by default (shorter than the default of Codex, 60 seconds; M3). A request can change it.
+
+#### 9.5.8 trace and untrace (C11; #1590)
+
+- `trace` and `untrace` were made in Phase 30 (`src/lisp/development.lisp`). In stage 1 they become callable as requests of the core (given a list of function names; options are not accepted, as now), and a test confirms that their output (`*trace-output*`) is captured as in §9.5.9.
+
+#### 9.5.9 Separation of input and output (C17; #1593)
+
+- In the MCP layer, the standard input and output of the process are used only for the connection. When the `Thread` is created, the standard streams write to buffers in memory (`*standard-output*`, `*error-output*`, and `*trace-output*`, `*terminal-io*`, `*query-io*` and `*debug-io*`, which lead to them), and `*standard-input*` is empty (end of input at once). A request for evaluation can supply the contents of the input.
+- The accumulated output is returned in the response to the request (`stdout` and `stderr` separately). What exceeds the limit (§9.5.5) is fetched by the request for output. A buffer holds up to 1 MiB; beyond that the oldest part is dropped and the number of bytes dropped is shown.
+- #1593 confirms that the places that write directly to the standard output and standard error of the process (such as the GC statistics) do not run in the MCP layer.
+
+#### 9.5.10 JSON output (B1; #1592)
+
+- The option `--error-format=json` (the default is `text`; written in the same position as `--gc-stress`). With `--script`, `--eval`, `--load` and running a file, the report of an unhandled condition is written to standard error as one line of JSON instead of the current text. The exit code is as now.
+- Showing the values of arguments needs the record of the stop to be made before unwinding. When JSON is requested, the entry makes the record even without a registered layer, and it is written after unwinding.
+- The shape (the same as `stop` in MCP responses; M5):
+
+```json
+{"format":1,"kind":"unhandled-condition","stop":{"reason":"error",
+ "condition":{"type":"COMMON-LISP:SIMPLE-ERROR","report":"..."},
+ "location":{"file":"a.lisp","line":12,"column":3},
+ "restarts":[{"index":0,"name":"ABORT","report":"...","interactive":false}],
+ "frames":[{"index":0,"function":"FOO","arguments":["1","\"a\""],"location":null,"locals":{"available":false}}],
+ "frames_total":7}}
+```
+
+- Values are given as printed strings. Local variables are "not available" in stage 1 (`"available":false`). It is a one-way report and contains no interactive operation. Native programs are out of scope (N1 is stage 5).
+- Whether to use the JSON writer of the Zig standard library (`std.json.Stringify`) or to write our own is decided in #1592.
+
+#### 9.5.11 The MCP server (M1, M2a, M3 to M5, P2; #1593)
+
+- Start: `zilisp --mcp [--allow-eval] [--allow-path directory]… [--audit-log file]`. It reads and writes newline-delimited JSON-RPC 2.0 on standard input and output. It handles `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call` and `notifications/cancelled`. The version of the specification is 2025-06-18 (§7.3 of the requirements).
+
+| Tool | Contents | Permission |
+|---|---|---|
+| `session_start`, `session_end` | Start and end a session (one at a time) | Execution control |
+| `eval` | Evaluate a form (at the top level when idle, at the place of the stop when stopped) | Evaluation |
+| `load` | Load a file | Evaluation (subject to the path restriction) |
+| `stop_info` | Information at a stop (C2) | Read-only |
+| `backtrace` | The list of frames (functions and arguments) | Read-only |
+| `restarts` | The list of restarts | Read-only |
+| `invoke_restart` | Choose a restart | Execution control (evaluation when `forms` is given) |
+| `abort`, `toplevel` | Leave one level, return to the top | Execution control |
+| `pause` | Stop the running evaluation | Execution control |
+| `output` | Fetch accumulated output | Read-only |
+| `trace`, `untrace` | A list of function names | Execution control |
+
+- **Permissions** (P2): the permission to evaluate is not available without `--allow-eval`. Stage 1 has no way to attach to a running program, so a server without `--allow-eval` cannot run Lisp code and its tools return `eval_not_allowed`. The registration examples are shown with `--allow-eval`, and the user documentation states that the permission to evaluate is not a restriction on OS resources (files, processes, the network).
+- Permissions are checked before reading (the Reader). The rule that a session without the permission to evaluate shows values in a form that does not call user code (type and slot values) is made in the stage where a stopped state can be seen without that permission (attach). Stage 1 has no such path.
+- The path of `load` must be under a directory given by `--allow-path` (under the directory where the server was started, if none is given).
+- The audit log (`--audit-log`): one JSON object per line, with the name of the tool, a summary of its arguments and a summary of the result. Values of environment variables are not written.
+- Results are returned as `structuredContent` and as `content` holding the same JSON as a string (M3). A failure returns `isError`, a reason code (`not_stopped`, `stale_stop`, `needs_arguments`, `eval_not_allowed`, `path_not_allowed` and so on) and the tools that can be used next (B3).
+- One call is stopped at the time limit (§9.5.7) and answered as "stopped". `notifications/cancelled` is cancellation (§9.5.7).
+- For the limit on allocation (P2), there is currently no mechanism to limit the heap, so stage 1 has only the limits on time and output, and this is documented.
+
+#### 9.5.12 Speed and tests (P1, P4)
+
+- The baseline commit is the one just before #1586 starts. At the end of #1589 and #1593, it is measured on Windows that the startup time (the median of 31 runs of `zilisp --eval nil`) grows by 0.5 ms or less and each item of `zig build bench` slows by 3% or less. The startup time of MCP is recorded too.
+- Tests: the core is tested by `zig build test` (Zig unit tests) and `lang-test` (`break`, `*break-on-signals*`, `trace`). MCP is tested by giving a sequence of requests on standard input and comparing the responses (stopping and not stopping, nesting, restart arguments and `:interactive`, restarts that return normally, cleanups running once, stale identifiers, invalid requests, loss of the connection, `pause` and the time limit on an infinite loop, no output mixed into the connection, and no code run by `load` or `#.` without the permission to evaluate). Finally an integration test registers the server in Claude Code and Codex and calls it (#1593).
+- The comparison with SBCL separates wording (the wording of `break` and `*break-on-signals*`, the reports of restarts) from meaning (which restarts are available, the results of evaluation).
+
+#### 9.5.13 Correspondence to the subtasks
+
+| tque | Scope | Sections |
+|---|---|---|
+| #1586 | The stopping mechanism, state and identifiers | §9.5.1 to §9.5.4 |
+| #1587 | Information at a stop, the list of frames, limits on what is shown | §9.5.5 |
+| #1588 | Choosing restarts, leaving and nesting | §9.5.6 |
+| #1589 | Interruption at safe points and time limits | §9.5.7 |
+| #1590 | `trace` and `untrace` | §9.5.8 |
+| #1591 | `break` and `*break-on-signals*` | §9.5.2 |
+| #1592 | JSON output | §9.5.10 |
+| #1593 | The minimal MCP and the separation of input and output | §9.5.9, §9.5.11 |
 
 ---
 

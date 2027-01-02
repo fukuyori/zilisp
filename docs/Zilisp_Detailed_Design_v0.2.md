@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 52) | 2027-01-02 | Speed measurement of Phase 31: the glibc and musl builds on Linux, C function calls and `mem-ref` (§13.2). No change to the implementation |
 | 0.2 (addendum 51) | 2027-01-02 | Stage 8 of Phase 31: the acceptance program (§3.6). No change to the implementation |
 | 0.2 (addendum 50) | 2027-01-02 | Stage 7 of Phase 31: TCP sockets (§3.6). For inputs that are read incrementally, a byte sequence that can never become valid UTF-8 is an error without waiting for more input |
 | 0.2 (addendum 49) | 2026-12-31 | Stage 4 of Phase 31: callbacks and handles (§3.6). When the GC cannot allocate memory for marking, it gives up that collection instead of stopping the runtime |
@@ -1709,6 +1710,43 @@ Passing the same tests with the VM only and with native code only does not find 
 
   - Raising the threshold that starts a GC from 2 to 4 times the live size lowers the 50,000-record, 200,000-record and REPL workloads to 15.3%, 16.5% and 21.2%, but the pauses do not get shorter and peak memory grows from 1,092 MB to 2,817 MB. The implementation has not been changed.
   - Based on these results, a generational GC is prototyped before Phase 41 and its adoption is decided then (§3.8).
+- **Measurement of the glibc and musl builds on Linux, C function calls and `mem-ref`** (2027-01-02, Phase 31, ReleaseFast, a real x86_64-linux machine: Core i7-8700K, glibc 2.43. Pinned to one CPU, and the two things compared were run alternately. The values are the medians of 5 to 7 runs after the first):
+  - Zilisp itself (a whole script run on the VM) is 2 to 13% slower in the glibc build in 8 of 9 programs. The spread between runs is about 1%. The number of collections and the amount allocated are the same in the two builds, and there is a difference even in workloads that do not allocate (integer arithmetic, tak). This is accepted as a consequence of the decision to link Linux binaries dynamically against glibc (F1 in `docs/ffi.md`).
+
+    | Workload | glibc build (s) | musl build (s) | Ratio |
+    |---|---|---|---|
+    | Conses (building lists, `reverse`, `mapcar`) | 2.347 | 2.176 | 1.08 |
+    | Vectors (`make-array`, `copy-seq`) | 1.593 | 1.677 | 0.95 |
+    | Strings (`concatenate`, `format`, `string-upcase`) | 1.697 | 1.502 | 1.13 |
+    | Bignums (factorial, large fib) | 1.284 | 1.209 | 1.06 |
+    | Hash tables (insertion and lookup) | 1.413 | 1.357 | 1.04 |
+    | GC (short-lived allocation while a long-lived tree is kept) | 1.733 | 1.698 | 1.02 |
+    | Integer arithmetic loop | 1.878 | 1.767 | 1.06 |
+    | Function calls (recursive fib) | 1.807 | 1.778 | 1.02 |
+    | tak | 0.836 | 0.757 | 1.10 |
+
+  - Startup time is the same (24.6 ms and 24.5 ms for an empty script). Peak resident memory is 1.3 to 1.9 MB larger in the glibc build for small programs, and 12 to 13% smaller for strings and hash tables. The total GC pause time is longer in the glibc build for strings (258 ms and 156 ms) and hash tables (182 ms and 145 ms), and within 3% for the others. Of the 36 items of `zig build bench`, 27 differ by 5% or less, some non-local exit items are 5 to 18% slower, and the two `safe-cadr` items are 27 to 32% faster.
+  - C function calls and `mem-ref` (glibc build. ns per operation, with the time of an empty loop subtracted):
+
+    | Operation | VM | Native |
+    |---|---|---|
+    | C function, no arguments | 216 | 198 |
+    | C function, one `:int` | 287 | 272 |
+    | C function, 16 `:int` | 1,299 | 1,242 |
+    | C function, 8 `:double` and 8 `:float` | 1,996 | 1,926 |
+    | Lisp function, no arguments | 12 | 2.7 |
+    | Lisp function, 16 integers | 308 | 221 |
+    | `mem-ref` read, `:int8` | 83 | 81 |
+    | `mem-ref` read, `:int32` | 115 | 115 |
+    | `mem-ref` read, `:double` | 180 | 186 |
+    | `mem-ref` write, `:int32` | 136 | 117 |
+    | `aref` read on a simple-vector | 10.7 | 8.1 |
+    | `aref` write on a simple-vector | 21.0 | 9.2 |
+
+  - A C function call grows by about 67 ns for each integer argument and about 108 ns for each floating-point argument. `mem-ref` is about 8 ns slower for each step further down the table of type names (in the order from `:int8` to `:double`). Native compilation shortens them by only 3 to 8%.
+  - What was confirmed as the cause: a C function call (`Signature.parse` in `ffi.zig`) and `mem-ref` (`foreign_memory.zig`) compare the type name against the table from its start on every call (`Type.parse` in `ffi.zig`; `:int` is the 9th entry and `:double` the 15th). A function made by `define-foreign-function` looks up the library and the function on every call. That most of the time is this interpretation is an inference from how the time grows; it was not confirmed with a profiler.
+  - What is done about it: nothing is changed in Phase 31. Interpreting the types once at definition time, and turning a `mem-ref` with a constant type into a direct read or write, are done in Phases 41 to 43. An emulator uses foreign memory for the screen and the memory of the machine (§3.8), so `mem-ref` has to be about as fast as `aref`.
+  - There are no specialized arrays yet, so `mem-ref` is compared only with a simple-vector. The measurement programs are not in the repository.
 - **Criterion for GC pause time** (basic design v0.4 §5.2): for real-time work (an emulator outputs a picture and sound about every 16 milliseconds, once per frame), Phase 44 measures the time of one pause and sets the criterion.
 
 ---

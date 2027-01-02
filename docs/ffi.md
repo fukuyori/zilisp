@@ -24,7 +24,8 @@ Because of F1, the distribution does not run on Linux systems with a glibc older
 ## 2. Basis for F1 (measured on 2026-12-31 on Ubuntu under WSL, glibc 2.43)
 
 - Loading shared libraries: the static build does not find `libm.so.6` by name, and cannot get `pow` even when the library is opened by its absolute path. In the dynamic build `pow(2, 10)` returns 1024, and `libX11.so.6` can be opened too.
-- Zilisp itself was built both ways and compared. The range where printing nested lists reaches its limit is the same (50,000 levels succeed, 100,000 end in a `storage-condition`), and the time of a short computation is about the same (17-23 ms and 18-20 ms). The dynamic build requires glibc 2.28.
+- Zilisp itself was built both ways and compared. The range where printing nested lists reaches its limit is the same (50,000 levels succeed, 100,000 end in a `storage-condition`). The dynamic build requires glibc 2.28.
+- Speed was measured again on a real Linux machine after the implementation (2027-01-02, ReleaseFast, glibc 2.43). The dynamic build is 2 to 13% slower in 8 of 9 programs. Startup time is the same. This is accepted as a consequence of F1. A C function call takes about 200 to 2,000 ns and a `mem-ref` about 80 to 190 ns, which we attribute to interpreting the types on every call. This is improved in Phases 41 to 43. The tables and the conditions are in §13.2 of the detailed design.
 
 ## 3. Calling C functions
 

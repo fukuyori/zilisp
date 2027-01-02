@@ -64,6 +64,8 @@
 
 ### Changed
 - Linux binaries for x86-64 and AArch64 now link dynamically against glibc 2.28 or later.
+  Measured on a real x86-64 machine, they are 2 to 13% slower than the statically linked musl build in 8 of 9 programs.
+  Startup time is the same (§13.2 of the detailed design).
 - A function that contains an erroneous form (a malformed form, `return-from` or `go` without a visible target, or an error during
   macro expansion) is now defined, and running that form signals a `program-error` (the same as SBCL). The position and the
   description are written to standard error at definition time.

@@ -136,6 +136,11 @@ pub fn sysBuiltinName(th: *Thread, args: []const Value) Value {
         .stream => "STREAM",
         .pathname => "PATHNAME",
         .readtable => "READTABLE",
+        .foreign_pointer, .foreign_memory => blk: {
+            const t = @import("types.zig").ForeignType.of(v) orelse break :blk "T";
+            th.mv_count = 1;
+            return t.symbol(th.rt) orelse th.rt.t;
+        },
         .class => switch (class(v).header.aux) {
             1 => "BUILT-IN-CLASS",
             2 => "STRUCTURE-CLASS",

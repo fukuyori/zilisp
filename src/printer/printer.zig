@@ -305,6 +305,11 @@ const P = struct {
                 return w.writeByte(')');
             },
             .environment => return w.writeAll("#<ENVIRONMENT>"),
+            .foreign_memory => {
+                if (p.s.readably) return p.notReadable(v);
+                const mem = @import("../values/object.zig").ForeignMemory.of(v);
+                return w.print("#<FOREIGN-MEMORY {d} bytes>", .{mem.region.len});
+            },
             .foreign_pointer => {
                 if (p.s.readably) return p.notReadable(v);
                 const ptr = @import("../values/object.zig").ForeignPointer.of(v);

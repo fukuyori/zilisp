@@ -1,0 +1,26 @@
+(NIL NIL)
+(T T T T :MEMORY :MEMORY T T)
+(T T T T :POINTER :POINTER T T)
+(11 11 2)
+(0 11 0)
+(T T T T T T T T)
+(T T T T T T T T)
+(T T T)
+(T 1)
+(T T T T T T)
+(T T T)
+(0 T T)
+(T T T)
+(4 2 0 42 0)
+(T T T T T T T T T)
+(0 0 1 2 3 5)
+(0 1 2 3 3 5)
+("AB" "AB" T T)
+("日" "日" T T)
+T
+T
+T
+(T T T T T T 0)
+T
+0
+(1 77)

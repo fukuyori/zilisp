@@ -38,6 +38,9 @@
 - `load` の `:verbose`・`:print` と `*load-verbose*`・`*load-print*`、`*load-pathname*`・`*load-truename*`。
 - `require`・`provide`・`*modules*` と、最小の `asdf`（`defsystem`・`load-system`・`test-system`・`find-system` など。
   対応する範囲は `docs/ffi.ja.md` §6.2）。
+- 外部メモリ（パッケージ `zilisp-ffi`）：GC の外に数値などを置く領域を `alloc-memory`・`with-foreign-memory` で確保し、
+  `mem-ref` で読み書きする。`memory-view`・`copy-memory`・`fill-memory`・`memory-pointer`・`with-lent-memory` など。
+  解放後の使用・二重の解放・範囲外・使用中の解放は `foreign-memory-error` になる（`docs/ffi.ja.md` §4）。
 - OS の機能（パッケージ `zilisp`）：環境変数 `getenv`・`(setf getenv)`、`command-line-arguments`、`current-directory`、
   子プロセスの起動 `run-program`。`zilisp FILE` と `--script FILE` の後ろに、スクリプトへの引数を書ける
   （`docs/ffi.ja.md` §5）。

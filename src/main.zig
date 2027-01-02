@@ -167,6 +167,7 @@ test {
     _ = @import("platform/program.zig");
     _ = @import("support/std_handles.zig");
     _ = @import("runtime/roots.zig");
+    _ = @import("runtime/foreign_memory.zig");
     _ = @import("runtime/gc.zig");
     _ = @import("primitives/primitives.zig");
     _ = @import("primitives/hashtables.zig");

@@ -206,6 +206,43 @@ pub fn conditionClassName(rt: *Runtime, spec: Value) bool {
     return rt.symbolPtr(spec).package == rt.sys.obj and spec == (rt.findSymbol(rt.sys, "CONDITION-CLASS") orelse return false).symbol;
 }
 
+/// CL 以外の組み込み型。ライブラリや関数の内部ハンドルは含めない。
+pub const ForeignType = enum {
+    pointer,
+    memory,
+
+    pub fn of(v: Value) ?ForeignType {
+        return switch (kindOf(v) orelse return null) {
+            .foreign_pointer => if (object.ForeignPointer.of(v).role == .data) .pointer else null,
+            .foreign_memory => .memory,
+            else => null,
+        };
+    }
+
+    fn name(t: ForeignType) []const u8 {
+        return switch (t) {
+            .pointer => "FOREIGN-POINTER",
+            .memory => "FOREIGN-MEMORY",
+        };
+    }
+
+    pub fn symbol(t: ForeignType, rt: *Runtime) ?Value {
+        const pkg = rt.findPackageGlobal("ZILISP-FFI") orelse return null;
+        return (rt.findSymbol(pkg, t.name()) orelse return null).symbol;
+    }
+
+    pub fn fromSymbol(rt: *Runtime, spec: Value) ?ForeignType {
+        const pkg = rt.findPackageGlobal("ZILISP-FFI") orelse return null;
+        if (rt.symbolPtr(spec).package != pkg.obj) return null;
+        inline for (.{ ForeignType.pointer, ForeignType.memory }) |t| {
+            if (rt.findSymbol(pkg, t.name())) |s| {
+                if (s.symbol == spec) return t;
+            }
+        }
+        return null;
+    }
+};
+
 /// typep が判定できる、単独の型の名前（typep のシンボルの分岐と合わせる）
 const atomic_type_names = [_][]const u8{
     "CONS",          "LIST",              "NULL",          "ATOM",          "SYMBOL",             "KEYWORD",
@@ -354,7 +391,7 @@ pub fn validate(th: *Thread, spec: Value) Validity {
     var buf: [64]u8 = undefined;
     if (isSymbol(spec)) {
         if (classOf(rt, spec) != null or conditionClassName(rt, spec)) return .ok;
-        if (rt.symbolPtr(spec).package != rt.cl.obj) return .invalid;
+        if (rt.symbolPtr(spec).package != rt.cl.obj) return if (ForeignType.fromSymbol(rt, spec) != null) .ok else .invalid;
         const name = asciiName(rt, spec, &buf) orelse return .invalid;
         if (inNames(name, &atomic_type_names) or inNames(name, &.{ "CLASS", "STANDARD-CLASS", "BUILT-IN-CLASS", "STRUCTURE-CLASS", "STANDARD-OBJECT", "GENERIC-FUNCTION", "STANDARD-GENERIC-FUNCTION", "METHOD", "STANDARD-METHOD" })) return .ok;
         if (inNames(name, &stream_types)) return .ok;
@@ -426,7 +463,7 @@ pub fn declarationTypeP(th: *Thread, args: []const Value) Value {
     if (!isSymbol(id)) return Value.nil;
     const rt = th.rt;
     if (id == Value.nil or classOf(rt, id) != null or expander(rt, id) != null) return rt.boolean(true);
-    if (rt.symbolPtr(id).package != rt.cl.obj) return Value.nil;
+    if (rt.symbolPtr(id).package != rt.cl.obj) return rt.boolean(ForeignType.fromSymbol(rt, id) != null);
     var buf: [64]u8 = undefined;
     return rt.boolean(knownTypeName(asciiName(rt, id, &buf) orelse return Value.nil));
 }
@@ -582,7 +619,10 @@ pub fn typep(th: *Thread, v: Value, spec: Value) Fail!bool {
             return legacyClassTypep(th, v, descriptor);
         }
         if (conditionClassName(rt, spec)) return kindOf(v) == .class and @import("clos.zig").class(v).header.aux == 3;
-        if (rt.symbolPtr(spec).package != rt.cl.obj) return derivedTypep(th, v, spec);
+        if (rt.symbolPtr(spec).package != rt.cl.obj) {
+            if (ForeignType.fromSymbol(rt, spec)) |t| return ForeignType.of(v) == t;
+            return derivedTypep(th, v, spec);
+        }
         var buf: [64]u8 = undefined;
         const name = asciiName(rt, spec, &buf) orelse return unknown(th, spec);
         if (std.mem.eql(u8, name, "GENERIC-FUNCTION") or std.mem.eql(u8, name, "STANDARD-GENERIC-FUNCTION")) return @import("generic.zig").isGeneric(v);

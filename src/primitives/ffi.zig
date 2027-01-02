@@ -11,6 +11,8 @@ const loader = @import("../platform/ffi_loader.zig");
 const abi = @import("../platform/ffi_call.zig");
 const arrays = @import("arrays.zig");
 const numbers = @import("numbers.zig");
+const memory = @import("foreign_memory.zig");
+const Region = @import("../runtime/foreign_memory.zig").Region;
 
 fn keyword(th: *Thread, v: Value, name: []const u8) bool {
     return th.rt.keyword.external.get(name) == v;
@@ -30,12 +32,15 @@ fn pointer(th: *Thread, role: Pointer.Role, addr: usize) Value {
     return Value.fromPointer(p, .other);
 }
 
-fn hasRole(v: Value, role: Pointer.Role) bool {
+pub fn hasRole(v: Value, role: Pointer.Role) bool {
     return Runtime.kindOf(v) == .foreign_pointer and Pointer.of(v).role == role;
 }
 
 fn dataAddress(th: *Thread, v: Value) ?usize {
-    if (hasRole(v, .data)) return Pointer.of(v).address;
+    if (hasRole(v, .data)) {
+        if (memory.regionOf(v)) |r| return memory.checkedAddress(th, v, r);
+        return Pointer.of(v).address;
+    }
     const pkg = th.rt.findPackageGlobal("ZILISP-FFI").?;
     _ = th.typeError(v, th.rt.findSymbol(pkg, "FOREIGN-POINTER").?.symbol);
     return null;
@@ -44,11 +49,6 @@ fn dataAddress(th: *Thread, v: Value) ?usize {
 pub fn nullPointer(th: *Thread, _: []const Value) Value {
     th.mv_count = 1;
     return pointer(th, .data, 0);
-}
-
-pub fn pointerP(th: *Thread, args: []const Value) Value {
-    th.mv_count = 1;
-    return th.rt.boolean(hasRole(args[0], .data));
 }
 
 pub fn address(th: *Thread, args: []const Value) Value {
@@ -110,7 +110,7 @@ pub fn lookup(th: *Thread, args: []const Value) Value {
     return pointer(th, .function, loader.lookup(Pointer.of(args[0]).address, name) orelse return Value.nil);
 }
 
-const Type = enum {
+pub const Type = enum {
     int8,
     uint8,
     int16,
@@ -127,7 +127,7 @@ const Type = enum {
     wide_string,
     void_,
 
-    fn kind(t: Type) abi.Kind {
+    pub fn kind(t: Type) abi.Kind {
         return switch (t) {
             .int8 => .i8_,
             .uint8 => .u8_,
@@ -157,7 +157,7 @@ const Type = enum {
         };
     }
 
-    fn parse(th: *Thread, v: Value) ?Type {
+    pub fn parse(th: *Thread, v: Value) ?Type {
         const names = [_]struct { []const u8, Type }{
             .{ "INT8", .int8 },
             .{ "UINT8", .uint8 },
@@ -217,7 +217,7 @@ pub fn check(th: *Thread, args: []const Value) Value {
     return Value.nil;
 }
 
-fn intValue(comptime T: type, v: Value) ?T {
+pub fn intValue(comptime T: type, v: Value) ?T {
     if (v.isFixnum()) return std.math.cast(T, v.asFixnum());
     if (Runtime.kindOf(v) == .bignum) return Runtime.bignumConst(v).toInt(T) catch null;
     return null;
@@ -230,11 +230,14 @@ fn integerError(th: *Thread, comptime T: type, v: Value) Value {
     return th.typeError(v, spec);
 }
 
-fn argument(th: *Thread, alloc: std.mem.Allocator, t: Type, v: Value) ?u64 {
+pub fn argument(th: *Thread, alloc: std.mem.Allocator, t: Type, v: Value) ?u64 {
     switch (t) {
         .void_ => unreachable,
         .boolean => return @intFromBool(v != Value.nil),
-        .pointer => return dataAddress(th, v),
+        .pointer => {
+            if (Runtime.kindOf(v) == .foreign_memory) return memory.checkedAddress(th, v, memory.regionOf(v).?);
+            return dataAddress(th, v);
+        },
         .string, .wide_string => {
             const s = copyString(th, alloc, v) orelse return null;
             if (t == .string) return @intFromPtr(s.ptr);
@@ -264,7 +267,7 @@ fn argument(th: *Thread, alloc: std.mem.Allocator, t: Type, v: Value) ?u64 {
     return null;
 }
 
-fn resultValue(th: *Thread, t: Type, bits: u64) Value {
+pub fn resultValue(th: *Thread, t: Type, bits: u64) Value {
     th.mv_count = 1;
     switch (t) {
         .void_ => {
@@ -307,17 +310,48 @@ pub fn call(th: *Thread, args: []const Value) Value {
     defer arena.deinit();
     var kinds: [16]abi.Kind = undefined;
     var values: [16]u64 = undefined;
+    // handler・コールバックが表を拡張しても、番号と世代で元の枠を探せる。
+    var held: [16]Region = undefined;
+    var used: usize = 0;
+    defer for (held[0..used]) |r| th.rt.foreign_memory.release(r);
     for (args[2..], 0..) |v, i| {
         const t = sig.params[i];
         kinds[i] = t.kind();
         values[i] = argument(th, arena.allocator(), t, v) orelse return Value.unwind;
+        if (t == .pointer) {
+            if (memory.regionOf(v)) |r| {
+                th.rt.foreign_memory.acquire(r) catch return memory.fail(th, "外部メモリを使用できません", v);
+                held[used] = r;
+                used += 1;
+            }
+        }
     }
     const r = abi.call(Pointer.of(args[0]).address, kinds[0..sig.len], values[0..sig.len], sig.result.kind());
     th.last_foreign_error = r.err;
     return resultValue(th, sig.result, r.bits);
 }
 
-/// 長さの指定があれば、その個数の符号単位を読む。なければ NUL の手前まで。
+/// 持ち主があるときは NUL の探索も残りの符号単位数で打ち切る。
+fn units(comptime T: type, th: *Thread, v: Value, addr: usize, len: ?usize) ?[]const T {
+    const p: [*]const T = @ptrFromInt(addr);
+    if (memory.regionOf(v)) |r| {
+        const limit = r.len / @sizeOf(T);
+        if (len) |n| {
+            if (n <= limit) return p[0..n];
+        } else if (std.mem.findScalar(T, p[0..limit], 0)) |n| return p[0..n];
+        _ = memory.fail(th, "外部メモリの範囲内で文字列を読み取れません", v);
+        return null;
+    }
+    if (len) |n| {
+        if (n > (std.math.maxInt(usize) - addr) / @sizeOf(T)) {
+            _ = invalid(th, "文字列の長さが大きすぎます", v);
+            return null;
+        }
+        return p[0..n];
+    }
+    return std.mem.span(@as([*:0]const T, @ptrFromInt(addr)));
+}
+
 pub fn string(th: *Thread, args: []const Value) Value {
     th.mv_count = 1;
     const addr = dataAddress(th, args[0]) orelse return Value.unwind;
@@ -325,22 +359,17 @@ pub fn string(th: *Thread, args: []const Value) Value {
     const len: ?usize = if (args[1] == Value.nil) null else intValue(usize, args[1]) orelse return integerError(th, usize, args[1]);
     const wide = keyword(th, args[2], "UTF-16");
     if (!wide and !keyword(th, args[2], "UTF-8")) return invalid(th, "文字コードは :UTF-8 または :UTF-16 です", args[2]);
-    if (len) |n| {
-        const unit: usize = if (wide) 2 else 1;
-        if (n > (std.math.maxInt(usize) - addr) / unit) return invalid(th, "文字列の長さが大きすぎます", args[1]);
-    }
     if (wide) {
         if (addr % 2 != 0) return invalid(th, "UTF-16 のアドレスが奇数です", args[0]);
-        const p: [*:0]const u16 = @ptrFromInt(addr);
-        const bytes = std.unicode.utf16LeToUtf8Alloc(th.rt.gpa, p[0..(len orelse std.mem.len(p))]) catch |err| switch (err) {
+        const text = units(u16, th, args[0], addr, len) orelse return Value.unwind;
+        const bytes = std.unicode.utf16LeToUtf8Alloc(th.rt.gpa, text) catch |err| switch (err) {
             error.OutOfMemory => return th.outOfMemory(),
             else => return invalid(th, "UTF-16 の文字列が正しくありません", args[0]),
         };
         defer th.rt.gpa.free(bytes);
         return th.rt.makeString(bytes) catch th.outOfMemory();
     }
-    const p: [*:0]const u8 = @ptrFromInt(addr);
-    const bytes = p[0..(len orelse std.mem.len(p))];
+    const bytes = units(u8, th, args[0], addr, len) orelse return Value.unwind;
     if (!std.unicode.utf8ValidateSlice(bytes)) return invalid(th, "UTF-8 の文字列が正しくありません", args[0]);
     return th.rt.makeString(bytes) catch th.outOfMemory();
 }

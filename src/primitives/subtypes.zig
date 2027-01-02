@@ -93,6 +93,8 @@ const Kind = enum {
     random_state,
     simple_empty_vec,
     empty_vec,
+    foreign_pointer,
+    foreign_memory,
     other,
 };
 
@@ -301,6 +303,12 @@ const Query = struct {
         var buf: [64]u8 = undefined;
         const name = types.asciiName(rt, head, &buf) orelse "";
         if (rt.symbolPtr(head).package != rt.cl.obj) {
+            if (!spec.isCons()) {
+                if (types.ForeignType.fromSymbol(rt, spec)) |t| return q.put(.{ .spec = spec, .mask = switch (t) {
+                    .pointer => bit(.foreign_pointer),
+                    .memory => bit(.foreign_memory),
+                } });
+            }
             if (types.classOf(rt, head) != null) return types.unknown(th, spec);
             return q.put(.{ .spec = spec, .data = .{ .unresolved = spec } });
         }

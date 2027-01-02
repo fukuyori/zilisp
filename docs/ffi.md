@@ -115,12 +115,12 @@ Arguments are converted to a sequence of 64-bit values, placed in integer regist
 ### 3.4 Passing Lisp objects to C
 
 - Addresses are not passed. `(make-handle obj)` returns a pair of table index and generation number as a 64-bit integer. `(handle-value h)` gets the object and `(free-handle h)` releases it. Using a released handle is an error.
-- In the current handle table (`src/runtime/roots.zig`) the generation number wraps after a slot is used 2³¹ times, and an old handle becomes valid again. It is changed so that a slot whose generation reaches the limit is never used again. The external memory table follows the same rule.
+- Both the handle and external memory tables retire a slot on release when its generation reaches the maximum unsigned 32-bit value.
 - `with-borrowed-buffer` of detailed design §3.6 (lending the contents of an array without copying) is made in Phase 42, which introduces the specialized arrays it applies to. Until then, copy to external memory.
 
 ## 4. External memory
 
-Only raw data such as numbers is placed outside the GC heap. Lisp objects cannot be stored there.
+Only raw data such as numbers is placed outside the GC heap. Lisp objects cannot be stored there. Owners and views have the built-in class `zilisp-ffi:foreign-memory`. Pointers have the built-in class `zilisp-ffi:foreign-pointer`.
 
 ### 4.1 Operations
 
@@ -132,23 +132,27 @@ Only raw data such as numbers is placed outside the GC heap. Lisp objects cannot
 
 | Operation | Content |
 |---|---|
-| `(alloc-memory type count &key (initial-element 0))` | Allocate. Overflow in the size computation and allocation failure are errors |
+| `(alloc-memory type count &key initial-element)` | Repeat the initial value. Omission clears all bits. A zero count gives an empty region. A negative count, overflow or allocation failure signals `foreign-memory-error` |
 | `(free-memory m)` | Free. A double free is an error |
-| `(with-foreign-memory (var type count) body…)` | Always frees when the scope is left |
+| `(with-foreign-memory (var type count &key initial-element) body…)` | Always frees when the scope is left |
 | `(mem-ref m type &optional (byte-offset 0))`, `(setf mem-ref)` | Read and write. Unaligned offsets are allowed |
 | `(memory-view m byte-offset byte-count)` | A view of a part. A view of a view must be within the first view. Freeing the owner makes the view unusable too. Freeing a view is an error |
-| `(copy-memory to from byte-count)`, `(fill-memory m value)` | Copy (overlap allowed; both ranges are checked) and fill |
+| `(copy-memory to from byte-count)`, `(fill-memory m value)` | Copy after checking both ranges (overlap allowed). Fill with a byte from 0 to 255 |
 | `(memory-size m)`, `(memory-pointer m &optional (byte-offset 0))` | Number of bytes; the pointer to pass to C |
 | `(with-lent-memory (m) body…)`, `(lend-memory m)`, `(return-memory m)` | Mark memory as lent when C keeps the pointer after the call |
-| `(foreign-memory-statistics)` | Current amount, maximum amount, number not freed |
+| `(foreign-memory-statistics)` | Return three values in order, current bytes, peak bytes and live allocation count |
 
 ### 4.2 Checks and the extent of the guarantee
+
+- Use the fixed-width types in §3.1. Writes and explicit initial values follow the C argument conversion rules. `:string`, `:wide-string` and `:void` are invalid.
+- Owners and views can be passed directly as C `:pointer` arguments. Empty ranges and one-past-the-end pointers are rejected. If a range has no terminator, `foreign-string` requires a length.
 
 - An external memory object holds a table index, a generation number and a range. Every access checks the generation and the range; a violation signals `foreign-memory-error` (a subtype of `error`). The range is checked before computing an address, in the form "offset <= size" and "length <= size - offset", so that it does not overflow.
 - The pointer returned by `memory-pointer` keeps the owner's index, generation and range. Use after free and out-of-range access are checked in `mem-ref` and `foreign-string` in the same way.
 - External memory passed to a C function is counted as in use during the call and cannot be freed (freeing it inside a callback is an error too). Lent memory and memory used by sound or screen output (Phase 45) are counted in the same way.
 - **Not guaranteed**: a pointer returned by C has an unknown range, so only NULL is checked. Out-of-range access on the C side, and pointers that C keeps without the lent mark, cannot be checked.
-- External memory that was not freed is not freed by the GC, because C may still be using it. The statistics show the count.
+- Storing a `:pointer` writes only its address. Reading it back gives a raw pointer with the same limitations as a pointer returned by C.
+- GC leaves allocations intact because C may still use them. Shutdown frees all remaining allocations and the table.
 - The speed of `mem-ref` is improved when type declarations take effect in Phases 41 and 42.
 
 ## 5. OS functions

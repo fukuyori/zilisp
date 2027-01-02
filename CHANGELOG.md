@@ -42,6 +42,10 @@
 - `:verbose` and `:print` of `load`, `*load-verbose*`, `*load-print*`, `*load-pathname*` and `*load-truename*`.
 - `require`, `provide`, `*modules*` and a minimal `asdf` (`defsystem`, `load-system`, `test-system`, `find-system` and so on;
   `docs/ffi.md` §6.2 describes what is supported).
+- External memory (package `zilisp-ffi`): `alloc-memory` and `with-foreign-memory` allocate regions for numbers and other raw
+  data outside the GC heap, and `mem-ref` reads and writes them. Also `memory-view`, `copy-memory`, `fill-memory`,
+  `memory-pointer`, `with-lent-memory` and others. Use after free, double free, out-of-range access and freeing memory in
+  use signal `foreign-memory-error` (`docs/ffi.md` §4).
 - OS functions (package `zilisp`): the environment variables `getenv` and `(setf getenv)`, `command-line-arguments`,
   `current-directory`, and `run-program` to start child processes. Arguments for the script can follow `zilisp FILE` and
   `--script FILE` (`docs/ffi.md` §5).

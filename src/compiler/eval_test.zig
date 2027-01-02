@@ -34,6 +34,24 @@ test "load binds pathnames and prints multiple values on a stream" {
     , "(T (NIL NIL) \"outer\" \"real\")");
 }
 
+test "外部メモリは GC を越えて残り、処理系の終了時に解放される" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    try expectValue(&e,
+        \\(defvar *saved-pointer*
+        \\  (zilisp-ffi:memory-pointer
+        \\    (zilisp-ffi:alloc-memory :uint16 2 :initial-element 1234) 2))
+        \\(progn (zilisp-ffi:alloc-memory :double 1) nil)
+    , "NIL");
+    e.rt.collect();
+    e.rt.collect();
+    try expectValue(&e,
+        \\(list (zilisp-ffi:mem-ref *saved-pointer* :uint16)
+        \\      (multiple-value-list (zilisp-ffi:foreign-memory-statistics)))
+    , "(1234 (12 12 2))");
+}
+
 test "CL-USER imports only the ZILISP exit functions" {
     var e: Env = undefined;
     try e.init();

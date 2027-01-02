@@ -99,6 +99,7 @@ pub const Fault = enum(u8) {
 /// エラーの種類。名前は CL の condition 型に対応させる（Phase 25 でその型の condition にする）
 pub const ErrorKind = enum {
     simple_error,
+    foreign_memory_error,
     type_error,
     unbound_variable,
     undefined_function,
@@ -129,6 +130,7 @@ pub const ErrorKind = enum {
         return switch (k) {
             .condition => "CONDITION",
             .simple_error => "SIMPLE-ERROR",
+            .foreign_memory_error => "ZILISP-FFI:FOREIGN-MEMORY-ERROR",
             .type_error => "TYPE-ERROR",
             .unbound_variable => "UNBOUND-VARIABLE",
             .undefined_function => "UNDEFINED-FUNCTION",

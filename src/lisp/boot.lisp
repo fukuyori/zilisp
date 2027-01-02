@@ -2249,6 +2249,8 @@
         (:floating-point-overflow (make-condition 'floating-point-overflow))
         (:floating-point-invalid-operation (make-condition 'floating-point-invalid-operation))
         (:program-error (simple 'zl-sys::simple-program-error))
+        ;; FFI パッケージはこのファイルの後で作られる。
+        (:foreign-memory-error (simple (find-symbol "FOREIGN-MEMORY-ERROR" "ZILISP-FFI")))
         (:control-error (simple 'zl-sys::simple-control-error))
         (:parse-error (simple 'zl-sys::simple-parse-error))
         (:reader-error (simple 'zl-sys::simple-reader-error :stream (if (and has-datum (streamp datum)) datum nil)))

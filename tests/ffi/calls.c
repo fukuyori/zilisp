@@ -1,4 +1,4 @@
-/* tests/language/eval/ffi.lisp から呼び出す。 */
+/* tests/language/eval/ffi.lisp と ffi-memory-call.lisp から呼び出す。 */
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -51,6 +51,12 @@ API size_t sizes(uint8_t a, uint16_t b, uint32_t c, size_t d) {
 }
 API int negate(int x) { return !x; }
 API void *identity_pointer(void *p) { return p; }
+
+API uint8_t exchange_byte(uint8_t *p, uint8_t value) {
+    uint8_t old = *p;
+    *p = value;
+    return old;
+}
 
 /* Lisp では下位 8 ビットを int8 として取り出す。上位には意図的に別の値を置く。 */
 API uint64_t dirty(void) { return UINT64_C(0x123456789abcde81); }

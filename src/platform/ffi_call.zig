@@ -17,7 +17,7 @@ pub const Kind = enum {
     double,
     void_,
 
-    fn size(k: Kind) usize {
+    pub fn size(k: Kind) usize {
         return switch (k) {
             .i8_, .u8_ => 1,
             .i16_, .u16_ => 2,

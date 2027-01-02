@@ -24,7 +24,7 @@ pub const Handle = packed struct(u64) {
 pub const Roots = struct {
     gpa: std.mem.Allocator,
     values: std.ArrayList(Value) = .empty,
-    /// 番号ごとの世代。使用中は奇数、空きは偶数
+    /// 番号ごとの世代。使用中は奇数、空きは偶数。0 の枠は再利用しない。
     generations: std.ArrayList(u32) = .empty,
     free_list: std.ArrayList(u32) = .empty,
     live: usize = 0,
@@ -41,12 +41,12 @@ pub const Roots = struct {
 
     pub fn register(r: *Roots, v: Value) error{OutOfMemory}!Handle {
         if (r.free_list.pop()) |i| {
-            r.generations.items[i] +%= 1; // 偶数 → 奇数（使用中）
+            r.generations.items[i] += 1; // 偶数 → 奇数（使用中）
             r.values.items[i] = v;
             r.live += 1;
             return .{ .index = i, .generation = r.generations.items[i] };
         }
-        const i: u32 = @intCast(r.values.items.len);
+        const i = std.math.cast(u32, r.values.items.len) orelse return error.OutOfMemory;
         try r.values.append(r.gpa, v);
         errdefer _ = r.values.pop();
         try r.generations.append(r.gpa, 1);
@@ -72,9 +72,13 @@ pub const Roots = struct {
     /// 登録を解除する。既に解除済み・古い handle なら false
     pub fn unregister(r: *Roots, h: Handle) bool {
         if (!r.valid(h)) return false;
-        r.generations.items[h.index] +%= 1; // 奇数 → 偶数（空き）
         r.values.items[h.index] = Value.nil;
         r.live -= 1;
+        if (h.generation == std.math.maxInt(u32)) {
+            r.generations.items[h.index] = 0;
+            return true;
+        }
+        r.generations.items[h.index] += 1; // 奇数 → 偶数（空き）
         r.free_list.append(r.gpa, h.index) catch {
             // 空きの一覧に入れられなくても、その番号を使わないだけで正しさは保たれる
         };
@@ -107,6 +111,23 @@ test "register, get, unregister" {
     try testing.expect(r.get(a) == null);
     try testing.expectEqual(@as(i64, 3), r.get(c).?.asFixnum());
     try testing.expectEqual(@as(usize, 2), r.live);
+}
+
+test "世代番号が上限に達した handle の枠は再利用しない" {
+    var r = Roots.init(testing.allocator);
+    defer r.deinit();
+    const first = try r.register(Value.nil);
+    try testing.expect(r.unregister(first));
+    r.generations.items[first.index] = std.math.maxInt(u32) - 1;
+    const last = try r.register(Value.nil);
+    try testing.expectEqual(first.index, last.index);
+    try testing.expectEqual(std.math.maxInt(u32), last.generation);
+    try testing.expect(r.unregister(last));
+    const next = try r.register(Value.nil);
+    try testing.expect(next.index != first.index);
+    try testing.expect(r.get(first) == null);
+    try testing.expect(r.get(last) == null);
+    try testing.expectEqual(@as(usize, 1), r.live);
 }
 
 test "handle round trips through an integer (for C)" {

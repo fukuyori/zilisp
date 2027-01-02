@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 48) | 2026-12-31 | Stage 3 of Phase 31: external memory (§3.6). The handle table no longer reuses a slot whose generation has reached the limit |
 | 0.2 (addendum 47) | 2026-12-31 | Stage 5 of Phase 31: environment variables, child processes and other OS functions (§3.6). Command-line arguments are read with a function, not a variable (the startup steps of native programs in §16) |
 | 0.2 (addendum 46) | 2026-12-31 | Stages 2 and 6 of Phase 31: calling C functions (§3.6), `load`, `require` and `asdf`, and `*features*` as a variable (the `load` item and the reader table) |
 | 0.2 (addendum 45) | 2026-12-31 | Design of Phase 31 (`docs/ffi.md`). Decision to link the Linux distribution dynamically with glibc (target table of §1, §3.6, §16.2) |
@@ -611,6 +612,11 @@ defer rt.roots.unregister(h);
   - If the C side needs to hold the buffer for a long time, pass a copy of the buffer outside the managed heap (the caller frees the copy explicitly).
 - The detailed FFI design (reentry from callbacks, calls from other threads: see the note in §6.1) is written separately as `docs/ffi.md` in Phase 31.
 - **Calling C functions** (stage 2 of Phase 31): `src/platform/ffi_loader.zig` opens libraries, and `src/platform/ffi_call.zig` decides where each argument goes and makes the call. The placement is computed by functions that do not depend on the OS, so all four ABIs can be unit-tested on any OS. Types are converted in `src/primitives/ffi.zig`; `define-foreign-library` and `define-foreign-function` are in `src/lisp/ffi.lisp`. Pointers are `object.ForeignPointer`, and the GC does not follow their addresses.
+- **External memory** (stage 3 of Phase 31; specified in `docs/ffi.md` §4): the table of regions is in `src/runtime/foreign_memory.zig` and the operations are in `src/primitives/foreign_memory.zig`.
+  - `object.ForeignMemory` (owners and views) and the `object.ForeignPointer` returned by `memory-pointer` hold a slot number, a generation and a range (`Region`). The address is looked up in the table on every use, so a stale address is never used after the table grows or the region is freed.
+  - Uses are counted separately for running C calls (`calls`) and for lending (`loans`), so that `return-memory` cannot cancel the count of a C call. A region cannot be freed unless both are 0.
+  - A slot whose generation has reached the limit does not go back to the free list. The tables of handles and roots (`roots.zig`) follow the same rule.
+  - The GC does not free regions. Remaining regions are freed when the runtime shuts down.
 - **OS functions** (stage 5 of Phase 31; specified in `docs/ffi.md` §5): environment variables and the working directory are in `src/platform/environment.zig`, child processes in `src/platform/program.zig`, conversion to and from Lisp values in `src/primitives/os.zig`, and the public functions in `src/lisp/os.lisp`.
   - Changes to environment variables are visible both to the OS and to C libraries. On Windows, the copies kept by the loaded CRTs (`ucrtbase.dll` and `msvcrt.dll`) are updated too. Linux without libc (the musl build) has no API for changing them, so the table received at startup is used.
   - Standard output and standard error of a child are read concurrently while its input is written (reading only one of them would block the child once the other pipe is full).

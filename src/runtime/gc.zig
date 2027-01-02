@@ -135,7 +135,7 @@ const Marker = struct {
                     m.markValue(z.real);
                     m.markValue(z.imag);
                 },
-                .random_state, .environment, .foreign_pointer => {},
+                .random_state, .environment, .foreign_pointer, .foreign_memory => {},
                 .ratio => {
                     const r: *object.Ratio = @ptrFromInt(e);
                     m.markValue(r.numerator);

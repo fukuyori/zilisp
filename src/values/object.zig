@@ -51,19 +51,33 @@ pub const ObjKind = enum(u8) {
     method,
     environment,
     foreign_pointer,
+    foreign_memory,
     _,
 };
 
-/// 生のアドレスは GC の走査対象にしない。ライブラリと関数は内部専用。
-/// 外部メモリに由来するポインタの持ち主・世代・範囲もここに追加する。
+const Region = @import("../runtime/foreign_memory.zig").Region;
+
+/// 生のアドレスは GC の走査対象にしない。世代 0 は持ち主のないアドレス。
 pub const ForeignPointer = extern struct {
     header: ObjHeader,
     address: usize,
+    region: Region = std.mem.zeroes(Region),
     role: Role,
 
     pub const Role = enum(u8) { data, library, function };
 
     pub fn of(v: Value) *ForeignPointer {
+        return @ptrCast(@alignCast(v.pointer()));
+    }
+};
+
+/// 同じ範囲を指すビューも持ち主とは区別する。
+pub const ForeignMemory = extern struct {
+    header: ObjHeader,
+    region: Region,
+    view: bool,
+
+    pub fn of(v: Value) *ForeignMemory {
         return @ptrCast(@alignCast(v.pointer()));
     }
 };

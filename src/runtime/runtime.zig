@@ -226,6 +226,7 @@ pub const Runtime = struct {
     roots: roots_mod.Roots,
     /// FFI handle（§3.6）
     handles: roots_mod.Roots,
+    foreign_memory: @import("foreign_memory.zig").Table = .{},
     packages: std.ArrayList(*PackageData) = .empty,
     /// delete-package で削除したパッケージの本体（Runtime を破棄するときに解放する）
     deleted_packages: std.ArrayList(*PackageData) = .empty,
@@ -366,6 +367,7 @@ pub const Runtime = struct {
         rt.pending_packages.deinit(rt.gpa);
         rt.roots.deinit();
         rt.handles.deinit();
+        rt.foreign_memory.deinit(rt.gpa);
         rt.closure_info.deinit(rt.gpa);
         rt.heap.deinit();
     }

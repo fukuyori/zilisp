@@ -38,6 +38,10 @@
 - `load` の `:verbose`・`:print` と `*load-verbose*`・`*load-print*`、`*load-pathname*`・`*load-truename*`。
 - `require`・`provide`・`*modules*` と、最小の `asdf`（`defsystem`・`load-system`・`test-system`・`find-system` など。
   対応する範囲は `docs/ffi.ja.md` §6.2）。
+- TCP ソケット（パッケージ `zilisp`）：`tcp-connect`・`tcp-listen`・`tcp-accept` と、`tcp-local-port`・`tcp-peer-address`・
+  `tcp-shutdown-output`（送信の側だけを閉じる）。
+  接続は双方向のストリームで、文字（UTF-8）とバイトを混ぜて読み書きできる。失敗は `socket-error`・
+  `connection-refused-error`・`timeout-error` になる。ホストは `localhost` か数値のアドレス（`docs/ffi.ja.md` §5）。
 - C からのコールバック（パッケージ `zilisp-ffi`）：`define-foreign-callback` で定義し、`callback-pointer` のポインタを C に渡す。
   Lisp のオブジェクトは `make-handle`・`handle-value`・`free-handle` の番号で C に渡す（`docs/ffi.ja.md` §3.3・§3.4）。
 - 外部メモリ（パッケージ `zilisp-ffi`）：GC の外に数値などを置く領域を `alloc-memory`・`with-foreign-memory` で確保し、

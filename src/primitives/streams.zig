@@ -2,12 +2,12 @@
 //!
 //! - ストリームのオブジェクト（object.Stream）は GC のヒープに置き、Lisp の値は ref に持つ。入出力のバッファ・ファイルの
 //!   ハンドルなどは Zig の側の状態（StreamState。gpa で確保）に置き、Runtime.streams が一覧で持つ。オブジェクトが回収
-//!   されたら、GC が状態を閉じて解放する（finalizeDead。出力は書き出してから閉じる）。Runtime を破棄するときも同じ。
+//!   されたら、GC が状態を閉じて解放する（finalizeDead。ファイルの出力は書き出してから閉じる）。Runtime を破棄するときも同じ。
 //! - 入力は、どのストリームも UTF-8 のバイト列と位置で扱う（read-line・read-char・read が同じ位置を共有する）。
-//!   ファイルと文字列の入力ストリームは、開いたときに全体を読む。標準入力は、必要になった分だけ読み足す。
+//!   ファイルと文字列の入力ストリームは、開いたときに全体を読む。標準入力と TCP は、必要になった分だけ読み足す。
 //!   改行は変換しない（CR LF の CR も文字として読む。SBCL 2.6.7 と同じ。出力は LF だけを書く）。
-//! - 出力は、いったんバイト列にしてから、ストリームの種類に応じて書く（emit）。ファイルはバッファに溜めて、
-//!   64 KiB を超えたとき・finish-output・close で書き出す。
+//! - 出力は、いったんバイト列にしてから、ストリームの種類に応じて書く（emit）。ファイルと TCP はバッファに溜めて、
+//!   64 KiB に達したとき・finish-output・close で書き出す。
 //! - 標準のストリーム：*standard-output*（th.out に書く）、*standard-input*、*error-output*、*terminal-io*（two-way）、
 //!   *query-io*・*debug-io*（*terminal-io* の synonym）、*trace-output*（*standard-output* の synonym）。
 
@@ -30,6 +30,7 @@ const arrays = @import("arrays.zig");
 const keyargs = @import("keyargs.zig");
 const pathnames = @import("pathnames.zig");
 
+const Socket = @import("../platform/tcp.zig").Socket;
 const windows = builtin.os.tag == .windows;
 /// ファイルの出力をまとめて書き出す大きさ
 const flush_threshold = 64 * 1024;
@@ -40,20 +41,25 @@ pub const StreamState = struct {
     kind: StreamKind,
     /// 入力のバイト列（ファイル・文字列の入力。gpa で確保）と、読む位置
     in_buf: []u8 = &.{},
-    /// 標準入力が読み足すバイト列（in_buf の代わりに使う）
+    /// 標準入力と TCP が読み足すバイト列（in_buf の代わりに使う）
     in_list: std.ArrayList(u8) = .empty,
     pos: usize = 0,
     /// 最後に read-char で読んだ文字のバイト数（unread-char が戻る）
     last_len: usize = 0,
-    stdin_eof: bool = false,
-    /// 標準入力を読み足すときにメモリが足りなかった（エラーは記録済み。終わりの扱いの代わりに巻き戻す。
+    input_eof: bool = false,
+    /// 入力を読み足すときに失敗した（エラーは記録済み。終わりの扱いの代わりに巻き戻す。
     /// agy のレビュー 0.3 #14）
-    stdin_oom: bool = false,
+    input_error: bool = false,
     /// 出力のバイト列（文字列の出力ストリームは全体、ファイルはまだ書き出していない分）
     out: std.ArrayList(u8) = .empty,
     /// 標準出力の書き先（th.out）
     writer: ?*Io.Writer = null,
     file: ?Io.File = null,
+    socket: ?Socket = null,
+    send_failed: bool = false,
+    output_shutdown: bool = false,
+    /// READ の途中はリーダーが入力の先頭からの位置を使うので、読み終えた分を詰めない。
+    reading: bool = false,
     /// ファイルの出力で、次に書き出す位置
     file_offset: u64 = 0,
     at_line_start: bool = true,
@@ -75,7 +81,7 @@ pub const StreamState = struct {
     pretty: ?*pretty_mod.State = null,
 
     fn input(st: *StreamState) []const u8 {
-        return if (st.kind == .stdin) st.in_list.items else st.in_buf;
+        return if (st.kind == .stdin or st.kind == .tcp) st.in_list.items else st.in_buf;
     }
 };
 
@@ -146,8 +152,27 @@ fn makeStream(th: *Thread, kind: StreamKind, fl: u8, ref: Value, with_state: boo
     return v;
 }
 
+pub fn makeSocket(th: *Thread, sock: Socket, kind: StreamKind) Value {
+    const fl: u8 = if (kind == .tcp) SF.input | SF.output else 0;
+    const s = makeStream(th, kind, SF.open | fl, Value.nil, true) orelse {
+        sock.close();
+        return Value.unwind;
+    };
+    stateOf(s).?.socket = sock;
+    return s;
+}
+
+pub fn socketOf(s: Value, kind: ?StreamKind) ?Socket {
+    if (!isStream(s) or flags(s) & SF.open == 0) return null;
+    if (kind) |k| if (kindOf(s) != k) return null;
+    return (stateOf(s) orelse return null).socket;
+}
+
 /// 状態を閉じる（出力を書き出し、ファイルを閉じ、バッファを解放する）。状態そのものは解放しない
 fn closeState(rt: *Runtime, st: *StreamState) void {
+    // GC と終了処理では、相手の読み取りを待たずに閉じる。
+    if (st.socket) |sock| sock.close();
+    st.socket = null;
     if (st.file) |f| {
         if (rt.io) |io| {
             if (st.out.items.len > 0) f.writePositionalAll(io, st.out.items, st.file_offset) catch {};
@@ -254,7 +279,7 @@ pub fn takeStdinLine(th: *Thread) ?[]const u8 {
             st.last_len = 0;
             return rest[0..i];
         }
-        if (!fillStdin(th, st)) {
+        if (!fillInput(th, st)) {
             if (rest.len == 0) return null;
             st.pos += rest.len;
             return rest;
@@ -388,6 +413,40 @@ pub fn inputDesignator(th: *Thread, v: ?Value) ?Value {
 // ---------------------------------------------------------------------------
 // 出力
 
+fn socketWritable(th: *Thread, st: *StreamState) bool {
+    if (!st.send_failed and !st.output_shutdown) return true;
+    _ = th.signal(.stream_error, "TCP 接続に書けません", Value.fromPointer(@ptrFromInt(st.owner), .other), Value.unbound);
+    return false;
+}
+
+/// 受信の EOF と送信の終了は独立している。送信を終えた後も入力は残す。
+pub fn shutdownOutput(th: *Thread, s: Value) !Value {
+    const sock = socketOf(s, .tcp) orelse return error.InvalidSocket;
+    const st = stateOf(s).?;
+    if (st.output_shutdown) return th.rt.t;
+    if (!socketWritable(th, st) or !flushSocket(th, st)) return Value.unwind;
+    try sock.shutdownOutput();
+    st.output_shutdown = true;
+    return th.rt.t;
+}
+
+fn flushSocket(th: *Thread, st: *StreamState) bool {
+    var rest = st.out.items;
+    if (rest.len == 0) return true;
+    defer st.out.clearRetainingCapacity();
+    if (!socketWritable(th, st)) return false;
+    while (rest.len != 0) {
+        const n = st.socket.?.send(rest) catch 0;
+        if (n == 0) {
+            // 途中まで送った列を close で二重に送らない。
+            st.send_failed = true;
+            return socketWritable(th, st);
+        }
+        rest = rest[n..];
+    }
+    return true;
+}
+
 fn flushFile(th: *Thread, st: *StreamState) bool {
     const f = st.file orelse return true;
     if (st.out.items.len == 0) return true;
@@ -442,6 +501,14 @@ pub fn emit(th: *Thread, stream: Value, bytes: []const u8) bool {
             const ps = st.pretty orelse return true;
             ps.writeUtf8(bytes) catch return false;
             return true;
+        },
+        .tcp => {
+            if (!socketWritable(th, st)) return false;
+            st.out.appendSlice(th.rt.gpa, bytes) catch {
+                _ = th.outOfMemory();
+                return false;
+            };
+            if (st.out.items.len >= flush_threshold and !flushSocket(th, st)) return false;
         },
         .file => {
             if (st.latin1) {
@@ -830,6 +897,7 @@ fn flushStream(th: *Thread, s0: Value) bool {
         return true;
     }
     if (stateOf(s)) |st| {
+        if (st.kind == .tcp and !flushSocket(th, st)) return false;
         if (st.kind == .file and !flushFile(th, st)) return false;
         if (st.kind == .stdout) (st.writer orelse th.out).flush() catch {};
     }
@@ -888,9 +956,43 @@ pub fn writeToString(th: *Thread, args: []const Value) Value {
 // ---------------------------------------------------------------------------
 // 入力
 
-/// 標準入力から読み足す（読めたら真）
-fn fillStdin(th: *Thread, st: *StreamState) bool {
-    if (st.kind != .stdin or st.stdin_eof) return false;
+// 最後の文字は unread-char のために残す。READ の再帰中は先頭を動かさない。
+fn compactSocket(st: *StreamState) void {
+    if (st.reading or st.pos < 8192) return;
+    const drop = st.pos - st.last_len;
+    const rest = st.in_list.items[drop..];
+    std.mem.copyForwards(u8, st.in_list.items[0..rest.len], rest);
+    st.in_list.items.len = rest.len;
+    st.pos -= drop;
+}
+
+fn inputFailure(th: *Thread, st: *StreamState, message: []const u8) bool {
+    _ = th.signal(.stream_error, message, Value.fromPointer(@ptrFromInt(st.owner), .other), Value.unbound);
+    st.input_error = true;
+    return false;
+}
+
+fn receiveSocket(th: *Thread, st: *StreamState, wait: bool) bool {
+    if (st.input_eof or st.input_error) return false;
+    const sock = st.socket orelse return false;
+    compactSocket(st);
+    var buf: [8192]u8 = undefined;
+    const n = (sock.receive(&buf, wait) catch {
+        st.input_eof = true;
+        return inputFailure(th, st, "TCP 接続から読めません");
+    }) orelse return false;
+    if (n == 0) {
+        st.input_eof = true;
+        return false;
+    }
+    st.in_list.appendSlice(th.rt.gpa, buf[0..n]) catch return inputOom(th, st);
+    return true;
+}
+
+/// 標準入力・TCP から読み足す（読めたら真）
+fn fillInput(th: *Thread, st: *StreamState) bool {
+    if (st.kind == .tcp) return receiveSocket(th, st, true);
+    if (st.kind != .stdin or st.input_eof) return false;
     th.out.flush() catch {};
     if (st.reader) |in| {
         // 改行までを読む（最後の行に改行がなければ、残りをそのまま。長すぎる行はバッファの分ずつ）
@@ -903,45 +1005,71 @@ fn fillStdin(th: *Thread, st: *StreamState) bool {
             },
         };
         if (l.len == 0) {
-            st.stdin_eof = true;
+            st.input_eof = true;
             return false;
         }
-        st.in_list.appendSlice(th.rt.gpa, l) catch return stdinOom(th, st);
+        st.in_list.appendSlice(th.rt.gpa, l) catch return inputOom(th, st);
         return true;
     }
     const io = th.rt.io orelse {
-        st.stdin_eof = true;
+        st.input_eof = true;
         return false;
     };
     var buf: [4096]u8 = undefined;
     const n = std_handles.stdin().readStreaming(io, &.{&buf}) catch 0;
     if (n == 0) {
-        st.stdin_eof = true;
+        st.input_eof = true;
         return false;
     }
-    st.in_list.appendSlice(th.rt.gpa, buf[0..n]) catch return stdinOom(th, st);
+    st.in_list.appendSlice(th.rt.gpa, buf[0..n]) catch return inputOom(th, st);
     return true;
 }
 
-fn stdinOom(th: *Thread, st: *StreamState) bool {
+fn inputOom(th: *Thread, st: *StreamState) bool {
     _ = th.outOfMemory();
-    st.stdin_oom = true;
-    st.stdin_eof = true;
+    st.input_error = true;
+    st.input_eof = true;
     return false;
 }
 
-/// 読み足しでメモリが足りなかったか（真なら、記録済みのエラーで巻き戻す）
-fn takeStdinOom(s: Value) bool {
+/// 読み足しに失敗したか（真なら、記録済みのエラーで巻き戻す）
+fn takeInputError(s: Value) bool {
     if (!isStream(s)) return false;
     const st = stateOf(s) orelse return false;
-    if (!st.stdin_oom) return false;
-    st.stdin_oom = false;
+    if (!st.input_error) return false;
+    st.input_error = false;
     return true;
+}
+
+// 文字が分割されて届いたときも、揃うまで位置を進めない。
+fn socketChar(th: *Thread, st: *StreamState, len: *usize, wait: bool) ?u21 {
+    while (st.pos == st.input().len) if (!receiveSocket(th, st, wait)) return null;
+    const invalid = "TCP の入力が UTF-8 ではありません";
+    const n = std.unicode.utf8ByteSequenceLength(st.input()[st.pos]) catch {
+        _ = inputFailure(th, st, invalid);
+        return null;
+    };
+    while (st.input().len - st.pos < n) {
+        if (!reader.source.validUtf8Prefix(st.input()[st.pos..])) {
+            _ = inputFailure(th, st, invalid);
+            return null;
+        }
+        if (!receiveSocket(th, st, wait)) {
+            if (st.input_eof and !st.input_error) _ = inputFailure(th, st, invalid);
+            return null;
+        }
+    }
+    len.* = n;
+    return std.unicode.utf8Decode(st.input()[st.pos..][0..n]) catch {
+        _ = inputFailure(th, st, invalid);
+        return null;
+    };
 }
 
 /// 位置の文字を読む（null は終わり）。進めたバイト数を len に入れる
 fn decodeAt(th: *Thread, st: *StreamState, len: *usize) ?u21 {
-    while (st.pos >= st.input().len) if (!fillStdin(th, st)) return null;
+    if (st.kind == .tcp) return socketChar(th, st, len, true);
+    while (st.pos >= st.input().len) if (!fillInput(th, st)) return null;
     const in = st.input();
     const b0 = in[st.pos];
     if (st.latin1) {
@@ -952,7 +1080,7 @@ fn decodeAt(th: *Thread, st: *StreamState, len: *usize) ?u21 {
         len.* = 1;
         return 0xFFFD;
     };
-    while (st.pos + n > st.input().len) if (!fillStdin(th, st)) {
+    while (st.pos + n > st.input().len) if (!fillInput(th, st)) {
         len.* = 1;
         return 0xFFFD;
     };
@@ -981,7 +1109,7 @@ fn checkCharStream(th: *Thread, s: Value) bool {
 }
 
 fn eofResult(th: *Thread, s: Value, eof_error: ?Value, eof_value: ?Value) Value {
-    if (takeStdinOom(s)) return Value.unwind;
+    if (takeInputError(s)) return Value.unwind;
     if (eof_error == null or eof_error.? != Value.nil)
         return th.signal(.end_of_file, "ストリームの終わりです", s, Value.unbound);
     // 直前に呼んだリーダーマクロの値の個数を残さない（Codex のレビュー P25 14回目）
@@ -999,13 +1127,23 @@ pub fn readChar(th: *Thread, args: []const Value) Value {
 }
 
 /// (read-char-no-hang &optional stream eof-error-p eof-value recursive-p)：
-/// 標準入力で、まだ届いていない文字は待たずに NIL（ほかのストリームは READ-CHAR と同じ。SBCL 2.6.7 と同じ。
+/// 標準入力や TCP で、まだ届いていない文字は待たずに NIL（ほかのストリームは READ-CHAR と同じ。SBCL 2.6.7 と同じ。
 /// Codex のレビュー P23 #7）
 pub fn readCharNoHang(th: *Thread, args: []const Value) Value {
     const s = inputDesignator(th, optArg(args, 0)) orelse return Value.unwind;
     if (!checkCharStream(th, s)) return Value.unwind;
     const st = stateOf(s) orelse return eofResult(th, s, optArg(args, 1), optArg(args, 2));
-    if (st.kind == .stdin and st.pos >= st.in_list.items.len and !st.stdin_eof) {
+    if (st.kind == .tcp) {
+        var n: usize = 0;
+        const c = socketChar(th, st, &n, false) orelse {
+            if (st.input_error or st.input_eof) return eofResult(th, s, optArg(args, 1), optArg(args, 2));
+            return Value.nil;
+        };
+        st.pos += n;
+        st.last_len = n;
+        return Value.fromChar(c);
+    }
+    if (st.kind == .stdin and st.pos >= st.in_list.items.len and !st.input_eof) {
         // REPL と共有する Io.Reader に読み込み済みのものがあれば使う
         if (st.reader) |in| {
             const rest = in.buffered();
@@ -1077,6 +1215,7 @@ pub fn readLine(th: *Thread, args: []const Value) Value {
         const n = std.unicode.utf8Encode(c, &b) catch unreachable;
         line.appendSlice(rt.gpa, b[0..n]) catch return oom(th);
     }
+    if (takeInputError(s)) return Value.unwind;
     if (!any) {
         const r = eofResult(th, s, optArg(args, 1), optArg(args, 2));
         th.mv[1] = rt.t;
@@ -1092,6 +1231,11 @@ pub fn readLine(th: *Thread, args: []const Value) Value {
 pub fn listen(th: *Thread, args: []const Value) Value {
     const s = inputDesignator(th, optArg(args, 0)) orelse return Value.unwind;
     const st = stateOf(s) orelse return Value.nil;
+    if (st.kind == .tcp) {
+        var n: usize = 0;
+        const ready = socketChar(th, st, &n, false) != null;
+        return if (takeInputError(s)) Value.unwind else th.rt.boolean(ready);
+    }
     return th.rt.boolean(st.pos < st.input().len);
 }
 
@@ -1101,7 +1245,7 @@ pub fn clearInput(th: *Thread, args: []const Value) Value {
 }
 
 fn checkBinaryStream(th: *Thread, s: Value) bool {
-    if (flags(s) & SF.binary == 0) {
+    if (kindOf(s) != .tcp and flags(s) & SF.binary == 0) {
         _ = th.typeError(s, cl(th, "INTEGER"));
         return false;
     }
@@ -1113,7 +1257,8 @@ pub fn readByte(th: *Thread, args: []const Value) Value {
     const s = inputDesignator(th, args[0]) orelse return Value.unwind;
     if (!checkBinaryStream(th, s)) return Value.unwind;
     const st = stateOf(s) orelse return eofResult(th, s, optArg(args, 1), optArg(args, 2));
-    if (st.pos >= st.input().len) return eofResult(th, s, optArg(args, 1), optArg(args, 2));
+    st.last_len = 0;
+    if (st.pos >= st.input().len and !fillInput(th, st)) return eofResult(th, s, optArg(args, 1), optArg(args, 2));
     const b = st.input()[st.pos];
     st.pos += 1;
     return Value.fromFixnum(b);
@@ -1138,12 +1283,13 @@ fn emitByte(th: *Thread, s0: Value, byte: u8) bool {
     }
     if (!checkBinaryStream(th, s)) return false;
     const st = stateOf(s) orelse return true;
+    if (st.kind == .tcp and !socketWritable(th, st)) return false;
     st.out.append(th.rt.gpa, byte) catch {
         _ = th.outOfMemory();
         return false;
     };
-    if (st.out.items.len >= flush_threshold and !flushFile(th, st)) return false;
-    return true;
+    if (st.out.items.len < flush_threshold) return true;
+    return if (st.kind == .tcp) flushSocket(th, st) else flushFile(th, st);
 }
 
 /// (read-sequence 列 stream &key start end)：読んだ最後の位置
@@ -1155,17 +1301,19 @@ pub fn readSequence(th: *Thread, args: []const Value) Value {
     const view = arrays.vectorView(seq) orelse return th.signal(.unimplemented, "READ-SEQUENCE にベクタ以外の列を使うのは未実装です", seq, Value.unbound);
     const b = @import("strings.zig").bounds(th, kv[0], kv[1], view.len) orelse return Value.unwind;
     const st = stateOf(s) orelse return Value.fromFixnum(@intCast(b[0]));
-    const binary = flags(s) & SF.binary != 0;
+    const binary = flags(s) & SF.binary != 0 or (st.kind == .tcp and !arrays.isStringLike(seq));
     var i = b[0];
     while (i < b[1]) : (i += 1) {
         const item = if (binary) blk: {
-            if (st.pos >= st.input().len) break;
+            st.last_len = 0;
+            if (st.pos >= st.input().len and !fillInput(th, st)) break;
             const byte = st.input()[st.pos];
             st.pos += 1;
             break :blk Value.fromFixnum(byte);
         } else Value.fromChar(readCharRaw(th, st) orelse break);
         if (arrays.storageSet(th, view.data, i, item) == Value.unwind) return Value.unwind;
     }
+    if (takeInputError(s)) return Value.unwind;
     return Value.fromFixnum(@intCast(i));
 }
 
@@ -1190,7 +1338,7 @@ pub fn writeSequence(th: *Thread, args: []const Value) Value {
     // agy のレビュー 0.3 #9・Codex のレビュー 0.3 #7）
     for (b[0]..b[1]) |i| {
         const e = arrays.storageGet(view.data, i);
-        const r = if (kindOf(s) == .broadcast and (e.isFixnum() or (e.isOther() and Runtime.kindOf(e) == .bignum))) writeByte(th, &.{ e, s0 }) else writeChar(th, &.{ e, s });
+        const r = if ((kindOf(s) == .broadcast or kindOf(s) == .tcp) and (e.isFixnum() or (e.isOther() and Runtime.kindOf(e) == .bignum))) writeByte(th, &.{ e, s0 }) else writeChar(th, &.{ e, s });
         if (r == Value.unwind) return Value.unwind;
     }
     return seq;
@@ -1226,6 +1374,12 @@ fn readFromState(th: *Thread, s: Value, st: *StreamState, preserve: bool, eof: *
 /// recursive なら、外側の read の #n= の表を使う（CLHS read の recursive-p）
 fn readOp(th: *Thread, s: Value, stream_obj: ?Value, st: *StreamState, preserve: bool, recursive: bool, op: ReadOp, eof: *bool) Value {
     const rt = th.rt;
+    const reading = st.reading;
+    if (st.kind == .tcp) {
+        compactSocket(st);
+        st.reading = true;
+    }
+    defer st.reading = reading;
     while (true) {
         // 読み始めの位置（reader macro がストリームの位置を動かすので、読んだ後は「始め + 読んだ長さ」にする）
         const start_pos = st.pos;
@@ -1243,19 +1397,19 @@ fn readOp(th: *Thread, s: Value, stream_obj: ?Value, st: *StreamState, preserve:
         }
         const text = if (st.latin1) converted.items else raw;
         var src = reader.Source.init(text, 0);
-        // 標準入力は、テキストの終わりで読み足して続きを読む（読み直さない）
+        // 標準入力と TCP は、テキストの終わりで読み足して続きを読む（読み直さない）
         const Refill = struct {
             th: *Thread,
             st: *StreamState,
             start: usize,
             fn f(ctx: *anyopaque) ?[]const u8 {
                 const c: *@This() = @ptrCast(@alignCast(ctx));
-                if (!fillStdin(c.th, c.st)) return null;
+                if (!fillInput(c.th, c.st)) return null;
                 return c.st.input()[c.start..];
             }
         };
         var refill_ctx: Refill = .{ .th = th, .st = st, .start = start_pos };
-        if (st.kind == .stdin and !st.latin1) src.refill = .{ .ctx = &refill_ctx, .f = Refill.f };
+        if ((st.kind == .stdin or st.kind == .tcp) and !st.latin1) src.refill = .{ .ctx = &refill_ctx, .f = Refill.f };
         // 読んだところまでストリームの位置を進める（エラーを通知する前に呼ぶ：handler がその場でストリームを読むことがある。
         // SBCL と同じ。Codex のレビュー P25 #5・2回目 #1）
         const Sync = struct {
@@ -1286,6 +1440,11 @@ fn readOp(th: *Thread, s: Value, stream_obj: ?Value, st: *StreamState, preserve:
             .builtin => |x| r.readBuiltin(x.k, x.cp, x.arg),
             .delimited => |cp| if (r.readDelimitedList(cp)) |v| @as(?Value, v) else |e| e,
         };
+        if (st.input_error) {
+            st.input_error = false;
+            sync.run();
+            return Value.unwind;
+        }
         const form = result catch |err| switch (err) {
             error.StackExhausted => {
                 sync.run();
@@ -1294,9 +1453,9 @@ fn readOp(th: *Thread, s: Value, stream_obj: ?Value, st: *StreamState, preserve:
             error.OutOfMemory => return oom(th),
             error.EndOfFile => {
                 // 標準入力なら読み足して読み直す
-                if (fillStdin(th, st)) continue;
-                if (st.stdin_oom) {
-                    st.stdin_oom = false;
+                if (fillInput(th, st)) continue;
+                if (st.input_error) {
+                    st.input_error = false;
                     return Value.unwind;
                 }
                 sync.run();
@@ -1322,9 +1481,9 @@ fn readOp(th: *Thread, s: Value, stream_obj: ?Value, st: *StreamState, preserve:
             return form.?;
         }
         if (form == null) {
-            if (fillStdin(th, st)) continue;
-            if (st.stdin_oom) {
-                st.stdin_oom = false;
+            if (fillInput(th, st)) continue;
+            if (st.input_error) {
+                st.input_error = false;
                 return Value.unwind;
             }
             st.pos = start_pos + if (st.latin1) charCount(converted.items[0..src.pos]) else src.pos;
@@ -1635,6 +1794,7 @@ pub fn streamElementType(th: *Thread, args: []const Value) Value {
         while (Runtime.consPtr(x).cdr.isCons()) x = Runtime.consPtr(x).cdr;
         return streamElementType(th, &.{Runtime.consPtr(x).car});
     }
+    if (kindOf(s) == .tcp or kindOf(s) == .tcp_listener) return rt.t;
     if (flags(s) & SF.binary == 0) return cl(th, "CHARACTER");
     const tail = rt.cons(Value.fromFixnum(8), Value.nil) catch return oom(th);
     return rt.cons(cl(th, "UNSIGNED-BYTE"), tail) catch oom(th);
@@ -1653,6 +1813,12 @@ pub fn close(th: *Thread, args: []const Value) Value {
     }
     const abort = if (kv[0]) |a| a != Value.nil else false;
     if (stateOf(s)) |st| {
+        if (st.socket != null) {
+            const ok = abort or flushSocket(th, st);
+            ptr(s).header.flags &= ~SF.open;
+            closeState(th.rt, st);
+            if (!ok) return Value.unwind;
+        }
         if (st.kind == .file) {
             const ok = flushFile(th, st);
             if (st.file) |f| if (th.rt.io) |io| f.close(io);
@@ -1885,6 +2051,8 @@ pub fn printStream(rt: *Runtime, w: *Io.Writer, v: Value) Io.Writer.Error!void {
         },
         .two_way => try w.print("#<TWO-WAY-STREAM {{{X}}}>", .{addr}),
         .broadcast => try w.print("#<BROADCAST-STREAM {{{X}}}>", .{addr}),
+        .tcp => try w.print("#<TCP-STREAM {{{X}}}>", .{addr}),
+        .tcp_listener => try w.print("#<TCP-LISTENER {{{X}}}>", .{addr}),
         .pretty => try w.print("#<PRETTY-STREAM {{{X}}}>", .{addr}),
     }
 }

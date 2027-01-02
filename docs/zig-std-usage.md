@@ -64,6 +64,8 @@ The following were redone, and every result was the same as with 0.17.0. The tex
 - `std.process.currentPathAlloc(io, gpa)` and `setCurrentPath(io, path)` access the process working directory. On Windows, `Environ{ .block = .global }` reads the live environment and `Environ.Map` keys are case-insensitive. Since libc's `setenv` can move the environment array, read it again for each child. Linux without libc uses `init.environ_map`.
 - `std.Io.Select.concurrent` handles input, both outputs and the deadline concurrently. On failure, terminate and reap the child before `cancelDiscard` to unblock synchronous pipes. The POSIX kill operation in `Io.Threaded` sends TERM, so forced termination uses KILL.
 - On macOS, `std.process.spawn` duplicates descriptors 0, 1 and 2 in order, so `.stderr = .{ .file = .stdout() }` merges the outputs. On Linux, `std.os.linux` lets the parent close pipes and wait even when exec fails. On Windows, passing the executable explicitly to `CreateProcessW` avoids selecting a batch file via PATHEXT.
+- `std.Io.net.IpAddress.parse` accepts numeric IPv4 and IPv6 addresses. `std.Io.Threaded.addressToPosix` and `addressFromPosix` convert to and from the OS representation, including on Windows. On Linux without libc, `std.posix.system` uses direct system calls and `fcntl` needs a third argument even for GETFD.
+- On Windows, `extern "ws2_32"` makes Winsock available. Pair `WSAStartup` with `WSACleanup` for each socket so a connection survives closing its listener.
 
 ### FFI callbacks (Phase 31)
 

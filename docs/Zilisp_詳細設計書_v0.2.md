@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記50） | 2027-01-02 | Phase 31 の段 7：TCP ソケット（§3.6）。読み足す入力で、続きが届いても正しい UTF-8 にならない列は、待たずにエラーにする |
 | 0.2（追記49） | 2026-12-31 | Phase 31 の段 4：コールバックと handle（§3.6）。GC のマーク用の領域を確保できないときは、処理系を止めずにその回の回収をやめる |
 | 0.2（追記48） | 2026-12-31 | Phase 31 の段 3：外部メモリ（§3.6）。handle の表は、世代番号が上限に達した枠を再利用しない |
 | 0.2（追記47） | 2026-12-31 | Phase 31 の段 5：環境変数・子プロセスなど OS の機能（§3.6）。コマンドライン引数は変数ではなく関数で参照する（§16 のネイティブの起動の手順） |
@@ -464,6 +465,16 @@ defer rt.roots.unregister(h);
   - 環境変数は、OS と C のライブラリの両方から同じ値が見えるように変更する。Windows では読み込み済みの CRT（`ucrtbase.dll`・`msvcrt.dll`）の写しも更新する。libc のない Linux（musl 版）には変更する API がないので、起動時に受け取った表を使う。
   - 子プロセスの標準出力と標準エラーは、入力を書きながら並行して読む（片方だけを読むと、もう片方のパイプが詰まって止まるため）。
   - Windows は `CreateProcessW` を直接呼び、継承するハンドルを限る。引数は、空のものと、空白・タブ・改行・引用符を含むものだけを引用符で囲む（`cmd.exe` のように、独自の規則でコマンドラインを読むプログラムがあるため）。Linux は `fork` と `execve`、macOS は標準ライブラリの起動の関数を使う。
+- **TCP ソケット**（Phase 31 の段 7。仕様は `docs/ffi.ja.md` §5）：OS ごとの呼び出しは `src/platform/tcp.zig`、ストリームとしての入出力は `src/primitives/streams.zig`、Lisp の値との変換は `src/primitives/os.zig`、公開する関数と condition は `src/lisp/os.lisp`。
+  - ソケットはすべて非ブロッキングにし、待つときは `poll`（Windows は `select`）を使う。接続と受け付けの制限時間は、単調な時計の期限で数える。libc のない Linux（musl 版）でも動くように、名前の解決は行わない（`localhost` と IPv4・IPv6 の数値だけ）。
+  - ストリームの種類は `tcp`（双方向）と `tcp_listener`（待ち受け。入力でも出力でもない）。状態は `StreamState` に置き、入力は標準入力と同じく読み足す列で持つ。文字とバイトは同じ位置を共有する。読み終えた分は 8 KiB ごとに詰めるが、`read` の途中は詰めない（リーダーが先頭からの位置を使うため）。
+  - 出力は 64 KiB に達したとき・`force-output`・`finish-output`・通常の `close` で送る。入力を待つ前に自動では送らない。GC・処理系の終了・`(close … :abort t)` は、残りを送らずに閉じる（相手の読み取りを待って止まらないため）。
+  - 相手が送信の側だけを閉じた接続（half-close）には、EOF を読んだ後も書ける。書き込みを拒むのは、OS が送信の失敗を返した後（Windows は WSAECONNRESET など、Linux・macOS は EPIPE・ECONNRESET）、`tcp-shutdown-output` で自分の送信の側を閉じた後、閉じた後だけで、どれも `stream-error`。一度失敗したら、以後の書き込みも `stream-error`。相手が接続を閉じた直後の書き込みは、OS が受け取るので成功することがある（SBCL の Windows・Linux・macOS の実測と同じ）。
+  - SBCL と違える点：送信に失敗した後の `close` は、エラーにせずに閉じる（SBCL は `close` でも `stream-error`）。相手が接続を打ち切った（RST）後の読み取りは、OS が失敗を返せば `stream-error`（SBCL の実測は、Windows と Linux が EOF、macOS が `stream-error`）。
+  - `tcp-shutdown-output` は、溜まっている出力を送ってから OS の `shutdown`（送信の側だけ）を呼ぶ。Phase 32 の usocket の互換層の `socket-shutdown` が使う。
+  - シグナル：Linux は送信に `MSG_NOSIGNAL`、macOS はソケットに `SO_NOSIGPIPE` を付ける。子プロセスには継承させない（Linux は `SOCK_CLOEXEC`、macOS は `FD_CLOEXEC`、Windows は `WSA_FLAG_NO_HANDLE_INHERIT` と `SetHandleInformation`）。Windows は、ソケットごとに `WSAStartup` と `WSACleanup` を対にする。
+  - 文字の入力は UTF-8 として厳密に読み、不正な列は `stream-error`（ファイルのように U+FFFD には置き換えない）。エラーの後も、バイトとしては読める。続きが届いても正しくならない列は、待たずにエラーにする（`src/reader/source.zig` の `validUtf8Prefix`。標準入力の `read` も同じ判定を使う）。
+  - 引数の誤りのうち、ソケットでないものを渡した場合は `socket-error`、範囲外のポートと制限時間は `error`。
 
 ### 3.7 診断
 

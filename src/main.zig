@@ -165,6 +165,7 @@ test {
     _ = @import("platform/ffi_call.zig");
     _ = @import("platform/environment.zig");
     _ = @import("platform/program.zig");
+    _ = @import("platform/tcp.zig");
     _ = @import("support/std_handles.zig");
     _ = @import("runtime/roots.zig");
     _ = @import("runtime/foreign_memory.zig");

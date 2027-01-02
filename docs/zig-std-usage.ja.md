@@ -64,6 +64,8 @@ Zig を更新したときは、この照合をやり直す（`docs/version-updat
 - `std.process.currentPathAlloc(io, gpa)` と `setCurrentPath(io, path)` はプロセスの作業場所を扱う。Windows の `Environ{ .block = .global }` は現在の環境を参照し、`Environ.Map` のキーは大小を区別しない。libc の `setenv` で環境の配列が移動するため、子に渡すたびに取り直す。libc のない Linux では `init.environ_map` を使う。
 - `std.Io.Select.concurrent` で入力・両出力・期限を並行して待つ。エラー時は同期パイプの待ちを解くため、`cancelDiscard` の前に子を終了・回収する。`Io.Threaded` の POSIX 版の kill は TERM を使うので強制終了には KILL を使う。
 - macOS の `std.process.spawn` は fd 0、1、2 の順に複製するため、`.stderr = .{ .file = .stdout() }` で合流できる。Linux では exec 失敗時も親でパイプを閉じて wait できるよう `std.os.linux` を使う。Windows では PATHEXT によるバッチファイルの選択を避け、`CreateProcessW` に実行ファイルを明示する。
+- `std.Io.net.IpAddress.parse` で IPv4・IPv6 の数値を読み、`std.Io.Threaded.addressToPosix` と `addressFromPosix` で Windows を含む各 OS のアドレスに相互変換する。`std.posix.system` は libc なしの Linux では直接システムコールを使い、`fcntl` の GETFD にも第 3 引数が要る。
+- Windows の Winsock は `extern "ws2_32"` で呼び出せる。ソケットごとに `WSAStartup` と `WSACleanup` を対にし、待ち受けを先に閉じても接続を使えるようにする。
 
 ### FFI のコールバック（Phase 31）
 

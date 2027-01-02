@@ -24,6 +24,21 @@ pub const Refill = struct {
     f: *const fn (ctx: *anyopaque) ?[]const u8,
 };
 
+// この後に何が届いても不正な列は、続きを待たずにエラーにする。
+pub fn validUtf8Prefix(bytes: []const u8) bool {
+    const first = bytes[0];
+    if (first < 0xc2 or first > 0xf4) return false;
+    if (bytes.len == 1) return true;
+    for (bytes[1..]) |byte| if (byte & 0xc0 != 0x80) return false;
+    return switch (first) {
+        0xe0 => bytes[1] >= 0xa0,
+        0xed => bytes[1] < 0xa0,
+        0xf0 => bytes[1] >= 0x90,
+        0xf4 => bytes[1] < 0x90,
+        else => true,
+    };
+}
+
 pub const Source = struct {
     text: []const u8,
     file: u32 = 0,
@@ -50,6 +65,7 @@ pub const Source = struct {
         }
         const len = std.unicode.utf8ByteSequenceLength(s.text[s.pos]) catch return error.InvalidUtf8;
         while (s.pos + len > s.text.len) {
+            if (!validUtf8Prefix(s.text[s.pos..])) return error.InvalidUtf8;
             const r = s.refill orelse return error.InvalidUtf8;
             s.text = r.f(r.ctx) orelse return error.InvalidUtf8;
         }

@@ -1,0 +1,18 @@
+(NIL NIL)
+(T T T)
+(T T T T T T T)
+(NIL NIL)
+("00001A" 26 255)
+((:OK "日本語の通信") 255)
+NIL
+(26085 T 26085)
+(4 #(0 230 156 172 0) "語")
+1056768
+(NIL ("末尾" T) :EOF :EOF T T)
+(:HALF "request" :EOF :EOF)
+(:HALF-WRITE :NO-ERROR :NO-ERROR)
+(:HALF-READ "reply 1" "reply 2")
+(:HALF-END :EOF)
+T
+T
+(NIL T)

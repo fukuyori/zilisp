@@ -244,7 +244,7 @@ pub const Stream = extern struct {
     state: usize,
 };
 
-pub const StreamKind = enum(u16) { file, string_input, string_output, stdin, stdout, stderr, synonym, two_way, broadcast, pretty };
+pub const StreamKind = enum(u16) { file, string_input, string_output, stdin, stdout, stderr, synonym, two_way, broadcast, pretty, tcp, tcp_listener };
 
 pub const StreamFlags = struct {
     pub const input: u8 = 1 << 0;

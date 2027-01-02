@@ -42,6 +42,10 @@
 - `:verbose` and `:print` of `load`, `*load-verbose*`, `*load-print*`, `*load-pathname*` and `*load-truename*`.
 - `require`, `provide`, `*modules*` and a minimal `asdf` (`defsystem`, `load-system`, `test-system`, `find-system` and so on;
   `docs/ffi.md` §6.2 describes what is supported).
+- TCP sockets (package `zilisp`): `tcp-connect`, `tcp-listen` and `tcp-accept`, with `tcp-local-port`,
+  `tcp-peer-address` and `tcp-shutdown-output` (closes only the sending side). A connection is a bidirectional stream on
+  which characters (UTF-8) and bytes can be mixed. Failures signal `socket-error`, `connection-refused-error` or
+  `timeout-error`. Hosts are `localhost` or numeric addresses (`docs/ffi.md` §5).
 - Callbacks from C (package `zilisp-ffi`): `define-foreign-callback` defines one, and the pointer from `callback-pointer` is
   passed to C. Lisp objects are passed to C as numbers with `make-handle`, `handle-value` and `free-handle` (`docs/ffi.md`
   §3.3 and §3.4).

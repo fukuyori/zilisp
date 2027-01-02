@@ -175,6 +175,11 @@ OS ごとの違いは `src/platform/` に置く。標準関数は CL、環境と
 - `current-directory` は実際の作業ディレクトリのパス名。設定時に OS と現在の束縛の `*default-pathname-defaults*` を更新する。後者だけを変更しても OS には影響しない。ホームは Windows の USERPROFILE、他は HOME の絶対パス。機種の版とサイト名は NIL。
 - `(run-program program arguments &key input output error directory environment timeout)` は直接起動する。相対パスは親の作業ディレクトリを基準に絶対パスにし、`argv[0]` には指定した文字列を渡す。Windows で名前だけを指定すると、子の PATH の絶対パスだけを順に探す。PATH がなければシステムディレクトリだけを探す。末尾の空白やピリオドを含め .bat と .cmd は拒否し、.exe と .com 以外の名前には .exe を補う。`:directory` は子の作業場所。`:environment` は `(("名前" . "値") ...)` で継承した環境に追加・上書きし、先頭に `:replace` を置くと全置換する。
 - 入出力は既定の NIL で空入力・出力破棄、`:inherit` で継承。入力は文字列、出力とエラーは `:string` で取得、エラーは `:output` で標準出力に合流できる。文字列は UTF-8 で、不正な出力の取得はエラー。終了コード（シグナルなら負の番号）、標準出力、標準エラーの順に返し、取得しない値は NIL。`:timeout` は秒数（非負の実数、NIL は無制限）。超過時は子を終了・回収し `zilisp:program-timeout` を通知する。終了させるのは直接起動した子だけで、その子が起動したプロセスは残る。
+- `(tcp-listen port &key (host "127.0.0.1") (backlog 16) reuse-address)` は待ち受けを返す。ポート 0 は OS が選ぶ。`(tcp-local-port x)` は待ち受けと接続の自ポート、`(tcp-peer-address x)` は接続相手の数値アドレス文字列を返す。ホストは `localhost`（127.0.0.1）か IPv4・IPv6 の数値。待ち受けも `close` で閉じる。
+- `(tcp-connect host port &key timeout)` と `(tcp-accept listener &key timeout)` は双方向ストリームを返す。制限時間は非負の実数秒（NIL は無制限）。`socket-error` は `error` の下位で、接続拒否は `connection-refused-error`、時間切れは `timeout-error`。いずれも ZILISP で公開する。
+- 要素型は T。文字（UTF-8）とバイトが入力位置を共有し、列は文字列なら文字、整数ベクタならバイトで扱う。出力は 64 KiB 到達時、`force-output`、`finish-output`、通常の `close` で送る。入力待ちでは送らない。`(close stream :abort t)`、GC、処理系の終了では残りを破棄して閉じる。不正な UTF-8 の文字入力は `stream-error`。
+- `(zilisp:tcp-shutdown-output stream)` は残りの出力を送って送信側だけを閉じる。繰り返し呼んでも T を返し、受信は続けられる。開いた TCP 接続以外には `socket-error` を通知する。
+- 相手から EOF を受け取った後も応答を送れる。相手が接続を閉じた場合も、OS が送信の失敗を知らせるまでは書き込みが成功することがある。送信の失敗とそれ以降の書き込み、自分の送信終了後の書き込みは `stream-error`。送信の失敗を通知した後も `close` で閉じられる。
 
 ## 6. ロード
 

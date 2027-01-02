@@ -193,7 +193,7 @@ fn streamType(v: Value) []const u8 {
         .synonym => "SYNONYM-STREAM",
         .two_way => "TWO-WAY-STREAM",
         .broadcast => "BROADCAST-STREAM",
-        .pretty => "STREAM",
+        .pretty, .tcp, .tcp_listener => "STREAM",
     };
 }
 

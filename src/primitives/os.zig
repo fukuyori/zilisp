@@ -138,6 +138,22 @@ fn listSize(th: *Thread, v: Value) ?usize {
     return @intCast(n.asFixnum());
 }
 
+fn timeoutNs(th: *Thread, value: Value, out: *?u64) bool {
+    out.* = null;
+    if (value == Value.nil) return true;
+    if (numbers.realp(th, &.{value}) == Value.nil) {
+        _ = th.typeError(value, th.rt.syms.real);
+        return false;
+    }
+    const ns = (numbers.hashF64(th, value) orelse return false) * std.time.ns_per_s;
+    if (!(ns >= 0 and ns < 0x1p63)) {
+        _ = invalid(th, "制限時間が範囲外です", value);
+        return false;
+    }
+    out.* = @intFromFloat(@ceil(ns));
+    return true;
+}
+
 pub fn runProgram(th: *Thread, args: []const Value) Value {
     th.mv_count = 1;
     const rt = th.rt;
@@ -171,12 +187,7 @@ pub fn runProgram(th: *Thread, args: []const Value) Value {
     if (args[2] != Value.nil) opts.input = if (keyword(th, args[2], "INHERIT")) .inherit else .{ .string = string(th, a, args[2], true) orelse return Value.unwind };
     opts.output = outputMode(th, args[3], false) orelse return Value.unwind;
     opts.stderr = outputMode(th, args[4], true) orelse return Value.unwind;
-    if (args[7] != Value.nil) {
-        if (numbers.realp(th, args[7..]) == Value.nil) return th.typeError(args[7], rt.syms.real);
-        const ns = (numbers.hashF64(th, args[7]) orelse return Value.unwind) * std.time.ns_per_s;
-        if (!(ns >= 0 and ns < 0x1p63)) return invalid(th, "制限時間が範囲外です", args[7]);
-        opts.timeout_ns = @intFromFloat(@ceil(ns));
-    }
+    if (!timeoutNs(th, args[7], &opts.timeout_ns)) return Value.unwind;
     if (args[5] != Value.nil) opts.directory = directoryName(th, args[5]) orelse return Value.unwind;
     defer if (opts.directory) |path| rt.gpa.free(path);
     const result = program.run(rt.gpa, io, opts) catch |err| switch (err) {
@@ -198,4 +209,70 @@ pub fn runProgram(th: *Thread, args: []const Value) Value {
     th.mv[2] = err;
     th.mv_count = 3;
     return Value.fromFixnum(result.code);
+}
+
+const Socket = @import("../platform/tcp.zig").Socket;
+const streams = @import("streams.zig");
+
+// OS の失敗は os.lisp で条件に変換する。
+fn socketError(th: *Thread, err: anyerror) Value {
+    const key: []const u8 = switch (err) {
+        error.Timeout => "TIMEOUT",
+        error.ConnectionRefused => "REFUSED",
+        error.OutOfMemory => return th.outOfMemory(),
+        else => "SOCKET-ERROR",
+    };
+    return th.rt.internKeyword(key) catch th.outOfMemory();
+}
+
+fn socketNumber(th: *Thread, v: Value) ?u16 {
+    if (v.isFixnum()) if (std.math.cast(u16, v.asFixnum())) |n| return n;
+    _ = invalid(th, "ポートとバックログは 0 から 65535 の整数で指定します", v);
+    return null;
+}
+
+pub fn tcpConnect(th: *Thread, args: []const Value) Value {
+    const io = th.rt.io orelse return socketError(th, error.NoIo);
+    var arena = std.heap.ArenaAllocator.init(th.rt.gpa);
+    defer arena.deinit();
+    const host = string(th, arena.allocator(), args[0], false) orelse return Value.unwind;
+    const port = socketNumber(th, args[1]) orelse return Value.unwind;
+    var timeout: ?u64 = null;
+    if (!timeoutNs(th, args[2], &timeout)) return Value.unwind;
+    const sock = Socket.connect(io, host, port, timeout) catch |err| return socketError(th, err);
+    return streams.makeSocket(th, sock, .tcp);
+}
+
+pub fn tcpListen(th: *Thread, args: []const Value) Value {
+    var arena = std.heap.ArenaAllocator.init(th.rt.gpa);
+    defer arena.deinit();
+    const host = string(th, arena.allocator(), args[0], false) orelse return Value.unwind;
+    const port = socketNumber(th, args[1]) orelse return Value.unwind;
+    const backlog = socketNumber(th, args[2]) orelse return Value.unwind;
+    const sock = Socket.listen(host, port, backlog, args[3] != Value.nil) catch |err| return socketError(th, err);
+    return streams.makeSocket(th, sock, .tcp_listener);
+}
+
+pub fn tcpAccept(th: *Thread, args: []const Value) Value {
+    const io = th.rt.io orelse return socketError(th, error.NoIo);
+    const listener = streams.socketOf(args[0], .tcp_listener) orelse return socketError(th, error.InvalidSocket);
+    var timeout: ?u64 = null;
+    if (!timeoutNs(th, args[1], &timeout)) return Value.unwind;
+    const sock = listener.accept(io, timeout) catch |err| return socketError(th, err);
+    return streams.makeSocket(th, sock, .tcp);
+}
+
+pub fn tcpShutdownOutput(th: *Thread, args: []const Value) Value {
+    return streams.shutdownOutput(th, args[0]) catch |err| socketError(th, err);
+}
+
+pub fn tcpLocalPort(th: *Thread, args: []const Value) Value {
+    const sock = streams.socketOf(args[0], null) orelse return socketError(th, error.InvalidSocket);
+    return Value.fromFixnum(sock.localPort() catch |err| return socketError(th, err));
+}
+
+pub fn tcpPeerAddress(th: *Thread, args: []const Value) Value {
+    const sock = streams.socketOf(args[0], .tcp) orelse return socketError(th, error.InvalidSocket);
+    var buf: [64]u8 = undefined;
+    return makeString(th, sock.peerAddress(&buf) catch |err| return socketError(th, err));
 }

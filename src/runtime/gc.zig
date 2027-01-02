@@ -509,6 +509,35 @@ noinline fn clobberDeeper() void {
     std.mem.doNotOptimizeAway(&buf);
 }
 
+test "TCP: GC と処理系の終了で待ち受けを閉じる" {
+    const Socket = @import("../platform/tcp.zig").Socket;
+    const streams = @import("../primitives/streams.zig");
+    const Thread = @import("thread.zig").Thread;
+    const Open = struct {
+        fn run(th: *Thread) !Socket {
+            const sock = try Socket.listen("127.0.0.1", 0, 1, false);
+            try testing.expect(streams.makeSocket(th, sock, .tcp_listener) != Value.unwind);
+            return sock;
+        }
+    };
+    var second: Socket = undefined;
+    {
+        const rt = try Runtime.create(testing.allocator);
+        defer rt.destroy();
+        var out: std.Io.Writer.Allocating = .init(testing.allocator);
+        defer out.deinit();
+        const th = try Thread.create(rt, &out.writer, .{});
+        defer th.destroy();
+        const first = try deep(Open.run, .{th});
+        clobberStack();
+        collect(rt);
+        try testing.expectError(error.SocketError, first.localPort());
+        second = try Open.run(th);
+        try testing.expect(try second.localPort() != 0);
+    }
+    try testing.expectError(error.SocketError, second.localPort());
+}
+
 test "unreachable cycles are collected, reachable data survives" {
     try withRuntime(struct {
         fn body(rt: *Runtime) !void {

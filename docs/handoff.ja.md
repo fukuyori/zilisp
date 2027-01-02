@@ -15,7 +15,7 @@
 
 ## 1. 今の状態（2027-01-02）
 
-- 0.5（tque #322）の #324（P31）の途中。外部メモリ（#4596）、コールバック・handle（#4597）、TCP ソケット（#4600）までコミット・プッシュした。残りは #4601（受け入れ）・#4607（速度測定）。進め方は §2。
+- 0.5（tque #322）の #324（P31）の途中。外部メモリ（#4596）、コールバック・handle（#4597）、TCP ソケット（#4600）、受け入れ（#4601）までコミット・プッシュした。Phase 31 の残りは #4607（速度測定）だけで、レモンの開始の指示を待つ。その後の 0.5 の残りは §2。
 - 版の番号は 0.4.0 のまま。0.5 の変更は CHANGELOG（英日）の `## Unreleased` に書いている。
 
 | 段 | tque | コミット | 内容 |
@@ -39,24 +39,25 @@ Phase 31（#324）の段（設計は `docs/ffi.ja.md` §7）：
 | 5 | #4598 | `d24b52d` | 環境変数・子プロセスなど OS の機能。完了 |
 | 3 | #4596 | `71d3364` | 外部メモリ。完了（#4643 も完了） |
 | 4 | #4597 | `41e8e8c` | コールバックと handle。完了（#4646・#4647 も完了） |
-| 7 | #4600 | `50a6a7f` | TCP ソケット。完了（子タスクは #4648〜#4650。tque は、Mac のセッションがリモートを確かめた後に完了にする） |
-| 8 | #4601 | まだない | 受け入れ。段 7 の後 |
+| 7 | #4600 | `50a6a7f` | TCP ソケット。完了（#4648〜#4650 も完了） |
+| 8 | #4601 | `7355f7b` | 受け入れ。完了（tque は、Mac のセッションがリモートを確かめた後に完了にする） |
 
 - **試験**
-  - #4596・#4597・#4600 のソース（`tree-4596`・`tree-4597`・`tree-4600-2`。コミットの内容と一致。違いはこの文書だけ）で、3 つの OS の全段の試験が成功した。
+  - #4596・#4597・#4600・#4601 のソース（`tree-4596`・`tree-4597`・`tree-4600-2`・`tree-4601`。コミットの内容と一致。違いはこの文書だけ）で、3 つの OS の全段の試験が成功した。
 
     | 作業 | Windows | Linux（x86-64。glibc 2.28 向け） | macOS（Apple M5） |
     |---|---|---|---|
     | #4596 | test 205・lang-test 111・native-test 68 | test 200 とスキップ 5・lang-test 111・native-test 68。musl 版の確認も成功 | test 200 とスキップ 5・lang-test 111・native-test 68（111 分。2027-01-02） |
     | #4597 | test 216・lang-test 112・native-test 69 | 短い確認（Debug・ReleaseFast・musl 版）、test 211 とスキップ 5・lang-test 112・native-test 69 | `ffi-callback.lisp` の短い確認 4 通り（Debug・ReleaseFast × 通常・`--gc-stress`）、fmt、test 211 とスキップ 5・lang-test 112・native-test 69（114 分。2027-01-02） |
     | #4600 | test 221・lang-test 113・native-test 70（37 分。2027-01-02） | `tcp.lisp` の短い確認 6 通り（Debug・ReleaseFast・musl 版 × 通常・`--gc-stress`）と Debug の 10 回連続、fmt、test 216 とスキップ 5・lang-test 113・native-test 70（54 分。2027-01-02） | fmt、test 216 とスキップ 5・lang-test 113・native-test 70（99 分。2027-01-02） |
+    | #4601 | test 221・lang-test 114・native-test 71（38 分。2027-01-02） | `acceptance.lisp` の短い確認（Debug・ReleaseFast × 通常・`--gc-stress`、各 10 回）、fmt、test 216 とスキップ 5・lang-test 114・native-test 71（55 分。2027-01-02） | 同じ短い確認、fmt、test 216 とスキップ 5・lang-test 114・native-test 71（97 分。2027-01-02） |
 
     - #4600 の Windows の test は、手直しの前の実行（`tree-4600`）で 221。手直しの後の実行では 209 と表示された（変わっていない小さな試験 4 つの 12 件が、キャッシュされて数に入らなかった。本体の 206 件は同じ）。
     - #4600 の macOS の 1 回目（`tree-4600`）は、単体試験「待ち受けていないポートへの接続の拒否」が失敗した。試験を直した `tree-4600-2` で成功した（§5 の TCP ソケット）。
     - スキップの 5 件は Windows 専用の試験。
     - macOS の `native-test` の時間は、2 本を同時に実行したときのもの。AArch64 のコールバックの入口のアセンブリは、この試験で実機での動作を確かめた。
     - Linux の #4597 の `native-test` は 69 成功・0 失敗（2027-01-01 11:12〜12:02、`tree-4597`、単独実行、並列数 8）。終了コードは、zsh で実行したために記録がなく、ログで判定した（§6 のシェルの注意）。その前の 1 回目は、中断の依頼で 2027-01-01 00:49 に止めたもの。
-    - ログは共有フォルダーの `zilisp-p31/` の `result-4596-linux/`・`result-4596-macos/`・`result-4597-linux/`・`result-4597-macos/`・`result-4600-2-linux/`・`result-4600-2-macos/`。
+    - ログは共有フォルダーの `zilisp-p31/` の `result-4596-linux/`・`result-4596-macos/`・`result-4597-linux/`・`result-4597-macos/`・`result-4600-2-linux/`・`result-4600-2-macos/`・`result-4601-linux/`・`result-4601-macos/`。
   - #4598 のソースでも、3 つの OS の全段の試験が成功している（2026-12-31。Windows は test 199・lang-test 109・native-test 66、Linux・macOS は test 194 とスキップ 5・lang-test 109・native-test 66）。その後の `defsystem` の修正 `42e08a8` は、Windows で関係する試験だけを行った。
   - test のログには `failed command` の行が出るが、試験が警告を標準エラーに出すために Zig が添える表示で、失敗ではない。
   - 0.5 の変更がすべてそろったら、もう一度 Linux・macOS の全段の試験をする（#4048）。
@@ -72,18 +73,25 @@ Phase 31（#324）の段（設計は `docs/ffi.ja.md` §7）：
 
 ## 2. 次の作業
 
-### Phase 31 の残りの手順（2027-01-02）
+### Phase 31 の残り（2027-01-02）
+
+**残りは #4607（速度測定）だけ。レモンの開始の指示を待つ。** 終わったら次へ進まずに停止して報告する。
 
 作業の分担：Windows の Claude が実装の依頼・レビュー・文書・Windows の試験・コミットを受け持つ。Linux・macOS の試験は、それぞれの機械の Claude（Remote Control の `zilisp-linux`・`zilisp-macos`）が実行する。tque の更新は Mac のセッションが行っている（2027-01-02 の時点）。
 
-1. **#4600（TCP ソケット）**：コミット・プッシュした（`50a6a7f`、2027-01-02）。tque の #4600・#4648〜#4650 は、Mac のセッションがリモートを確かめた後に完了にする（`tque ls --root 322 --tree` で確かめる）。
+1. **#4600（TCP ソケット）**：コミット・プッシュした（`50a6a7f`、2027-01-02）。tque の #4600・#4648〜#4650 は Mac のセッションが完了にした。
    - `tree-4600-2.tar.gz` の内容を `takein.py` でメインのツリーに取り込んでコミットした（変更 17 ファイル、新規 3 ファイル：`src/platform/tcp.zig`、`tests/language/eval/tcp.lisp`・`.expected`）。
    - 経過（2027-01-02）：Codex の実装 → レビュー → half-close の手直し（レモンの判断。出力側を閉じた後も読め、相手が出力側を閉じた後も書ける） → macOS の単体試験の修正 → 3 つの OS の全段の試験。依頼・報告・経過は `.work/p31/` の `request-4600*.md`・`result-4600*.md`・`log-4600*.txt`。
-   - 公開の関数は `zilisp:tcp-connect`・`tcp-listen`・`tcp-accept`・`tcp-local-port`・`tcp-peer-address`・`tcp-shutdown-output`、condition は `socket-error`・`connection-refused-error`・`timeout-error`。`tcp-shutdown-output` は手直しで加えた（Mac のセッションがレモンに報告した）。仕様は `docs/ffi.ja.md` §5 と詳細設計書 §3.6（追記 50）。作りの注意は §5。2. その後は #4601（受け入れ）。#4607（速度測定）は、レモンの開始の指示を待つ。
+   - 公開の関数は `zilisp:tcp-connect`・`tcp-listen`・`tcp-accept`・`tcp-local-port`・`tcp-peer-address`・`tcp-shutdown-output`、condition は `socket-error`・`connection-refused-error`・`timeout-error`。`tcp-shutdown-output` は手直しで加えた（Mac のセッションがレモンに報告した）。仕様は `docs/ffi.ja.md` §5 と詳細設計書 §3.6（追記 50）。作りの注意は §5。
+2. **#4601（受け入れ）**：コミット・プッシュした（`7355f7b`、2027-01-02）。tque の #4601 は、Mac のセッションがリモートを確かめた後に完了にする（`tque ls --root 322 --tree` で確かめる）。
+   - `tree-4601.tar.gz` の内容を `takein.py` で取り込んでコミットした（新規 6 ファイル、変更 4 ファイル：CHANGELOG と詳細設計書の英日。処理系のソースの変更はない）。
+   - プログラムは `asdf` のシステム `tests/load/acceptance/`（`acceptance.asd` と `src/` の `package.lisp`・`memory.lisp`・`service.lisp`）と、それを読み込んで呼ぶ `tests/language/eval/acceptance.lisp`・`acceptance.expected`。`lang-test` と `native-test` が毎回実行する。内容と合格の条件は詳細設計書 §3.6（追記 51）、試すときの手順と注意は §5。
+   - 経過（2027-01-02）：方針 → Codex の実装（`.work/p31/request-4601.md`・`result-4601.md`・`log-4601.txt`）→ レビュー → 文書 → 3 つの OS の全段の試験。処理系の不具合は見つからなかった。
+3. **#4607（速度測定）**：レモンの開始の指示を待つ。
 
 試験のソースは共有フォルダーの `zilisp-p31/`（Windows では `D:\syncthing\zilisp-p31\`）に置く。macOS の作業場所は `~/source/zig/zilisp/.work/p31-test/`（試験したソースと `run-*.sh` がある）。
 
-worktree の `.work/wt-4596`・`wt-4597`・`wt-4598`・`wt-4599`・`wt-4600` はコミット済みの内容なので、消してよい（2027-01-02 の時点で残っている）。
+worktree の `.work/wt-4596`・`wt-4597`・`wt-4598`・`wt-4599`・`wt-4600`・`wt-4601` はコミット済みの内容なので、消してよい（2027-01-02 の時点で残っている）。
 
 設計は `docs/ffi.ja.md`（英語版 `ffi.md`）で、方針はレモンが承認した（2026-12-31）。段の順と依存は同 §7 と tque。
 
@@ -104,21 +112,21 @@ worktree の `.work/wt-4596`・`wt-4597`・`wt-4598`・`wt-4599`・`wt-4600` は
    `Get-Content <依頼.md> -Raw -Encoding utf8 | codex exec -C D:\home\source\zig\zilisp -s workspace-write --color never -o <結果.md> - *> <ログ>`
    手直しを頼むときは `… resume <session id> -`（id はログの `session id:` の行）。背景で実行する。
 2. 差分を読み、自分で作った例を SBCL と比べる。章の連続実行も比べる。
-3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。コミット済みは追記 50 まで。次は 51）。
+3. 詳細設計書と CHANGELOG を英日とも直す（設計書は改訂表に 1 行足す。コミット済みは追記 51 まで。次は 52）。
 4. Windows の全段の試験を 3 つ同時に実行する。試験の間はソースを変えない（続けて直すときは別の worktree を使う）。
    `./scripts/test-prepush.ps1 -SkipLinux -AllowDirty -Steps test`、`… -Steps lang-test`、`… -Steps native-test`（native-test は約 25 分）
    試験の出力は `2>&1 | cat > ログ` のようにパイプで受ける（直接ファイルに書くと、件数の行がログに残らないことがある）。
-5. 成功したら、`git status -sb` の結果を示してコミット・プッシュを進言する。指示を受けて行い、リモートを確かめてから tque を完了にする。CI は待たない。
+5. 3 つの OS で成功したら、`git status -sb` を確かめてコミット・プッシュし、リモートを確かめてから tque を完了にする（§3）。CI は待たない。
 6. Linux は、Linux 機の Claude に Remote Control で頼む（2026-12-31 のレモンの指示）。作業ツリーを tar.gz にして共有フォルダー（Windows は `D:\syncthing\`、Linux・macOS は `~/syncthing/`）に置けば、コミット前の内容も試験できる。`zig build` には `-Dtarget=x86_64-linux-gnu.2.28` を付ける。スクリプトで行うなら `./scripts/test-prepush.ps1 -SkipWindows -AllowDirty`（コミット済みの HEAD を試験。約 75 分）。先に `. .\.work\linux-env.ps1` で接続先の環境変数（`ZILISP_LINUX_HOST`・`ZILISP_LINUX_REPO`）を設定する。macOS は、レモンが起動した Mac の Claude に Remote Control で頼む（約 70 分。最初に `RING` と通信のルールを送り、`CONNECT` を受けてから、コミット・作業場所・報告の内容を書いて頼む。相手が見えなければ、レモンに `/remote-control` を頼む）。
 
 ### 道具と記録（`.work/p31/`。git の対象外で、この Windows 機だけにある）
 
 - `request-*.md`・`result-*.md`・`log-*.txt`：段ごとの Codex への依頼・報告・経過（番号は tque の番号）。
-- `w6-*.txt`・`w7-*.txt`・`w8-*.txt`：#4596・#4597・#4598 の Windows の試験のログ。#4600 は `w4600-*.txt`（手直しの前）と `w4600-2-*.txt`（手直しの後）。
+- `w6-*.txt`・`w7-*.txt`・`w8-*.txt`：#4596・#4597・#4598 の Windows の試験のログ。#4600 は `w4600-*.txt`（手直しの前）と `w4600-2-*.txt`（手直しの後）、#4601 は `w4601-*.txt`。
 - `mem96.lisp`・`cb97.lisp`・`asdf-text/`：外部メモリ・コールバック・教材の `asdf` の例を、レビューで確かめたときの例。
 - `tcp00.lisp`〜`tcp03-*.lisp`：TCP ソケットのレビューの例。`tcp02`（読み取り）と `tcp03`（half-close、相手が閉じた後・RST の後の読み書き）は、SBCL 用（`sb-bsd-sockets`）と Zilisp 用の対で、`.out` が結果。SBCL の 3 つの OS の結果は、共有フォルダーの `zilisp-p31/` の `tcp03-sbcl-win.out`・`tcp03-sbcl-linux.out`・`tcp03-sbcl-macos.out`。
 - `takein.py`：試験した tar.gz の内容をメインのツリーに写す（この文書は除く。改行コードだけの違いは写さない）。使い方は `python .work/p31/takein.py .work/p31/tree-<番号>.tar.gz .`。
-- `tree-*.tar.gz`：試験に出したソース（共有フォルダーにも同じものがある）。`tree-4596.tar.gz` は SHA-256 `22398158c6f639d1b224d8b642c40f4cda2f35198e11591fc5e7ac53533cca91`（451 ファイル）、`tree-4597.tar.gz` は `9de10102039e58acc82f0143ca2ccbae12fc817cbeb6d0d6f5a5a9cc68b6a15f`（453 ファイル）、`tree-4600-2.tar.gz` は `3b4c240ed5100c35cbac47590be0bf91ca8db454fa17df9df2afd024c9942262`（456 ファイル）。`tree-4600.tar.gz` は手直しの前の古い版。
+- `tree-*.tar.gz`：試験に出したソース（共有フォルダーにも同じものがある）。`tree-4596.tar.gz` は SHA-256 `22398158c6f639d1b224d8b642c40f4cda2f35198e11591fc5e7ac53533cca91`（451 ファイル）、`tree-4597.tar.gz` は `9de10102039e58acc82f0143ca2ccbae12fc817cbeb6d0d6f5a5a9cc68b6a15f`（453 ファイル）、`tree-4600-2.tar.gz` は `3b4c240ed5100c35cbac47590be0bf91ca8db454fa17df9df2afd024c9942262`（456 ファイル）、`tree-4601.tar.gz` は `9f31526c0cf6b150ade1b77adcbde4b8c92a1953505192818e9bb800c43da7d8`（462 ファイル）。`tree-4600.tar.gz` は手直しの前の古い版。共有フォルダーの `run-4601.md` は、#4601 を Linux・macOS で試験したときの手順。
 
 ### 道具と記録（`.work/p30/`。git の対象外で、この Windows 機だけにある）
 
@@ -133,7 +141,7 @@ worktree の `.work/wt-4596`・`wt-4597`・`wt-4598`・`wt-4599`・`wt-4600` は
 
 ## 3. レモンの決定・守ること
 
-- **コミット・プッシュ・タグの作成・リリースは、レモンの明示の指示があるときだけ行う**（2026-12-31、CLAUDE.md に合わせた）。タグ `v*` を push すると、GitHub Actions が試験をして、成功すれば下書きなしで公開する。
+- **コミット・プッシュは、タスクが完了したら `git status -sb` を確かめて行う。タグの作成・リリースは、レモンの明示の指示があるときだけ行う**（2027-01-02 に CLAUDE.md の手順が変わった。それまでは、コミット・プッシュも明示の指示があるときだけだった）。タグ `v*` を push すると、GitHub Actions が試験をして、成功すれば下書きなしで公開する。
 - **版の番号の変更は、タグ・リリースと同じく、先に番号と対象のファイルを示して許可を得る。**
 - 配布物（ZIP・インストーラー）は Claude は作らない。レモンが `-Sign` 付きで作る。Actions が公開した署名なしの配布物は、レモンが自分で消す。
 - Linux・Mac の接続先は公開しない（リポジトリ・文書に書かない）。
@@ -172,6 +180,15 @@ worktree の `.work/wt-4596`・`wt-4597`・`wt-4598`・`wt-4599`・`wt-4600` は
 - Windows は `WSAStartup`・`WSACleanup` をソケットごとに対で呼ぶ。`SIGPIPE` は Linux が `MSG_NOSIGNAL`、macOS が `SO_NOSIGPIPE` で止める。子プロセスには継承させない。
 - 文字は厳密な UTF-8 で読む（`source.validUtf8Prefix`）。誤ったバイトの列は `stream-error`。
 - 試験は `tests/language/eval/tcp.lisp`（`127.0.0.1` の空きポートで、1 つのプロセスの中で接続する）、`tcp.zig`・`gc.zig` の単体試験。
+
+### 受け入れのプログラム（#4601）
+
+- 1 つずつ手で試すときは、リポジトリの直下から、試験用の共有ライブラリと子プログラム（`zig-out/ffi/`）も作って実行する。`zig build` だけでは `zig-out/ffi/` ができず、「子プロセスを実行できません」の `file-error` になる。
+  `zig build install ffi-test-lib os-test-child`（Linux は `-Dtarget=x86_64-linux-gnu.2.28` を付ける）
+  `./zig-out/bin/zilisp --script tests/language/eval/acceptance.lisp`（`--gc-stress --script` も）
+- 期待値は 4 行：`request 3045|`（子プロセスが出力した環境変数の値）、`reply 4 50`（4 桁、3²＋0²＋4²＋5²＝50）、`bounds FOREIGN-MEMORY-ERROR FOREIGN-MEMORY-ERROR`（範囲外の読み取りと書き込み）、`release FOREIGN-MEMORY-ERROR FOREIGN-MEMORY-ERROR`（解放後の読み取りと二重の解放）。SBCL では動かないプログラムなので、期待値は Zilisp の出力から作り、各行の意味をソースのコメントに書いた。
+- **musl 版では動かない**（コールバックを使えず、`zilisp:unimplemented` で終わる。#4597 の `ffi-callback.lisp` と同じ。FFI は glibc 版が対象）。試験とリリースの手順（`build.zig`、`scripts/`、`.github/workflows/`）に musl 版の実行はなく、Linux はすべて glibc 2.28 向け。musl 版は、Linux 機の短い確認で手で実行しているだけ。
+- C の側は既存の `tests/ffi/calls.c`（`callback_pointer`・`exchange_byte`）と `tests/os/child.zig`（`env`）を使っている。これらを変えるときは、受け入れのプログラムも確かめる。
 
 ### 標準入出力のハンドル（#4044）
 

@@ -42,6 +42,8 @@
   `tcp-shutdown-output`（送信の側だけを閉じる）。
   接続は双方向のストリームで、文字（UTF-8）とバイトを混ぜて読み書きできる。失敗は `socket-error`・
   `connection-refused-error`・`timeout-error` になる。ホストは `localhost` か数値のアドレス（`docs/ffi.ja.md` §5）。
+- 試験：FFI・外部メモリ・コールバック・環境変数・子プロセス・`asdf`・TCP ソケットを 1 つの流れで使う受け入れのプログラム
+  （`tests/load/acceptance/`、`tests/language/eval/acceptance.lisp`）。Windows・Linux・macOS で同じ出力になる。
 - C からのコールバック（パッケージ `zilisp-ffi`）：`define-foreign-callback` で定義し、`callback-pointer` のポインタを C に渡す。
   Lisp のオブジェクトは `make-handle`・`handle-value`・`free-handle` の番号で C に渡す（`docs/ffi.ja.md` §3.3・§3.4）。
 - 外部メモリ（パッケージ `zilisp-ffi`）：GC の外に数値などを置く領域を `alloc-memory`・`with-foreign-memory` で確保し、

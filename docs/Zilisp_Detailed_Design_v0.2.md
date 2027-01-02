@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | First draft |
 | 0.2 | 2026-11-01 | Changed to speed first. Decided and applied D-0 to D-10 (8-byte Value, page-based heap, conservative stack scan, native backend as the main path, new §7A) |
 | 0.2 (addendum) | 2026-11-01 | Applied the results of checking the SBCL source and Web information (§2.2, §2.5, §3.1, §3.4, §7A.6, §15.1). Added the conditions for a single executable to §16.3. Added references to §20 |
+| 0.2 (addendum 51) | 2027-01-02 | Stage 8 of Phase 31: the acceptance program (§3.6). No change to the implementation |
 | 0.2 (addendum 50) | 2027-01-02 | Stage 7 of Phase 31: TCP sockets (§3.6). For inputs that are read incrementally, a byte sequence that can never become valid UTF-8 is an error without waiting for more input |
 | 0.2 (addendum 49) | 2026-12-31 | Stage 4 of Phase 31: callbacks and handles (§3.6). When the GC cannot allocate memory for marking, it gives up that collection instead of stopping the runtime |
 | 0.2 (addendum 48) | 2026-12-31 | Stage 3 of Phase 31: external memory (§3.6). The handle table no longer reuses a slot whose generation has reached the limit |
@@ -639,6 +640,12 @@ defer rt.roots.unregister(h);
   - Signals: Linux sends with `MSG_NOSIGNAL`, and macOS sets `SO_NOSIGPIPE` on the socket. Sockets are not inherited by child processes (`SOCK_CLOEXEC` on Linux, `FD_CLOEXEC` on macOS, `WSA_FLAG_NO_HANDLE_INHERIT` and `SetHandleInformation` on Windows). On Windows, `WSAStartup` and `WSACleanup` are paired for each socket.
   - Character input is read strictly as UTF-8, and an invalid sequence signals `stream-error` (it is not replaced by U+FFFD as for files). The bytes can still be read after the error. A sequence that can never become valid is an error without waiting (`validUtf8Prefix` in `src/reader/source.zig`; `read` on standard input uses the same check).
   - Among argument errors, passing something that is not a socket signals `socket-error`, and an out-of-range port or time limit signals `error`.
+- **Acceptance program** (stage 8 of Phase 31; the conditions are in `docs/ffi.md` §1 and §7): the `asdf` system `tests/load/acceptance/` and `tests/language/eval/acceptance.lisp`, which loads and calls it. It uses the features of Phase 31 in one flow.
+  - The flow: set an environment variable to a string of digits → a child process prints the value and the parent receives it as a string → listen on a free port of `127.0.0.1`, connect within the same process and send it (the sender signals the end with `tcp-shutdown-output`) → the receiver reads up to end of file and writes the digits into external memory, one byte each → a C function calls a Lisp callback for each element, and the callback squares the value → a C function takes the values out, they are summed, and the number of digits and the sum are sent back.
+  - It also checks the protection of external memory: reading and writing out of bounds, reading after release, and releasing twice signal `foreign-memory-error`.
+  - The callback and the C function definitions are in `acceptance.lisp`. Under `native-test` this file is compiled to native code while the files of the system are loaded at run time, so native code and VM code call each other.
+  - The condition for passing: on Windows x86-64, Linux x86-64 and macOS AArch64, the output of a normal run, of `--gc-stress` and of native code equals `acceptance.expected`. `lang-test` and `native-test` run it every time. The program does not run on SBCL, so the comments in the source explain each line of the expected output.
+  - Things that differ between OSes (the names of the shared library and the child process, the port number, the text of conditions) are not printed. The branches are on the Lisp side, in the clauses of `define-foreign-library` and with `#+windows`.
 
 ### 3.7 Diagnostics
 

@@ -226,6 +226,7 @@ pub const Runtime = struct {
     roots: roots_mod.Roots,
     /// FFI handle（§3.6）
     handles: roots_mod.Roots,
+    callbacks: @import("../primitives/ffi.zig").Callbacks = .{},
     foreign_memory: @import("foreign_memory.zig").Table = .{},
     packages: std.ArrayList(*PackageData) = .empty,
     /// delete-package で削除したパッケージの本体（Runtime を破棄するときに解放する）

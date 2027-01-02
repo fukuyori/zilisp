@@ -170,6 +170,23 @@ test "外部メモリの使用中と貸し出し中を持ち主ごとに数え�
     try testing.expectError(error.InvalidRegion, t.acquire(view));
 }
 
+test "外部メモリの表が再入中に伸びても、外側の呼び出しが終わるまで解放できない" {
+    var t: Table = .{};
+    defer t.deinit(testing.allocator);
+    const owner = try t.allocate(testing.allocator, 8);
+    const addr = (try t.bytes(owner)).ptr;
+    try t.acquire(owner);
+    const capacity = t.slots.capacity;
+    while (t.slots.items.len <= capacity) _ = try t.allocate(testing.allocator, 8);
+    try t.acquire(owner);
+    try testing.expectError(error.InUse, t.free(testing.allocator, owner));
+    t.release(owner);
+    try testing.expectError(error.InUse, t.free(testing.allocator, owner));
+    try testing.expectEqual(addr, (try t.bytes(owner)).ptr);
+    t.release(owner);
+    try t.free(testing.allocator, owner);
+}
+
 fn allocateAndDestroy(gpa: Allocator) !void {
     var t: Table = .{};
     defer t.deinit(gpa);

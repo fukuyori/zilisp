@@ -38,7 +38,7 @@ pub const ControlEntry = struct {
     ip: u32 = 0,
 
     /// tagbody は、脱出先として着地した後もエントリを残す（tagbody の中で続けるため。Phase 19）
-    pub const Kind = enum(u8) { block, catch_tag, unwind_protect, tagbody };
+    pub const Kind = enum(u8) { block, catch_tag, unwind_protect, tagbody, ffi };
 };
 
 /// 処理途中の非局所脱出（§6.4 の Transfer）。th.unwinds にスタックとして積む
@@ -225,6 +225,8 @@ pub const Thread = struct {
     /// 制御スタック（block・catch・unwind-protect。§6.4）
     control: []ControlEntry,
     control_depth: usize = 0,
+    /// 一番内側の C 呼び出しのエントリを積んだ直後の深さ。境界がなければ 0。
+    ffi_depth: u32 = 0,
     /// 処理途中の非局所脱出のスタック（§6.4）。大きさは制御スタック + 1。
     /// 制御スタックの深さとの和が制御スタックの大きさを超えないように、エントリを積むときに確かめる
     /// （cleanup に入るときはエントリを1つ取り除いてから記録を1つ積むので、和は増えない。増えるのは脱出を始めるときの1つだけ）
@@ -841,16 +843,20 @@ pub const Thread = struct {
     }
 
     pub fn finishExitIfPending(th: *Thread) void {
-        if (th.fault != .unwind or th.unwind_depth == 0) return;
+        if (!th.exiting()) return;
         const t = th.unwinds[th.unwind_depth - 1];
-        if (t.target != exit_target) return;
         th.out.flush() catch {};
         exitProcess(@intCast(t.primary.asFixnum()));
     }
 
     /// 脱出を始める。cleanup の途中で止まっている脱出のうち、その cleanup の外へ出るものは取り消す
-    fn startTransfer(th: *Thread, target: u32, primary: Value) Value {
-        th.abandonSuspended(if (target == exit_target) 0 else target);
+    fn startTransfer(th: *Thread, destination: u32, primary: Value) Value {
+        // 外側の cleanup の記録を取り消す前に、脱出先を境界までに限る。
+        // EXIT はコードを保ち、それ以外は運ぶ値のリストも作らない。
+        const crossing = destination < th.ffi_depth;
+        const target = if (crossing) th.ffi_depth - 1 else destination;
+        if (crossing) th.mv_count = 0;
+        th.abandonSuspended(if (target == exit_target) th.ffi_depth -| 1 else target);
         if (th.unwind_depth >= th.unwinds.len)
             return th.stackExhausted("非局所脱出の入れ子が深すぎます");
         const count = th.mv_count;
@@ -871,6 +877,16 @@ pub const Thread = struct {
         th.unwind_depth += 1;
         th.fault = .unwind;
         return Value.unwind;
+    }
+
+    pub fn exiting(th: *const Thread) bool {
+        return th.fault == .unwind and th.unwind_depth != 0 and th.unwinds[th.unwind_depth - 1].target == exit_target;
+    }
+
+    /// C が戻ったので、一つ外の境界または処理系の入口まで EXIT を続ける。
+    pub fn resumeExit(th: *Thread) Value {
+        th.mv_count = 1;
+        return th.startTransfer(exit_target, Value.fromFixnum(th.exit_code.?));
     }
 
     /// 制御スタックの深さ depth より内側で実行している cleanup の脱出（cleanup_at > depth）を取り消す

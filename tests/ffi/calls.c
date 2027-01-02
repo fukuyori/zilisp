@@ -1,4 +1,4 @@
-/* tests/language/eval/ffi.lisp と ffi-memory-call.lisp から呼び出す。 */
+/* tests/language/eval/ffi*.lisp から呼び出す。 */
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -8,6 +8,10 @@
 #define API __declspec(dllexport)
 #else
 #include <errno.h>
+#include <pthread.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #define API __attribute__((visibility("default")))
 #endif
 
@@ -82,3 +86,87 @@ API void set_error_code(const char *a, const uint16_t *b, int code) {
     errno = value;
 #endif
 }
+
+/* コールバック。上位ビットの広げ方と、引数を変換する途中の GC も確かめる。 */
+API double callback_mixed(double (*fn)(float, int8_t, double, uint64_t,
+                                       int16_t, float, double, const char *)) {
+    return fn(1.5f, -127, 3.25, UINT64_MAX, -2345, 6.75f, 7.125, utf8);
+}
+
+API float callback_reals(float (*fn)(float, double, float, double,
+                                     float, double, float, double)) {
+    return fn(1.5f, 2.5, 3.5f, 4.5, 5.5f, 6.5, 7.5f, 8.5);
+}
+
+API int callback_integers(int8_t (*fn)(int64_t, uint32_t, int, int,
+                                       long, unsigned long, int8_t, uint16_t)) {
+    return fn(INT64_MIN, UINT32_MAX, 0, -1, -5, 6, -7, 65535);
+}
+
+API uint64_t callback_handle(uint64_t (*fn)(uint64_t), uint64_t handle) {
+    return fn(handle);
+}
+
+API void *callback_pointer(void *(*fn)(void *), void *p) { return fn(p); }
+API void callback_void(void (*fn)(void)) { fn(); }
+
+typedef int (*callback)(void);
+static callback saved;
+API void remember_callback(callback fn) { saved = fn; }
+API int run_saved(void) { return saved(); }
+API int run_callback(callback fn) { return fn(); }
+
+/* 異常が起きたときに C に戻ったか、2 回とも 0 を受け取ったかを後から調べる。 */
+static int both_zero;
+API void run_twice(callback fn) {
+    both_zero = 0;
+    int first = fn();
+    int second = fn();
+    both_zero = first == 0 && second == 0;
+}
+API void run_two_reals(float (*first)(void), double (*second)(void)) {
+    both_zero = 0;
+    float a = first();
+    double b = second();
+    both_zero = a == 0.0f && b == 0.0;
+}
+API int returned_zero(void) { return both_zero; }
+
+/* 試験で動いている処理系そのものを子として起動する。Linux の /proc/self/exe は
+   exec 時にも同じ実行ファイルを指す。Windows だけ UTF-16 を返す。 */
+API const void *test_executable(void) {
+#ifdef _WIN32
+    static WCHAR path[32768];
+    DWORD n = GetModuleFileNameW(NULL, path, 32768);
+    return n > 0 && n < 32768 ? path : NULL;
+#elif defined(__APPLE__)
+    static char path[4096];
+    uint32_t n = sizeof(path);
+    return _NSGetExecutablePath(path, &n) == 0 ? path : NULL;
+#else
+    return "/proc/self/exe";
+#endif
+}
+
+#ifdef _WIN32
+static DWORD WINAPI from_thread(void *arg) {
+    (*(callback *)arg)();
+    return 0;
+}
+API void other_thread(callback fn) {
+    HANDLE thread = CreateThread(NULL, 0, from_thread, &fn, 0, NULL);
+    if (!thread) return;
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+}
+#else
+static void *from_thread(void *arg) {
+    (*(callback *)arg)();
+    return NULL;
+}
+API void other_thread(callback fn) {
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, from_thread, &fn) == 0)
+        pthread_join(thread, NULL);
+}
+#endif

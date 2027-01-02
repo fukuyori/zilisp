@@ -65,6 +65,11 @@ Zig を更新したときは、この照合をやり直す（`docs/version-updat
 - `std.Io.Select.concurrent` で入力・両出力・期限を並行して待つ。エラー時は同期パイプの待ちを解くため、`cancelDiscard` の前に子を終了・回収する。`Io.Threaded` の POSIX 版の kill は TERM を使うので強制終了には KILL を使う。
 - macOS の `std.process.spawn` は fd 0、1、2 の順に複製するため、`.stderr = .{ .file = .stdout() }` で合流できる。Linux では exec 失敗時も親でパイプを閉じて wait できるよう `std.os.linux` を使う。Windows では PATHEXT によるバッチファイルの選択を避け、`CreateProcessW` に実行ファイルを明示する。
 
+### FFI のコールバック（Phase 31）
+
+- `std.fmt.comptimePrint` で枠番号を命令に埋め込める。`callconv(.naked) void` のインラインアセンブリから関数を直接呼ぶには、LLVM で `[f] "i" (関数ポインタ)` を渡し、x86-64 は `callq %[f:P]`、AArch64 は `bl %[f]` とする。
+- Linux x86-64 の Debug では Zig 自前のコード生成器がこの指定を扱えないので、glibc 版は `.use_llvm = true`（生成コードは `-fllvm`）を使う。
+
 ## 2. 言語機能
 
 | 機能 | 結果 | 詳細設計の箇所 |

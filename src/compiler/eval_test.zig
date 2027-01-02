@@ -52,6 +52,32 @@ test "外部メモリは GC を越えて残り、処理系の終了時に解放�
     , "(1234 (12 12 2))");
 }
 
+test "FFI コールバックは全 64 枠が埋まっても同名なら再定義できる" {
+    var e: Env = undefined;
+    try e.init();
+    defer e.deinit();
+    if (!@import("../platform/ffi_loader.zig").supported) {
+        try expectError(&e, "(zilisp-ffi:define-foreign-callback cb :int () 1)", .unimplemented);
+        try expectError(&e, "(zilisp-ffi:callback-pointer 'cb)", .unimplemented);
+        return;
+    }
+    try expectValue(&e,
+        \\(dotimes (i 64)
+        \\  (eval (list 'zilisp-ffi:define-foreign-callback (gensym) :int nil i)))
+    , "NIL");
+    try expectError(&e, "(zilisp-ffi:define-foreign-callback extra :int () 65)", .simple_error);
+    e.rt.collect();
+    const name = e.rt.callbacks.entries[63].name;
+    const ffi = @import("../primitives/ffi.zig");
+    const before = ffi.callbackPointer(e.th, &.{name});
+    const signature = try e.rt.cons(try e.rt.internKeyword("INT"), Value.nil);
+    const replacement = e.rt.callbacks.entries[0].function;
+    try testing.expectEqual(name, ffi.defineCallback(e.th, &.{ name, signature, replacement }));
+    const after = ffi.callbackPointer(e.th, &.{name});
+    try testing.expectEqual(ffi.address(e.th, &.{before}), ffi.address(e.th, &.{after}));
+    try testing.expectEqual(replacement, e.rt.callbacks.entries[63].function);
+}
+
 test "CL-USER imports only the ZILISP exit functions" {
     var e: Env = undefined;
     try e.init();

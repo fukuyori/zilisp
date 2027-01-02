@@ -18,12 +18,18 @@ fn linkLibC(target: std.Build.ResolvedTarget) ?bool {
     return if (target.result.os.tag == .linux and target.result.abi.isGnu()) true else null;
 }
 
+// x86_64 Linux の Debug でもコールバック入口のインラインアセンブリを使う。
+fn ffiLlvm(target: std.Build.ResolvedTarget) ?bool {
+    return if (target.result.cpu.arch == .x86_64 and (linkLibC(target) orelse false)) true else null;
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
     const exe = b.addExecutable(.{
         .name = "zilisp",
+        .use_llvm = ffiLlvm(target),
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -41,7 +47,7 @@ pub fn build(b: *std.Build) void {
     const run_step = b.step("run", "Run zilisp");
     run_step.dependOn(&run_cmd.step);
 
-    const unit_tests = b.addTest(.{ .root_module = exe.root_module });
+    const unit_tests = b.addTest(.{ .root_module = exe.root_module, .use_llvm = ffiLlvm(target) });
     unit_tests.stack_size = stack_size;
     const run_unit_tests = b.addRunArtifact(unit_tests);
     const test_step = b.step("test", "Run unit tests");

@@ -1,0 +1,22 @@
+(1 "" T)
+(42 "innerouter" "")
+(42 "" "")
+(NIL NIL NIL NIL NIL)
+T
+(T T -123)
+(NIL T)
+17
+29
+(T T (42) NIL)
+(T T T NIL)
+0
+(-7 0 2 3 3)
+42
+(T (:CLEANUP :BODY))
+T
+T
+T
+T
+T
+((1) (2))
+29

@@ -25,6 +25,7 @@ const Marker = struct {
     gpa: std.mem.Allocator,
     /// マークしたが中身をまだたどっていないオブジェクトの先頭のアドレス（cons なら最下位ビットを 1 にする）
     stack: std.ArrayList(usize) = .empty,
+    failed: bool = false,
     live_bytes: u64 = 0,
     live_objects: u64 = 0,
     conservative_refs: u64 = 0,
@@ -32,14 +33,15 @@ const Marker = struct {
     hi: usize,
 
     fn markRef(m: *Marker, ref: heap_mod.ObjectRef) void {
-        if (!Heap.mark(ref)) return;
+        if (m.failed or !Heap.mark(ref)) return;
         m.live_objects += 1;
         m.live_bytes += if (ref.page.kind == .large_head)
             @as(u64, ref.page.large) * heap_mod.page_size
         else
             ref.page.slot_size;
-        m.stack.append(m.gpa, ref.start | @intFromBool(ref.is_cons)) catch
-            @panic("zilisp: GC のマークスタックを確保できません（メモリ不足）");
+        m.stack.append(m.gpa, ref.start | @intFromBool(ref.is_cons)) catch {
+            m.failed = true;
+        };
     }
 
     /// 正確な参照（Value）をマークする
@@ -406,11 +408,21 @@ pub fn collect(rt: *Runtime) void {
     };
     rt.roots.forEach(&m, markValueCb);
     rt.handles.forEach(&m, markValueCb);
+    for (rt.callbacks.entries[0..rt.callbacks.len]) |cb| {
+        m.markValue(cb.name);
+        m.markValue(cb.function);
+    }
     if (rt.thread) |th| th.forEachRoot(&m, markValueCb);
     // 保守的なルート（ネイティブのスタックとレジスタ）
     scanStack(&m, stackTop(rt));
 
     m.drain();
+    // マーク用の領域まで不足したときは、走査しきれなかった値を回収しない。
+    // 次の確保は残った空き領域を使うか、通常の OutOfMemory を返す。
+    if (m.failed) {
+        h.clearMarks();
+        return;
+    }
     // Drop dead keys before the allocator can reuse their addresses.
     var keys = rt.closure_info.keyIterator();
     while (keys.next()) |key| {
@@ -628,8 +640,7 @@ noinline fn makeHiddenList(rt: *Runtime) !usize {
 
 /// `hidden` を元に戻したアドレスを callee-saved レジスタ（x86_64：r12、aarch64：x19）にだけ置いて GC を呼び、
 /// 戻ったときのそのレジスタの値を反転して返す。スタックにはアドレスが残らない
-noinline fn collectWithRegisterRoot(rt: *Runtime, hidden: usize) usize {
-    const f: *const fn (*Runtime) callconv(.c) void = &collectFromAsm;
+noinline fn collectWithRegisterRoot(rt: *Runtime, hidden: usize, f: *const fn (*Runtime) callconv(.c) void) usize {
     switch (builtin.cpu.arch) {
         .x86_64 => {
             const arg = if (builtin.os.tag == .windows) "rcx" else "rdi";
@@ -687,7 +698,7 @@ test "objects referenced only from a callee-saved register survive" {
         fn body(rt: *Runtime) !void {
             const hidden = try makeHiddenList(rt);
             clobberStack();
-            const back = collectWithRegisterRoot(rt, hidden);
+            const back = collectWithRegisterRoot(rt, hidden, &collectFromAsm);
             try testing.expectEqual(hidden, back);
             rt.heap.finishSweep();
             try testing.expect(hiddenListIntact(rt, hidden));
@@ -696,6 +707,45 @@ test "objects referenced only from a callee-saved register survive" {
             collect(rt);
             rt.heap.finishSweep();
             try testing.expect(!presentHidden(rt, hidden));
+        }
+    }.body);
+}
+
+test "FFI handle の参照先をマークスタックの確保失敗で回収しない" {
+    const rt = try Runtime.create(testing.allocator);
+    defer rt.destroy();
+    const list = try rt.cons(Value.fromFixnum(42), Value.nil);
+    const handle = try rt.handles.register(list);
+    {
+        var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 0 });
+        const gpa = rt.gpa;
+        defer rt.gpa = gpa;
+        rt.gpa = failing.allocator();
+        const before = rt.heap.stats.collections;
+        collect(rt);
+        try testing.expectEqual(before, rt.heap.stats.collections);
+        try testing.expect(!Heap.isMarked(rt.heap.findObject(@intFromPtr(list.pointer())).?));
+    }
+    collect(rt);
+    rt.heap.finishSweep();
+    try testing.expect(isLive(rt, rt.handles.get(handle).?));
+}
+
+test "FFI コールバックの入口を越えて callee-saved レジスタだけにある値を走査する" {
+    if (!@import("../platform/ffi_loader.zig").supported) return error.SkipZigTest;
+    const abi = @import("../platform/ffi_call.zig");
+    try withRuntime(struct {
+        fn dispatch(_: usize, frame: *const abi.CallbackFrame) callconv(.c) u64 {
+            collect(@ptrFromInt(frame.integer[0]));
+            return 0;
+        }
+        fn body(rt: *Runtime) !void {
+            const hidden = try makeHiddenList(rt);
+            clobberStack();
+            const back = collectWithRegisterRoot(rt, hidden, @ptrFromInt(abi.callbackAddress(&dispatch, 0)));
+            try testing.expectEqual(hidden, back);
+            rt.heap.finishSweep();
+            try testing.expect(hiddenListIntact(rt, hidden));
         }
     }.body);
 }

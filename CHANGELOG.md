@@ -42,6 +42,9 @@
 - `:verbose` and `:print` of `load`, `*load-verbose*`, `*load-print*`, `*load-pathname*` and `*load-truename*`.
 - `require`, `provide`, `*modules*` and a minimal `asdf` (`defsystem`, `load-system`, `test-system`, `find-system` and so on;
   `docs/ffi.md` §6.2 describes what is supported).
+- Callbacks from C (package `zilisp-ffi`): `define-foreign-callback` defines one, and the pointer from `callback-pointer` is
+  passed to C. Lisp objects are passed to C as numbers with `make-handle`, `handle-value` and `free-handle` (`docs/ffi.md`
+  §3.3 and §3.4).
 - External memory (package `zilisp-ffi`): `alloc-memory` and `with-foreign-memory` allocate regions for numbers and other raw
   data outside the GC heap, and `mem-ref` reads and writes them. Also `memory-view`, `copy-memory`, `fill-memory`,
   `memory-pointer`, `with-lent-memory` and others. Use after free, double free, out-of-range access and freeing memory in

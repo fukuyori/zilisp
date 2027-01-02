@@ -533,10 +533,15 @@ pub const sys_table = [_]Entry{
     .{ .name = "%FFI-LOOKUP", .impl = ffi.lookup, .min = 2, .max = 2 },
     .{ .name = "%FFI-CHECK", .impl = ffi.check, .min = 1, .max = 1 },
     .{ .name = "%FFI-CALL", .impl = ffi.call, .min = 2, .max = 18 },
+    .{ .name = "%FFI-CALLBACK", .impl = ffi.defineCallback, .min = 3, .max = 3 },
+    .{ .name = "%FFI-CALLBACK-POINTER", .impl = ffi.callbackPointer, .min = 1, .max = 1 },
     .{ .name = "%FFI-NULL", .impl = ffi.nullPointer, .min = 0, .max = 0 },
     .{ .name = "%FFI-ADDRESS", .impl = ffi.address, .min = 1, .max = 1 },
     .{ .name = "%FFI-STRING", .impl = ffi.string, .min = 3, .max = 3 },
     .{ .name = "%FFI-ERROR", .impl = ffi.lastError, .min = 0, .max = 0 },
+    .{ .name = "%FFI-MAKE-HANDLE", .impl = memory.makeHandle, .min = 1, .max = 1 },
+    .{ .name = "%FFI-HANDLE-VALUE", .impl = memory.handleValue, .min = 1, .max = 1 },
+    .{ .name = "%FFI-FREE-HANDLE", .impl = memory.freeHandle, .min = 1, .max = 1 },
     .{ .name = "%FFI-ALLOC", .impl = memory.alloc, .min = 2, .max = 3 },
     .{ .name = "%FFI-FREE", .impl = memory.free, .min = 1, .max = 1 },
     .{ .name = "%FFI-REF", .impl = memory.ref, .min = 3, .max = 3 },
@@ -693,6 +698,8 @@ pub fn install(rt: *Runtime) runtime.Error!void {
 }
 
 test {
+    _ = ffi;
+    _ = memory;
     _ = numbers;
     _ = macros;
     _ = sequences;

@@ -18,6 +18,7 @@
 | 0.1 | 2026-11-01 | 初版ドラフト |
 | 0.2 | 2026-11-01 | 速度最優先に変更。D-0〜D-10 を決定し反映（Value 8バイト化、ページ単位のヒープ、保守的スタック走査、ネイティブバックエンドを主経路化、§7A 新設） |
 | 0.2（追記） | 2026-11-01 | SBCL のソースと Web 情報による確認結果を反映（§2.2、§2.5、§3.1、§3.4、§7A.6、§15.1）。単一実行ファイルの条件を §16.3 に追加。参考資料を §20 に追加 |
+| 0.2（追記49） | 2026-12-31 | Phase 31 の段 4：コールバックと handle（§3.6）。GC のマーク用の領域を確保できないときは、処理系を止めずにその回の回収をやめる |
 | 0.2（追記48） | 2026-12-31 | Phase 31 の段 3：外部メモリ（§3.6）。handle の表は、世代番号が上限に達した枠を再利用しない |
 | 0.2（追記47） | 2026-12-31 | Phase 31 の段 5：環境変数・子プロセスなど OS の機能（§3.6）。コマンドライン引数は変数ではなく関数で参照する（§16 のネイティブの起動の手順） |
 | 0.2（追記46） | 2026-12-31 | Phase 31 の段 2 と段 6：C の関数の呼び出し（§3.6）、`load`・`require`・`asdf` と、変数にした `*features*`（§8 の `load` の項目と Reader の表） |
@@ -448,6 +449,12 @@ defer rt.roots.unregister(h);
   - C 側でバッファを長く保持する必要がある場合は、管理ヒープの外に複製したバッファを渡す（複製は呼び出し側で明示的に解放する）。
 - FFI の詳細設計（コールバックでの再入、別スレッドからの呼び出し：§6.1 の注意を参照）は `docs/ffi.ja.md` に書いた（Phase 31）。`with-borrowed-buffer` は、特殊化配列ができる Phase 42 で作る。
 - **C の関数の呼び出し**（Phase 31 の段 2）：`src/platform/ffi_loader.zig` がライブラリを開き、`src/platform/ffi_call.zig` が引数の置き場所を決めて呼ぶ。置き場所の計算は OS に依存しない関数で、どの OS の上でも 4 つの ABI を単体試験できる。型の変換は `src/primitives/ffi.zig`、`define-foreign-library`・`define-foreign-function` は `src/lisp/ffi.lisp`。ポインタは `object.ForeignPointer` で、GC はアドレスをたどらない。
+- **コールバックと handle**（Phase 31 の段 4。仕様は `docs/ffi.ja.md` §3.3・§3.4）：入口は `src/platform/ffi_call.zig`、登録と境界は `src/primitives/ffi.zig`、handle の操作は `src/primitives/foreign_memory.zig`。
+  - 入口は枠ごとの短いコード（番号をレジスタに置いて共通部へ飛ぶ）と、ABI ごとの共通部からなる。共通部は、引数のレジスタに加えて、C が保つ約束のレジスタもスタックに書く。そこにだけ残っている Lisp の値を、保守的な走査で見つけるため。
+  - C の関数を呼ぶ間は、制御スタックに `ffi` のエントリを置き、その深さを `Thread.ffi_depth` に持つ。`startTransfer` は、脱出先が境界より外なら、境界までの脱出に置き換える。
+  - 境界の記録（`Boundary`）は C の呼び出しごとにスタックに置き、スレッドごとの変数から指す。入口は、この変数とスタックの範囲を確かめるまで、ヒープに触れない。
+  - `exit` は境界ごとに止まり、C の関数が戻るたびに `resumeExit` で続ける。
+  - Linux x86-64 の glibc 版は、Debug でも LLVM でコードを作る（Zig 自前のコード生成器が、入口のアセンブリを扱えないため）。
 - **外部メモリ**（Phase 31 の段 3。仕様は `docs/ffi.ja.md` §4）：領域の表は `src/runtime/foreign_memory.zig`、操作は `src/primitives/foreign_memory.zig`。
   - `object.ForeignMemory`（持ち主とビュー）と、`memory-pointer` が返す `object.ForeignPointer` は、表の番号・世代番号・範囲（`Region`）を持つ。アドレスは使うたびに表から引き直すので、表が伸びても、領域が解放されても、古いアドレスを使わない。
   - 使用中の数は、C の呼び出しの間の分（`calls`）と貸し出しの分（`loans`）を別々に持つ。`return-memory` で C の呼び出しの分を取り消せないようにするため。どちらかが 0 でなければ解放できない。

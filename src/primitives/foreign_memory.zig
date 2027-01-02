@@ -1,4 +1,4 @@
-//! 外部メモリの操作（docs/ffi.ja.md §4）。型の幅・値の変換は C 呼び出しと共用する。
+//! handle と外部メモリの操作（docs/ffi.ja.md §3.4・§4）。型の幅・値の変換は C 呼び出しと共用する。
 const std = @import("std");
 const Value = @import("../values/value.zig").Value;
 const object = @import("../values/object.zig");
@@ -7,8 +7,44 @@ const Pointer = object.ForeignPointer;
 const Runtime = @import("../runtime/runtime.zig").Runtime;
 const Thread = @import("../runtime/thread.zig").Thread;
 const Region = @import("../runtime/foreign_memory.zig").Region;
+const Handle = @import("../runtime/roots.zig").Handle;
+const loader = @import("../platform/ffi_loader.zig");
 const ffi = @import("ffi.zig");
 const numbers = @import("numbers.zig");
+
+fn noHandles(th: *Thread) Value {
+    return th.signal(.unimplemented, "この環境では FFI の handle を使えません", Value.nil, Value.unbound);
+}
+
+fn invalidHandle(th: *Thread, v: Value) Value {
+    return th.signal(.simple_error, "不正な handle または解放済みの handle です", v, Value.unbound);
+}
+
+// 処理系内部のルートを整数から操作できないよう、専用の表を使う。
+pub fn makeHandle(th: *Thread, args: []const Value) Value {
+    th.mv_count = 1;
+    if (!loader.supported) return noHandles(th);
+    const h = th.rt.handles.register(args[0]) catch return th.outOfMemory();
+    const v = numbers.fromI128(th, h.toInt());
+    // 世代番号が大きい場合は bignum の確保が必要になる。
+    if (v == Value.unwind) _ = th.rt.handles.unregister(h);
+    return v;
+}
+
+pub fn handleValue(th: *Thread, args: []const Value) Value {
+    th.mv_count = 1;
+    if (!loader.supported) return noHandles(th);
+    const n = ffi.intValue(u64, args[0]) orelse return invalidHandle(th, args[0]);
+    return th.rt.handles.get(Handle.fromInt(n)) orelse invalidHandle(th, args[0]);
+}
+
+pub fn freeHandle(th: *Thread, args: []const Value) Value {
+    th.mv_count = 1;
+    if (!loader.supported) return noHandles(th);
+    const n = ffi.intValue(u64, args[0]) orelse return invalidHandle(th, args[0]);
+    if (!th.rt.handles.unregister(Handle.fromInt(n))) return invalidHandle(th, args[0]);
+    return Value.nil;
+}
 
 pub fn fail(th: *Thread, message: []const u8, v: Value) Value {
     return th.signal(.foreign_memory_error, message, v, Value.unbound);
@@ -222,4 +258,39 @@ pub fn statistics(th: *Thread, _: []const Value) Value {
     th.mv[2] = Value.fromFixnum(@intCast(table.live));
     th.mv_count = 3;
     return current;
+}
+
+test "FFI handle は 64 ビットすべてを保持し、古い世代では解放できない" {
+    const testing = std.testing;
+    const rt = try Runtime.create(testing.allocator);
+    defer rt.destroy();
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    const th = try Thread.create(rt, &out.writer, .{});
+    defer th.destroy();
+    if (!loader.supported) {
+        for ([_]@TypeOf(&makeHandle){ &makeHandle, &handleValue, &freeHandle }) |op| {
+            th.clearError();
+            try testing.expectEqual(Value.unwind, op(th, &.{Value.nil}));
+            try testing.expect(th.err.kind == .unimplemented);
+        }
+        return;
+    }
+    const first = makeHandle(th, &.{Value.nil});
+    try testing.expectEqual(Value.nil, handleValue(th, &.{first}));
+    try testing.expectEqual(Value.nil, freeHandle(th, &.{first}));
+    const slot = Handle.fromInt(ffi.intValue(u64, first).?).index;
+    rt.handles.generations.items[slot] = std.math.maxInt(u32) - 1;
+    const last = makeHandle(th, &.{try rt.cons(Value.fromFixnum(42), Value.nil)});
+    const expected: Handle = .{ .index = slot, .generation = std.math.maxInt(u32) };
+    try testing.expectEqual(expected.toInt(), ffi.intValue(u64, last).?);
+    try testing.expectEqual(Value.unwind, freeHandle(th, &.{first}));
+    try testing.expect(th.err.kind == .simple_error);
+    th.clearError();
+    rt.collect();
+    const cell = handleValue(th, &.{last});
+    try testing.expect(cell.isCons());
+    try testing.expectEqual(Value.fromFixnum(42), Runtime.consPtr(cell).car);
+    try testing.expectEqual(Value.nil, freeHandle(th, &.{last}));
+    try testing.expectEqual(@as(usize, 0), rt.handles.live);
 }

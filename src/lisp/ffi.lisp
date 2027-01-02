@@ -2,6 +2,8 @@
 (defpackage :zilisp-ffi
   (:use :cl)
   (:export :define-foreign-library :define-foreign-function
+           :define-foreign-callback :callback-pointer
+           :make-handle :handle-value :free-handle
            :foreign-library-error :foreign-function-error
            :foreign-pointer :null-pointer :null-pointer-p :pointer-address
            :foreign-string :last-foreign-error
@@ -67,6 +69,21 @@
        (defun ,(first spec) ,params
          (zl-sys::%ffi-call (zilisp-ffi::resolve ',(fourth spec) ,(second spec))
                             ',signature ,@params)))))
+
+;; 呼び出し時に名前から関数を探さず、定義した環境を閉じ込めた関数を登録する。
+(defmacro zilisp-ffi:define-foreign-callback (name result arguments &body body)
+  (unless (and name (symbolp name) (listp arguments)) (error 'program-error))
+  (dolist (arg arguments)
+    (unless (and (consp arg) (= (length arg) 2) (symbolp (first arg))
+                 (not (member (first arg) '(&optional &rest &key &allow-other-keys &aux &body &whole &environment))))
+      (error 'program-error)))
+  `(zl-sys::%ffi-callback ',name ',(cons result (mapcar #'second arguments))
+                          (function (lambda ,(mapcar #'first arguments) ,@body))))
+
+(defun zilisp-ffi:callback-pointer (name) (zl-sys::%ffi-callback-pointer name))
+(defun zilisp-ffi:make-handle (obj) (zl-sys::%ffi-make-handle obj))
+(defun zilisp-ffi:handle-value (h) (zl-sys::%ffi-handle-value h))
+(defun zilisp-ffi:free-handle (h) (zl-sys::%ffi-free-handle h))
 
 ;; パッケージの作成後に、clos.lisp と同じ形式で組み込みクラスを登録する。
 (dolist (name '(zilisp-ffi:foreign-pointer zilisp-ffi:foreign-memory))

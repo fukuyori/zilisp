@@ -164,6 +164,9 @@ fn runCase(s: *Shared, stem: []const u8) !Result {
     var compile_args: std.ArrayList([]const u8) = .empty;
     try compile_args.appendSlice(arena, &.{ s.zig, "build-exe", "--stack", stack_size, bin_arg });
     if (s.libc) try compile_args.append(arena, "-lc");
+    // build.zig の ffiLlvm と同じ条件。対象が "-" ならホストで判定する。
+    const x86_64 = if (std.mem.eql(u8, s.target, "-")) @import("builtin").cpu.arch == .x86_64 else std.mem.startsWith(u8, s.target, "x86_64-");
+    if (s.libc and x86_64) try compile_args.append(arena, "-fllvm");
     // -M ごとに対象と CPU の指定がリセットされるので、両方のモジュールに渡す。
     for ([_][]const u8{ root_arg, lib_arg }, 0..) |module, i| {
         if (i == 0) try compile_args.appendSlice(arena, &.{ "-O", s.optimize, "--dep", "zilisp" });

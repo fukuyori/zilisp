@@ -65,6 +65,11 @@ The following were redone, and every result was the same as with 0.17.0. The tex
 - `std.Io.Select.concurrent` handles input, both outputs and the deadline concurrently. On failure, terminate and reap the child before `cancelDiscard` to unblock synchronous pipes. The POSIX kill operation in `Io.Threaded` sends TERM, so forced termination uses KILL.
 - On macOS, `std.process.spawn` duplicates descriptors 0, 1 and 2 in order, so `.stderr = .{ .file = .stdout() }` merges the outputs. On Linux, `std.os.linux` lets the parent close pipes and wait even when exec fails. On Windows, passing the executable explicitly to `CreateProcessW` avoids selecting a batch file via PATHEXT.
 
+### FFI callbacks (Phase 31)
+
+- `std.fmt.comptimePrint` embeds the slot number in an instruction. With LLVM, inline assembly in a `callconv(.naked) void` function can call a function pointer supplied as `[f] "i" (ptr)` using `callq %[f:P]` on x86-64 or `bl %[f]` on AArch64.
+- Zig's own x86-64 Linux Debug backend cannot encode this operand, so x86-64 glibc builds use `.use_llvm = true` (`-fllvm` for generated code).
+
 ## 2. Language features
 
 | Feature | Result | Section of the detailed design |

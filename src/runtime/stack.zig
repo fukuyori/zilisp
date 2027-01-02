@@ -7,6 +7,11 @@ const stack_margin = 1024 * 1024;
 // Runtime を作る前や境界を取得できなかったときは 0（検査しない）。
 threadlocal var limit: usize = 0;
 
+/// コールバックの入口では、溢れたスタックと別のスタックを区別する。
+pub fn lowerBound() usize {
+    return limit -| stack_margin;
+}
+
 pub inline fn stackOk() bool {
     return @frameAddress() > limit;
 }

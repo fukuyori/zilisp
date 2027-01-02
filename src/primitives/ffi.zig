@@ -289,6 +289,121 @@ pub fn resultValue(th: *Thread, t: Type, bits: u64) Value {
     }
 }
 
+const Callback = struct { name: Value, function: Value, signature: Signature };
+
+pub const Callbacks = struct {
+    entries: [abi.callback_count]Callback = undefined,
+    len: usize = 0,
+
+    fn find(table: *const Callbacks, name: Value) ?usize {
+        for (table.entries[0..table.len], 0..) |cb, i| {
+            if (cb.name == name) return i;
+        }
+        return null;
+    }
+};
+
+pub fn defineCallback(th: *Thread, args: []const Value) Value {
+    if (!loader.supported) return th.signal(.unimplemented, "この環境ではコールバックを使えません", args[0], Value.unbound);
+    const sig = Signature.parse(th, args[1]) orelse return badSignature(th, args[1]);
+    if (sig.len > 8) return badSignature(th, args[1]);
+    for (sig.params[0..sig.len]) |t| {
+        if (t == .string or t == .wide_string) return badSignature(th, args[1]);
+    }
+    const table = &th.rt.callbacks;
+    const i = table.find(args[0]) orelse table.len;
+    if (i == table.entries.len) return invalid(th, "コールバックの登録数が上限に達しました", args[0]);
+    table.entries[i] = .{ .name = args[0], .function = args[2], .signature = sig };
+    if (i == table.len) table.len += 1;
+    th.mv_count = 1;
+    return args[0];
+}
+
+pub fn callbackPointer(th: *Thread, args: []const Value) Value {
+    if (!loader.supported) return th.signal(.unimplemented, "この環境ではコールバックを使えません", args[0], Value.unbound);
+    const i = th.rt.callbacks.find(args[0]) orelse return invalid(th, "コールバックが定義されていません", args[0]);
+    th.mv_count = 1;
+    return pointer(th, .data, abi.callbackAddress(&dispatchCallback, i));
+}
+
+const Boundary = struct {
+    th: *Thread,
+    failure: enum { none, control, exit } = .none,
+};
+
+threadlocal var current: ?*Boundary = null;
+
+fn rejectCallback(comptime reason: []const u8) noreturn {
+    std.debug.print("zilisp: invalid foreign callback: " ++ reason ++ "\n", .{});
+    std.process.exit(1);
+}
+
+fn dispatchCallback(index: usize, frame: *const abi.CallbackFrame) callconv(.c) u64 {
+    const b = current orelse rejectCallback("no active C call on this thread");
+    const low = @import("../runtime/stack.zig").lowerBound();
+    const sp = @intFromPtr(frame);
+    if (low == 0 or sp < low or sp >= @intFromPtr(b)) rejectCallback("outside the calling stack");
+    if (b.failure != .none) return 0;
+    const th = b.th;
+    if (!th.stackOk() or index >= th.rt.callbacks.len) {
+        b.failure = .control;
+        return 0;
+    }
+    // cleanup からの再入では、外側に止まっている脱出やエラーを残す。
+    const depth = th.unwind_depth;
+    const saved = th.saved_errors.items.len;
+    // 対話デバッガで停止するのは C から戻って control-error を通知するとき。
+    const debugger = th.debugger;
+    th.debugger = null;
+    defer th.debugger = debugger;
+    const result = runCallback(th, th.rt.callbacks.entries[index], frame);
+    if (result) |bits| return bits;
+    b.failure = if (th.exiting()) .exit else .control;
+    th.unwind_depth = depth;
+    th.saved_errors.shrinkRetainingCapacity(saved);
+    th.err = .{};
+    th.backtrace_len = 0;
+    th.backtrace_depth = 0;
+    th.fault = .none;
+    return 0;
+}
+
+noinline fn runCallback(th: *Thread, cb: Callback, frame: *const abi.CallbackFrame) ?u64 {
+    // 登録を差し替えられても、実行中の関数と型は変えない。退避する値と
+    // 変換済みの引数は VM のスタックに積み、ネイティブ実行でも正確に走査する。
+    const vm = &th.vm;
+    const base = vm.sp;
+    const count = th.mv_count;
+    const extra = count -| 1;
+    const sig = cb.signature;
+    if (vm.stack.len - base < extra + 1 + sig.len) return null;
+    const saved = vm.stack[base..][0..extra];
+    @memcpy(saved, th.mv[1..][0..extra]);
+    vm.sp += extra;
+    vm.stack[vm.sp] = cb.function;
+    vm.sp += 1;
+    defer {
+        @memcpy(th.mv[1..][0..extra], saved);
+        th.mv_count = count;
+        vm.sp = base;
+    }
+    var kinds: [8]abi.Kind = undefined;
+    var bits: [8]u64 = undefined;
+    for (sig.params[0..sig.len], 0..) |t, i| kinds[i] = t.kind();
+    frame.decode(kinds[0..sig.len], bits[0..sig.len]);
+    const args = vm.stack[vm.sp..][0..sig.len];
+    for (sig.params[0..sig.len], 0..) |t, i| {
+        const v = resultValue(th, t, bits[i]);
+        if (v == Value.unwind) return null;
+        args[i] = v;
+        vm.sp += 1;
+    }
+    const value = th.call(cb.function, args);
+    if (value == Value.unwind) return null;
+    if (sig.result == .void_) return 0;
+    return argument(th, th.rt.gpa, sig.result, if (th.mv_count == 0) Value.nil else value);
+}
+
 pub fn call(th: *Thread, args: []const Value) Value {
     if (!loader.supported) return th.signal(.unimplemented, "この環境では C の関数を呼べません", Value.nil, Value.unbound);
     if (!hasRole(args[0], .function)) return invalid(th, "C の関数ではありません", args[0]);
@@ -308,6 +423,18 @@ pub fn call(th: *Thread, args: []const Value) Value {
     }
     var arena = std.heap.ArenaAllocator.init(th.rt.gpa);
     defer arena.deinit();
+    var boundary: Boundary = .{ .th = th };
+    const r = invoke(th, args, &sig, arena.allocator(), &boundary) orelse return Value.unwind;
+    th.last_foreign_error = r.err;
+    return switch (boundary.failure) {
+        .none => resultValue(th, sig.result, r.bits),
+        .control => th.signal(.control_error, "コールバックから C の呼び出しの外へは脱出できません", Value.unbound, Value.unbound),
+        .exit => th.resumeExit(),
+    };
+}
+
+// 外側の handler に通知する前に、境界と外部メモリの使用中の印を取り除く。
+fn invoke(th: *Thread, args: []const Value, sig: *const Signature, alloc: std.mem.Allocator, boundary: *Boundary) ?abi.Result {
     var kinds: [16]abi.Kind = undefined;
     var values: [16]u64 = undefined;
     // handler・コールバックが表を拡張しても、番号と世代で元の枠を探せる。
@@ -317,18 +444,93 @@ pub fn call(th: *Thread, args: []const Value) Value {
     for (args[2..], 0..) |v, i| {
         const t = sig.params[i];
         kinds[i] = t.kind();
-        values[i] = argument(th, arena.allocator(), t, v) orelse return Value.unwind;
+        values[i] = argument(th, alloc, t, v) orelse return null;
         if (t == .pointer) {
             if (memory.regionOf(v)) |r| {
-                th.rt.foreign_memory.acquire(r) catch return memory.fail(th, "外部メモリを使用できません", v);
+                th.rt.foreign_memory.acquire(r) catch {
+                    _ = memory.fail(th, "外部メモリを使用できません", v);
+                    return null;
+                };
                 held[used] = r;
                 used += 1;
             }
         }
     }
+    if (th.pushControl(.ffi, Value.nil, 0, 0, 0) == Value.unwind) return null;
+    const outer = current;
+    const depth = th.ffi_depth;
+    th.ffi_depth = @intCast(th.control_depth);
+    current = boundary;
     const r = abi.call(Pointer.of(args[0]).address, kinds[0..sig.len], values[0..sig.len], sig.result.kind());
-    th.last_foreign_error = r.err;
-    return resultValue(th, sig.result, r.bits);
+    current = outer;
+    th.ffi_depth = depth;
+    th.control_depth -= 1;
+    return r;
+}
+
+test "FFI コールバックが多値を上書きして GC を呼んでも、退避した値は残る" {
+    if (!loader.supported) return error.SkipZigTest;
+    const testing = std.testing;
+    const rt = try Runtime.create(testing.allocator);
+    defer rt.destroy();
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    const th = try Thread.create(rt, &out.writer, .{});
+    defer th.destroy();
+    const body = struct {
+        fn overwrite(t: *Thread, _: []const Value) Value {
+            t.mv[1] = Value.nil;
+            t.rt.collect();
+            return Value.fromFixnum(7);
+        }
+    };
+    const f = try @import("../runtime/function.zig").makeNative(rt, Value.nil, &body.overwrite, 0, 0);
+    const cb: Callback = .{ .name = Value.nil, .function = f, .signature = .{ .result = .int32 } };
+    th.mv[1] = try rt.cons(Value.fromFixnum(42), Value.nil);
+    th.mv_count = 2;
+    const frame: abi.CallbackFrame = undefined; // 引数なし
+    try testing.expectEqual(@as(?u64, 7), runCallback(th, cb, &frame));
+    try testing.expectEqual(@as(u32, 2), th.mv_count);
+    try testing.expectEqual(Value.fromFixnum(42), Runtime.consPtr(th.mv[1]).car);
+    try testing.expectEqual(@as(usize, 0), th.vm.sp);
+}
+
+test "FFI コールバックのスタックとヒープの不足は C から戻って通知する" {
+    if (!loader.supported) return error.SkipZigTest;
+    const testing = std.testing;
+    const rt = try Runtime.create(testing.allocator);
+    defer rt.destroy();
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    const th = try Thread.create(rt, &out.writer, .{});
+    defer th.destroy();
+    const body = struct {
+        fn fail(t: *Thread, _: []const Value) Value {
+            // 文字列のバッファの確保だけを失敗させる。
+            var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 0 });
+            const gpa = t.rt.heap.gpa;
+            defer t.rt.heap.gpa = gpa;
+            t.rt.heap.gpa = failing.allocator();
+            return t.rt.makeString("callback") catch t.outOfMemory();
+        }
+    };
+    const f = try @import("../runtime/function.zig").makeNative(rt, Value.nil, &body.fail, 0, 0);
+    const name = try rt.internKeyword("CB");
+    const sig = try rt.cons(try rt.internKeyword("INT"), Value.nil);
+    try testing.expectEqual(name, defineCallback(th, &.{ name, sig, f }));
+    const entry = pointer(th, .function, abi.callbackAddress(&dispatchCallback, 0));
+    for (0..3) |i| {
+        const stack = th.vm.stack;
+        if (i == 0) th.vm.stack = stack[0..0];
+        if (i == 1) th.native_depth = @import("../runtime/thread.zig").max_native_depth;
+        const result = call(th, &.{ entry, sig });
+        th.vm.stack = stack;
+        th.native_depth = 0;
+        try testing.expectEqual(Value.unwind, result);
+        try testing.expect(th.err.kind == .control_error);
+        try testing.expect(th.control_depth == 0 and th.unwind_depth == 0 and current == null);
+        th.clearError();
+    }
 }
 
 /// 持ち主があるときは NUL の探索も残りの符号単位数で打ち切る。

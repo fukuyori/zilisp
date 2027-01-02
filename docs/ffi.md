@@ -100,11 +100,13 @@ Arguments are converted to a sequence of 64-bit values, placed in integer regist
 **Entry points**
 - No executable memory is created. One of 64 registration slots prepared at compile time is assigned; running out is an error.
 - The entry is a small piece of assembly per ABI that saves all argument registers and passes them to common code. The common code takes the arguments from the saved area and the stack according to the registered types, and puts the return value in the register for its type.
-- Up to 8 arguments.
+- Redefining a name updates the function called through pointers already held by C. Keep the signature consistent with the C declaration.
+- Up to 8 arguments. Neither arguments nor results may use `:string` or `:wide-string`. Accept strings as `:pointer` and copy them with `foreign-string`.
 
 **Boundary and exits**
 - Every call to a C function pushes an "FFI boundary" on the control stack. Each boundary has its own failure record, so nested calls do not mix.
 - An exit from the body to outside the boundary (`return-from`, `go`, `throw`, a restart, an unhandled error) is detected before any record of an exit in progress is changed (at the start of `Thread.startTransfer`). `unwind-protect` cleanups inside the boundary run. On reaching the boundary the failure is recorded and a zero of the right type is returned to C. A `control-error` is signaled after the C function returns.
+- Once a failure or exit is recorded, subsequent callbacks within the same C call return zero without running the body.
 - `exit` runs the cleanups inside the boundary and continues exiting after the C function returns. `:abort t` ends at once.
 
 **Calls that are accepted**
@@ -115,6 +117,8 @@ Arguments are converted to a sequence of 64-bit values, placed in integer regist
 ### 3.4 Passing Lisp objects to C
 
 - Addresses are not passed. `(make-handle obj)` returns a pair of table index and generation number as a 64-bit integer. `(handle-value h)` gets the object and `(free-handle h)` releases it. Using a released handle is an error.
+- The GC retains the object until `free-handle`, which returns NIL. Invalid or released handles signal `simple-error`.
+- On Linux without libc, callback and handle operations signal `zilisp:unimplemented`.
 - Both the handle and external memory tables retire a slot on release when its generation reaches the maximum unsigned 32-bit value.
 - `with-borrowed-buffer` of detailed design §3.6 (lending the contents of an array without copying) is made in Phase 42, which introduces the specialized arrays it applies to. Until then, copy to external memory.
 
